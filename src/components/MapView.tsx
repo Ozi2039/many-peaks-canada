@@ -19,6 +19,7 @@ import {
   HILLSHADE_LAYER_ID,
   LOW_LABEL_LAYER_ID,
   PEAK_COLORS,
+  SATELLITE_HD_LAYER_ID,
   SATELLITE_LAYER_ID,
   SKY_OFF,
   SKY_STYLE,
@@ -267,6 +268,8 @@ export function MapView({
   profileRef.current = profile;
   const [is3D, setIs3D] = useState(() => profileRef.current.terrain);
   const [satellite, setSatellite] = useState(false);
+  const satelliteRef = useRef(satellite);
+  satelliteRef.current = satellite;
   const [qualityOpen, setQualityOpen] = useState(false);
   const qualityPopRef = useRef<HTMLDivElement | null>(null);
   const qualityBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -301,6 +304,78 @@ export function MapView({
   const [trailDataVersion, setTrailDataVersion] = useState(0);
   const lastPeaksRef = useRef<Summit[] | null>(null);
 
+  // Layers below the satellite image, and their normal visibility.
+  const baseLayerIdsRef = useRef<string[]>([]);
+  const baseVisibilityRef = useRef<Map<string, string>>(new Map());
+  const satAnimRef = useRef({ raf: 0, timer: 0, token: 0 });
+  const movingRef = useRef(false);
+  const resizingRef = useRef(false);
+  const motionTimerRef = useRef(0);
+  const settleTimerRef = useRef(0);
+
+  /* Draw at full detail when the camera is still and at a slightly lower
+     resolution while it moves. This keeps pans and zooms fluid without
+     changing the quality of the settled map. */
+  const applyPixelRatio = useCallback((moving: boolean) => {
+    const map = mapRef.current;
+    if (!map) return;
+    const native = window.devicePixelRatio || 1;
+    const p = profileRef.current;
+    const target = Math.min(native, moving ? p.motionPixelRatio : p.maxPixelRatio);
+    if (Math.abs(map.getPixelRatio() - target) > 0.001) {
+      // setPixelRatio() resizes the canvas and fires move events. Ignore those
+      // so a resolution change never looks like the end of a camera move.
+      resizingRef.current = true;
+      try {
+        map.setPixelRatio(target);
+      } finally {
+        resizingRef.current = false;
+      }
+    }
+  }, []);
+
+  const setBaseLayersVisible = useCallback((visible: boolean) => {
+    const map = mapRef.current;
+    if (!map) return;
+    for (const id of baseLayerIdsRef.current) {
+      if (!map.getLayer(id)) continue;
+      let next: 'visible' | 'none';
+      if (!visible) next = 'none';
+      else if (id === HILLSHADE_LAYER_ID) next = profileRef.current.hillshade ? 'visible' : 'none';
+      else next = baseVisibilityRef.current.get(id) === 'none' ? 'none' : 'visible';
+      const current = (map.getLayoutProperty(id, 'visibility') as string | undefined) ?? 'visible';
+      if (current !== next) map.setLayoutProperty(id, 'visibility', next);
+    }
+  }, []);
+
+  const getSatelliteLayerId = useCallback(() => {
+    const map = mapRef.current;
+    const native = window.devicePixelRatio || 1;
+    const idleRatio = Math.min(native, profileRef.current.maxPixelRatio);
+    return idleRatio > 1.2 && map?.getLayer(SATELLITE_HD_LAYER_ID) ? SATELLITE_HD_LAYER_ID : SATELLITE_LAYER_ID;
+  }, []);
+
+  const fadeSatellite = useCallback(
+    (layerId: string, from: number, to: number, duration: number, onDone?: () => void) => {
+      const map = mapRef.current;
+      if (!map) return;
+      const state = satAnimRef.current;
+      cancelAnimationFrame(state.raf);
+      window.clearTimeout(state.timer);
+      const start = performance.now();
+      const step = (now: number) => {
+        if (!map.getLayer(layerId)) return;
+        const t = Math.min(1, (now - start) / duration);
+        const eased = t * t * (3 - 2 * t);
+        map.setPaintProperty(layerId, 'raster-opacity', from + (to - from) * eased);
+        if (t < 1) state.raf = requestAnimationFrame(step);
+        else onDone?.();
+      };
+      state.raf = requestAnimationFrame(step);
+    },
+    [],
+  );
+
   /* ------------------------------------------------------------------ */
   /* Create the map once                                                */
   /* ------------------------------------------------------------------ */
@@ -323,6 +398,9 @@ export function MapView({
         maxZoom: 16.2,
         maxPitch: 78,
         fadeDuration: startProfile.fadeDuration,
+        // Lite cancels pending tiles to save work. Other presets keep the
+        // previous zoom level visible so detail arrives gradually.
+        cancelPendingTileRequestsWhileZooming: startProfile.id === 'lite',
         attributionControl: false,
         renderWorldCopies: false,
         canvasContextAttributes: { antialias: false, powerPreference: 'high-performance' },
@@ -333,15 +411,38 @@ export function MapView({
       return;
     }
     mapRef.current = map;
+    applyPixelRatio(false);
 
-    // Draw at the resolution the active render quality allows. A 3x phone at
-    // 1x-2x draws a fraction of the pixels, which is the main cause of slow frames.
-    const syncPixelRatio = () => {
-      const native = window.devicePixelRatio || 1;
-      const target = Math.min(native, profileRef.current.maxPixelRatio);
-      if (Math.abs(map.getPixelRatio() - target) > 0.001) map.setPixelRatio(target);
+    // Lower the canvas resolution only after motion has lasted a moment, then
+    // restore full detail once the camera has been still for a short pause.
+    const onMoveStart = () => {
+      if (resizingRef.current) return;
+      window.clearTimeout(settleTimerRef.current);
+      settleTimerRef.current = 0;
+      if (movingRef.current || motionTimerRef.current) return;
+      motionTimerRef.current = window.setTimeout(() => {
+        motionTimerRef.current = 0;
+        movingRef.current = true;
+        applyPixelRatio(true);
+      }, 90);
     };
-    syncPixelRatio();
+    const onMoveEnd = () => {
+      if (resizingRef.current) return;
+      if (motionTimerRef.current) {
+        window.clearTimeout(motionTimerRef.current);
+        motionTimerRef.current = 0;
+      }
+      window.clearTimeout(settleTimerRef.current);
+      settleTimerRef.current = window.setTimeout(() => {
+        settleTimerRef.current = 0;
+        if (movingRef.current) {
+          movingRef.current = false;
+          applyPixelRatio(false);
+        }
+      }, 180);
+    };
+    map.on('movestart', onMoveStart);
+    map.on('moveend', onMoveEnd);
 
     // The compass needle follows the bearing without a React render per frame.
     const syncNeedle = () => {
@@ -366,6 +467,19 @@ export function MapView({
       lastPeaksRef.current = peaksRef.current;
       const selectedSource = map.getSource('selected-summit') as GeoJSONSource | undefined;
       selectedSource?.setData(selectedRef.current ? toCollection([selectedRef.current]) : EMPTY_FC);
+
+      // Remember the layers under the satellite image so they can be hidden
+      // while imagery is on. They are fully covered then, so hiding them saves
+      // GPU work without changing the picture.
+      const styleLayers = map.getStyle().layers ?? [];
+      const satIndex = styleLayers.findIndex((layer) => layer.id === SATELLITE_LAYER_ID);
+      const baseIds = (satIndex >= 0 ? styleLayers.slice(0, satIndex) : [])
+        .map((layer) => layer.id)
+        .filter((id) => id !== 'background');
+      baseLayerIdsRef.current = baseIds;
+      baseVisibilityRef.current = new Map(
+        baseIds.map((id) => [id, (map.getLayoutProperty(id, 'visibility') as string | undefined) ?? 'visible']),
+      );
 
       setLoaded(true);
 
@@ -442,10 +556,17 @@ export function MapView({
 
     return () => {
       window.clearTimeout(hintTimer);
+      window.clearTimeout(motionTimerRef.current);
+      window.clearTimeout(settleTimerRef.current);
+      cancelAnimationFrame(satAnimRef.current.raf);
+      window.clearTimeout(satAnimRef.current.timer);
+      satAnimRef.current.token++;
+      map.off('movestart', onMoveStart);
+      map.off('moveend', onMoveEnd);
       map.remove();
       mapRef.current = null;
     };
-  }, []);
+  }, [applyPixelRatio]);
 
   /* ------------------------------------------------------------------ */
   /* Sync data and selection into the map sources                       */
@@ -504,14 +625,12 @@ export function MapView({
     if (!map) return;
     const p = profile;
 
-    // Canvas resolution.
-    const native = window.devicePixelRatio || 1;
-    const target = Math.min(native, p.maxPixelRatio);
-    if (Math.abs(map.getPixelRatio() - target) > 0.001) map.setPixelRatio(target);
+    // Canvas resolution. Keep the motion ratio if the camera is moving.
+    applyPixelRatio(movingRef.current);
 
-    // Relief shading.
+    // Relief shading. It stays hidden under satellite imagery.
     if (map.getLayer(HILLSHADE_LAYER_ID)) {
-      map.setLayoutProperty(HILLSHADE_LAYER_ID, 'visibility', p.hillshade ? 'visible' : 'none');
+      map.setLayoutProperty(HILLSHADE_LAYER_ID, 'visibility', p.hillshade && !satelliteRef.current ? 'visible' : 'none');
     }
 
     // Sky and horizon haze.
@@ -549,15 +668,78 @@ export function MapView({
         essential: true,
       });
     }
-  }, [activeProfile, profile, loaded]);
+  }, [activeProfile, profile, loaded, applyPixelRatio]);
 
-  /* Switch the base map between the paper atlas and aerial imagery. */
+  /* Switch the base map between the paper atlas and aerial imagery. Keep the
+     paper map visible until the imagery is ready, then cross-fade. Once the
+     imagery covers the view, hide the covered vector layers to save GPU work. */
   useEffect(() => {
     if (!loaded) return;
     const map = mapRef.current;
     if (!map || !map.getLayer(SATELLITE_LAYER_ID)) return;
-    map.setLayoutProperty(SATELLITE_LAYER_ID, 'visibility', satellite ? 'visible' : 'none');
-  }, [satellite, loaded]);
+    const state = satAnimRef.current;
+    cancelAnimationFrame(state.raf);
+    window.clearTimeout(state.timer);
+    const token = ++state.token;
+    let idleHandler: (() => void) | null = null;
+    const baseId = SATELLITE_LAYER_ID;
+    const hdId = SATELLITE_HD_LAYER_ID;
+    const hdVisible = !!map.getLayer(hdId) && map.getLayoutProperty(hdId, 'visibility') === 'visible';
+    const baseVisible = !!map.getLayer(baseId) && map.getLayoutProperty(baseId, 'visibility') === 'visible';
+
+    if (!satellite) {
+      setBaseLayersVisible(true);
+      if (!baseVisible && !hdVisible) return;
+      const activeId = hdVisible ? hdId : baseId;
+      const raw = map.getPaintProperty(activeId, 'raster-opacity');
+      const from = typeof raw === 'number' ? raw : 1;
+      fadeSatellite(activeId, from, 0, 220, () => {
+        if (token !== state.token) return;
+        if (map.getLayer(baseId)) map.setLayoutProperty(baseId, 'visibility', 'none');
+        if (map.getLayer(hdId)) map.setLayoutProperty(hdId, 'visibility', 'none');
+        if (map.getLayer(activeId)) map.setPaintProperty(activeId, 'raster-opacity', 1);
+      });
+      return () => {
+        if (idleHandler) map.off('idle', idleHandler);
+        cancelAnimationFrame(state.raf);
+        window.clearTimeout(state.timer);
+        state.token++;
+      };
+    }
+
+    const activeId = getSatelliteLayerId();
+    const otherId = activeId === baseId ? hdId : baseId;
+    setBaseLayersVisible(true);
+    if (map.getLayer(otherId)) map.setLayoutProperty(otherId, 'visibility', 'none');
+    map.setLayoutProperty(activeId, 'visibility', 'visible');
+    map.setPaintProperty(activeId, 'raster-opacity', 0);
+
+    let revealed = false;
+    const reveal = () => {
+      if (revealed || token !== state.token) return;
+      revealed = true;
+      if (idleHandler) {
+        map.off('idle', idleHandler);
+        idleHandler = null;
+      }
+      window.clearTimeout(state.timer);
+      state.timer = 0;
+      fadeSatellite(activeId, 0, 1, 260, () => {
+        if (token !== state.token) return;
+        setBaseLayersVisible(false);
+      });
+    };
+    idleHandler = reveal;
+    map.on('idle', reveal);
+    state.timer = window.setTimeout(reveal, 1600);
+
+    return () => {
+      if (idleHandler) map.off('idle', idleHandler);
+      cancelAnimationFrame(state.raf);
+      window.clearTimeout(state.timer);
+      state.token++;
+    };
+  }, [satellite, activeProfile, loaded, fadeSatellite, getSatelliteLayerId, setBaseLayersVisible]);
 
   /* Close the render quality menu on an outside click or Escape. */
   useEffect(() => {

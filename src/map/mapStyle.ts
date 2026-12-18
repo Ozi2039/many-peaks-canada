@@ -63,7 +63,16 @@ export const SATELLITE_SOURCE = {
   attribution: 'Imagery: Esri, Maxar, Earthstar Geographics, and the GIS User Community',
 };
 
+/* The same imagery at half the logical tile size asks MapLibre for one extra
+   zoom level. High-density screens then get native pixels instead of a
+   stretched 256 px tile. It is only shown when the screen can use the detail. */
+export const SATELLITE_HD_SOURCE = {
+  ...SATELLITE_SOURCE,
+  tileSize: 128,
+};
+
 export const SATELLITE_LAYER_ID = 'satellite-imagery';
+export const SATELLITE_HD_LAYER_ID = 'satellite-imagery-hd';
 
 export const HILLSHADE_LAYER_ID = 'relief-hillshade';
 export const LOW_LABEL_LAYER_ID = 'summit-labels-low';
@@ -186,6 +195,7 @@ export function buildMapStyle(): StyleSpecification {
   // Extra sources used by the summit atlas.
   style.sources.terrain = TERRAIN_SOURCE;
   style.sources.satellite = SATELLITE_SOURCE;
+  style.sources['satellite-hd'] = SATELLITE_HD_SOURCE;
   style.sources.summits = {
     type: 'geojson',
     data: EMPTY_FC,
@@ -351,20 +361,35 @@ export function buildMapStyle(): StyleSpecification {
 
   // Satellite imagery covers the vector fills and roads but stays below the
   // place labels, trails and summit markers. It is off until the user asks for it.
-  const satelliteLayer: Record<string, any> = {
-    id: SATELLITE_LAYER_ID,
-    type: 'raster',
-    source: 'satellite',
-    layout: { visibility: 'none' },
-    paint: {
-      'raster-opacity': 1,
-      'raster-fade-duration': 180,
-      'raster-resampling': 'linear',
-    },
+  // A small grade keeps the imagery clear and close to the warm paper palette.
+  const satellitePaint = {
+    'raster-opacity': 1,
+    'raster-fade-duration': 260,
+    'raster-resampling': 'linear',
+    'raster-saturation': -0.06,
+    'raster-contrast': 0.05,
+    'raster-brightness-min': 0.015,
+    'raster-brightness-max': 1,
   };
+  const satelliteLayers: Array<Record<string, any>> = [
+    {
+      id: SATELLITE_LAYER_ID,
+      type: 'raster',
+      source: 'satellite',
+      layout: { visibility: 'none' },
+      paint: { ...satellitePaint },
+    },
+    {
+      id: SATELLITE_HD_LAYER_ID,
+      type: 'raster',
+      source: 'satellite-hd',
+      layout: { visibility: 'none' },
+      paint: { ...satellitePaint },
+    },
+  ];
   const firstLabelIndex = style.layers.findIndex((l) => l.id === 'waterway_line_label');
-  if (firstLabelIndex >= 0) style.layers.splice(firstLabelIndex, 0, satelliteLayer);
-  else style.layers.push(satelliteLayer);
+  if (firstLabelIndex >= 0) style.layers.splice(firstLabelIndex, 0, ...satelliteLayers);
+  else style.layers.push(...satelliteLayers);
 
   // Coloured trails sit above roads and below labels. The GeoJSON source is
   // filled from nearby OpenFreeMap vector tiles when a summit is selected.
@@ -440,8 +465,8 @@ export function buildMapStyle(): StyleSpecification {
     type: 'hillshade',
     source: 'terrain',
     paint: {
-      'hillshade-exaggeration': ['interpolate', ['linear'], ['zoom'], 0, 0.34, 4, 0.44, 9, 0.5, 13, 0.36],
-      'hillshade-shadow-color': '#6e6250',
+      'hillshade-exaggeration': ['interpolate', ['linear'], ['zoom'], 0, 0.36, 4, 0.46, 9, 0.54, 13, 0.42],
+      'hillshade-shadow-color': '#665b4a',
       'hillshade-highlight-color': '#fffaf1',
       'hillshade-accent-color': '#c8b18d',
       'hillshade-illumination-direction': 318,
