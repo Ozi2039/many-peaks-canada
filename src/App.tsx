@@ -161,6 +161,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   const [orbit, setOrbit] = useState(false);
   const [browseOpen, setBrowseOpen] = useState(false);
   const [trailsOn, setTrailsOn] = useState(true);
+  const [summitTrailsOnly, setSummitTrailsOnly] = useState(false);
   const [trails, setTrails] = useState<NearbyTrail[]>([]);
   const [trailStatus, setTrailStatus] = useState<TrailStatus>('idle');
 
@@ -269,6 +270,18 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   }, []);
 
   const handleTrailsToggle = useCallback(() => setTrailsOn((on) => !on), []);
+
+  const handleSummitTrailsToggle = useCallback(() => {
+    const next = !summitTrailsOnly;
+    setSummitTrailsOnly(next);
+    if (next && selectedTrailId) {
+      const trail = trails.find((item) => item.id === selectedTrailId);
+      if (trail && !trail.reachesSummit) {
+        setSelectedTrailId(null);
+        setWalkTrailId(null);
+      }
+    }
+  }, [summitTrailsOnly, selectedTrailId, trails]);
 
   const handleWalkToggle = useCallback((trailId: string) => {
     setWalkTrailId((current) => (current === trailId ? null : trailId));
@@ -537,6 +550,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
           onOverview={handleOverview}
           onResetFilters={handleResetFilters}
           trailsOn={trailsOn}
+          summitTrailsOnly={summitTrailsOnly}
           selectedTrailId={selectedTrailId}
           onSelectTrail={handleSelectTrail}
           onTrailsChange={handleTrailsChange}
@@ -568,7 +582,9 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
             trails={trails}
             trailStatus={trailStatus}
             trailsOn={trailsOn}
+            summitTrailsOnly={summitTrailsOnly}
             onTrailsToggle={handleTrailsToggle}
+            onSummitTrailsToggle={handleSummitTrailsToggle}
             onClose={closeDetail}
             onOrbitToggle={handleOrbitToggle}
             onZoomCloser={() => choosePeak(selected, 14.2)}

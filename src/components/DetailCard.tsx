@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ChevronRight, ExternalLink, MapPin, Orbit, Route, X, ZoomIn } from 'lucide-react';
+import { ChevronRight, ExternalLink, MapPin, Mountain, Orbit, Route, X, ZoomIn } from 'lucide-react';
 import { loadPeakPhoto, type PeakPhoto } from '../lib/photo';
 import type { NearbyTrail, Summit, TrailStatus } from '../types';
 import {
@@ -31,7 +31,9 @@ interface DetailCardProps {
   trails: NearbyTrail[];
   trailStatus: TrailStatus;
   trailsOn: boolean;
+  summitTrailsOnly: boolean;
   onTrailsToggle: () => void;
+  onSummitTrailsToggle: () => void;
   onClose: () => void;
   onOrbitToggle: () => void;
   onZoomCloser: () => void;
@@ -69,7 +71,9 @@ export function DetailCard({
   trails,
   trailStatus,
   trailsOn,
+  summitTrailsOnly,
   onTrailsToggle,
+  onSummitTrailsToggle,
   onClose,
   onOrbitToggle,
   onZoomCloser,
@@ -90,8 +94,10 @@ export function DetailCard({
     };
   }, [peak]);
 
-  const listedTrails = trails.slice(0, 8);
-  const moreTrails = trails.length - listedTrails.length;
+  const directTrails = trails.filter((trail) => trail.reachesSummit);
+  const shownTrails = summitTrailsOnly ? directTrails : trails;
+  const listedTrails = shownTrails.slice(0, 8);
+  const moreTrails = shownTrails.length - listedTrails.length;
   const pct = elevationPct(peak.ele);
   const place = peak.region ? `${peak.region}, ${peak.country}` : peak.country;
   const wiki = wikipediaUrl(peak.wikipedia);
@@ -219,21 +225,39 @@ export function DetailCard({
       <section className="trails" aria-label="Trails nearby">
         <div className="trails-head">
           <h3>Trails nearby</h3>
-          <button
-            type="button"
-            className={`trails-toggle${trailsOn ? ' is-active' : ''}`}
-            onClick={onTrailsToggle}
-            aria-pressed={trailsOn}
-            title={trailsOn ? 'Hide trails on the map' : 'Show trails on the map'}
-          >
-            <Route size={12} />
-            <span>{trailsOn ? 'On map' : 'Show on map'}</span>
-          </button>
+          <div className="trails-actions">
+            <button
+              type="button"
+              className={`trails-toggle${summitTrailsOnly ? ' is-active' : ''}`}
+              onClick={onSummitTrailsToggle}
+              aria-pressed={summitTrailsOnly}
+              title={summitTrailsOnly ? 'Show all nearby trails' : 'Show only trails that reach the summit'}
+            >
+              <Mountain size={11} />
+              <span>Summit only</span>
+            </button>
+            <button
+              type="button"
+              className={`trails-toggle${trailsOn ? ' is-active' : ''}`}
+              onClick={onTrailsToggle}
+              aria-pressed={trailsOn}
+              title={trailsOn ? 'Hide trails on the map' : 'Show trails on the map'}
+            >
+              <Route size={12} />
+              <span>{trailsOn ? 'On map' : 'Show on map'}</span>
+            </button>
+          </div>
         </div>
         {trailStatus === 'loading' && <p className="trails-note">Finding trails near this summit…</p>}
         {trailStatus === 'error' && <p className="trails-note">Trails could not load. Try again.</p>}
         {trailStatus === 'ready' && trails.length === 0 && (
           <p className="trails-note">No mapped trails within 4 km.</p>
+        )}
+        {trailStatus === 'ready' && trails.length > 0 && summitTrailsOnly && directTrails.length === 0 && (
+          <p className="trails-note">No mapped trail reaches this summit. Turn off Summit only to see nearby trails.</p>
+        )}
+        {trailStatus === 'ready' && summitTrailsOnly && directTrails.length > 0 && (
+          <p className="trails-note">Showing trails that reach the summit (within 250 m).</p>
         )}
         {listedTrails.length > 0 && (
           <>
@@ -243,7 +267,10 @@ export function DetailCard({
                   <button type="button" className="trail-row" onClick={() => onChooseTrail(trail)}>
                     <span className="trail-swatch" style={{ background: trail.color }} />
                     <span className="trail-copy">
-                      <strong>{trail.name}</strong>
+                      <span className="trail-name-row">
+                        <strong>{trail.name}</strong>
+                        {trail.reachesSummit && <span className="trail-summit-tag">Summit</span>}
+                      </span>
                       <span>
                         {trail.unnamed
                           ? `${trail.count} ${trail.count === 1 ? 'trail' : 'trails'} · nearest ${fmtTrailDistance(trail.distanceKm)} · ${fmtTrailDistance(trail.lengthKm)} total`

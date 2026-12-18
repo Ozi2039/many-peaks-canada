@@ -7,6 +7,8 @@ import { TRAIL_CLASSES, TRAIL_COLORS, TRAIL_KIND_LABELS } from '../map/mapStyle'
 
 const TRAIL_ZOOM = 13;
 const TRAIL_RADIUS_KM = 4;
+/** A trail counts as reaching the summit when it comes within 250 m of it. */
+export const SUMMIT_TRAIL_RADIUS_KM = 0.25;
 const TILEJSON_URL = 'https://tiles.openfreemap.org/planet';
 
 export interface TrailProperties {
@@ -461,6 +463,7 @@ export async function fetchNearbyTrails(peak: { id: string; lat: number; lon: nu
 
   const trails: NearbyTrail[] = [...groups.values()].map(({ wayIds, ...group }) => ({
     ...group,
+    reachesSummit: group.distanceKm <= SUMMIT_TRAIL_RADIUS_KM,
     wayIds: [...wayIds],
   }));
   for (const trail of trails) {

@@ -34,6 +34,8 @@ export interface NearbyTrail {
   count: number;
   unnamed: boolean;
   wayIds: string[];
+  /** True when the trail reaches the summit (within 250 m). */
+  reachesSummit: boolean;
   /** Closest point on the trail to the summit, as [lon, lat]. */
   nearest: [number, number] | null;
   /** Bounding box as [minLon, minLat, maxLon, maxLat]. */

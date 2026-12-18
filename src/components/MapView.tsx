@@ -68,6 +68,7 @@ interface MapViewProps {
   onOverview: () => void;
   onResetFilters: () => void;
   trailsOn: boolean;
+  summitTrailsOnly: boolean;
   selectedTrailId: string | null;
   onSelectTrail: (trailId: string) => void;
   onTrailsChange: (trails: NearbyTrail[], status: TrailStatus) => void;
@@ -84,6 +85,16 @@ const EMPTY_TRAILS: FeatureCollection = {
   type: 'FeatureCollection',
   features: [],
 };
+
+/** Keep only trail lines that reach the summit when the filter is on. */
+function trailCollection(lookup: TrailLookup, summitOnly: boolean): TrailLookup['geojson'] {
+  if (!summitOnly) return lookup.geojson;
+  const direct = new Set(lookup.trails.filter((trail) => trail.reachesSummit).map((trail) => trail.id));
+  return {
+    ...lookup.geojson,
+    features: lookup.geojson.features.filter((feature) => direct.has(feature.properties?.trailId ?? '')),
+  };
+}
 
 function toFeature(peak: Summit): Feature<Point, PeakProps> {
   return {
@@ -266,6 +277,7 @@ export function MapView({
   onOverview,
   onResetFilters,
   trailsOn,
+  summitTrailsOnly,
   selectedTrailId,
   onSelectTrail,
   onTrailsChange,
@@ -288,6 +300,8 @@ export function MapView({
   satelliteRef.current = satellite;
   const themeRef = useRef(theme);
   themeRef.current = theme;
+  const summitTrailsOnlyRef = useRef(summitTrailsOnly);
+  summitTrailsOnlyRef.current = summitTrailsOnly;
   const [qualityOpen, setQualityOpen] = useState(false);
   const qualityPopRef = useRef<HTMLDivElement | null>(null);
   const qualityBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -881,7 +895,7 @@ export function MapView({
         if (cancelled) return;
         trailDataRef.current = result;
         const current = mapRef.current?.getSource('selected-trails') as GeoJSONSource | undefined;
-        current?.setData(result.geojson as any);
+        current?.setData(trailCollection(result, summitTrailsOnlyRef.current) as any);
         setTrailDataVersion((version) => version + 1);
         onTrailsChangeRef.current(result.trails, 'ready');
       })
@@ -894,6 +908,17 @@ export function MapView({
       cancelled = true;
     };
   }, [selected, trailsOn, loaded]);
+
+  /* Show or hide non-summit trails on the map when the filter changes. */
+  useEffect(() => {
+    if (!loaded) return;
+    const map = mapRef.current;
+    if (!map) return;
+    const lookup = trailDataRef.current;
+    if (!lookup) return;
+    const source = map.getSource('selected-trails') as GeoJSONSource | undefined;
+    source?.setData(trailCollection(lookup, summitTrailsOnly) as any);
+  }, [summitTrailsOnly, loaded, trailDataVersion]);
 
   /* Highlight the selected trail and fit it in the visible part of the map. */
   useEffect(() => {

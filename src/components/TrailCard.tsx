@@ -51,6 +51,12 @@ export function TrailCard({ trail, peak, walking, onWalkToggle, onBack, onClose 
         <span>{trail.kind}</span>
         <span className="trail-kind-sep">·</span>
         <span>{waysLabel}</span>
+        {trail.reachesSummit && (
+          <>
+            <span className="trail-kind-sep">·</span>
+            <span>Reaches summit</span>
+          </>
+        )}
       </p>
 
       <div className="trail-stats" aria-label={`${fmtTrailDistance(trail.distanceKm)} from summit, ${fmtTrailDistance(trail.lengthKm)} long`}>
