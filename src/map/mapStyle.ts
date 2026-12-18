@@ -59,6 +59,10 @@ export const TRAIL_LAYER_IDS = [
   'focus-trail-glow',
   'focus-trail-casing',
   'focus-trail-line',
+  'trail-walk-casing',
+  'trail-walk-line',
+  'trail-walker-halo',
+  'trail-walker-dot',
 ];
 
 export const TERRAIN_SOURCE = {
@@ -586,6 +590,13 @@ export function buildMapStyle(theme: Theme = 'light'): StyleSpecification {
     buffer: 32,
     maxzoom: 14,
   };
+  style.sources['trail-walk'] = {
+    type: 'geojson',
+    data: EMPTY_FC,
+    tolerance: 0.25,
+    buffer: 32,
+    maxzoom: 14,
+  };
 
   const hide = new Set([
     'highway-name-path',
@@ -720,6 +731,62 @@ export function buildMapStyle(theme: Theme = 'light'): StyleSpecification {
         'line-color': ['get', 'color'],
         'line-width': ['interpolate', ['linear'], ['zoom'], 10.5, 5.4, 13, 7.2, 16, 9.4, 18, 11.8],
         'line-opacity': 1,
+      },
+    },
+    {
+      id: 'trail-walk-casing',
+      type: 'line',
+      source: 'trail-walk',
+      filter: ['==', ['geometry-type'], 'LineString'],
+      layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': '#fffdf8',
+        'line-width': ['interpolate', ['linear'], ['zoom'], 10.5, 11.2, 13, 14.2, 16, 18.4, 18, 22.4],
+        'line-opacity': 0.98,
+        'line-blur': 0.12,
+      },
+    },
+    {
+      id: 'trail-walk-line',
+      type: 'line',
+      source: 'trail-walk',
+      filter: ['==', ['geometry-type'], 'LineString'],
+      layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': ['get', 'color'],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 10.5, 7.4, 13, 9.8, 16, 12.6, 18, 16.0],
+        'line-opacity': 1,
+      },
+    },
+    {
+      id: 'trail-walker-halo',
+      type: 'circle',
+      source: 'trail-walk',
+      filter: ['==', ['geometry-type'], 'Point'],
+      layout: { visibility: 'none' },
+      paint: {
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 10.5, 11, 14, 15, 18, 19],
+        'circle-color': '#fffdf8',
+        'circle-opacity': 0.94,
+        'circle-pitch-alignment': 'viewport',
+        'circle-pitch-scale': 'viewport',
+      },
+    },
+    {
+      id: 'trail-walker-dot',
+      type: 'circle',
+      source: 'trail-walk',
+      filter: ['==', ['geometry-type'], 'Point'],
+      layout: { visibility: 'none' },
+      paint: {
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 10.5, 6.2, 14, 8.2, 18, 10.4],
+        'circle-color': '#ff5e1f',
+        'circle-opacity': 1,
+        'circle-stroke-color': '#1f2521',
+        'circle-stroke-width': 1.8,
+        'circle-stroke-opacity': 0.85,
+        'circle-pitch-alignment': 'viewport',
+        'circle-pitch-scale': 'viewport',
       },
     },
   ];

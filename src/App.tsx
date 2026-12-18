@@ -154,6 +154,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedTrailId, setSelectedTrailId] = useState<string | null>(null);
+  const [walkTrailId, setWalkTrailId] = useState<string | null>(null);
   const [flyRequest, setFlyRequest] = useState<FlyRequest | null>(null);
   const [fitNonce, setFitNonce] = useState(0);
   const [overviewNonce, setOverviewNonce] = useState(0);
@@ -248,10 +249,19 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   /* Each summit starts with its trails shown and a fresh trail lookup. */
   useEffect(() => {
     setSelectedTrailId(null);
+    setWalkTrailId(null);
     setTrails([]);
     setTrailStatus(selectedId ? 'loading' : 'idle');
     setTrailsOn(true);
   }, [selectedId]);
+
+  useEffect(() => {
+    setWalkTrailId(null);
+  }, [selectedTrailId]);
+
+  useEffect(() => {
+    if (!trailsOn) setWalkTrailId(null);
+  }, [trailsOn]);
 
   const handleTrailsChange = useCallback((next: NearbyTrail[], status: TrailStatus) => {
     setTrails(next);
@@ -259,6 +269,12 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   }, []);
 
   const handleTrailsToggle = useCallback(() => setTrailsOn((on) => !on), []);
+
+  const handleWalkToggle = useCallback((trailId: string) => {
+    setWalkTrailId((current) => (current === trailId ? null : trailId));
+  }, []);
+
+  const handleWalkFinish = useCallback(() => setWalkTrailId(null), []);
 
   /* Reset pagination and scroll position when the result set changes. */
   useEffect(() => {
@@ -282,6 +298,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   const closeDetail = useCallback(() => {
     setSelectedId(null);
     setSelectedTrailId(null);
+    setWalkTrailId(null);
     setOrbit(false);
   }, []);
 
@@ -289,6 +306,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     const nonce = ++flyNonceRef.current;
     setSelectedId(peak.id);
     setSelectedTrailId(null);
+    setWalkTrailId(null);
     setOrbit(false);
     setFlyRequest({ peak, nonce, zoom });
     setBrowseOpen(false);
@@ -296,12 +314,14 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
 
   const handleSelectTrail = useCallback((trailId: string) => {
     setSelectedTrailId(trailId);
+    setWalkTrailId(null);
     setOrbit(false);
   }, []);
 
   const handleBackToSummit = useCallback(() => {
     if (!selected) return;
     setSelectedTrailId(null);
+    setWalkTrailId(null);
     choosePeak(selected);
   }, [selected, choosePeak]);
 
@@ -520,6 +540,8 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
           selectedTrailId={selectedTrailId}
           onSelectTrail={handleSelectTrail}
           onTrailsChange={handleTrailsChange}
+          walkTrailId={walkTrailId}
+          onWalkFinish={handleWalkFinish}
         />
 
         {selected && selectedTrail && (
@@ -527,6 +549,8 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
             key={selectedTrail.id}
             trail={selectedTrail}
             peak={selected}
+            walking={walkTrailId === selectedTrail.id}
+            onWalkToggle={() => handleWalkToggle(selectedTrail.id)}
             onBack={handleBackToSummit}
             onClose={closeDetail}
           />

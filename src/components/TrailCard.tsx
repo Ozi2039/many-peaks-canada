@@ -1,10 +1,12 @@
-import { ArrowLeft, ExternalLink, MapPin, X } from 'lucide-react';
+import { ArrowLeft, ExternalLink, MapPin, Play, Square, X } from 'lucide-react';
 import type { NearbyTrail, Summit } from '../types';
 import { fmtCoord, fmtTrailDistance } from '../lib/format';
 
 interface TrailCardProps {
   trail: NearbyTrail;
   peak: Summit;
+  walking: boolean;
+  onWalkToggle: () => void;
   onBack: () => void;
   onClose: () => void;
 }
@@ -13,7 +15,7 @@ function sentence(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
-export function TrailCard({ trail, peak, onBack, onClose }: TrailCardProps) {
+export function TrailCard({ trail, peak, walking, onWalkToggle, onBack, onClose }: TrailCardProps) {
   const place = `Near ${peak.name}, ${peak.region ?? peak.country}`;
   const osmUrl = trail.wayIds[0] ? `https://www.openstreetmap.org/way/${trail.wayIds[0]}` : null;
   const surface = trail.surface ? sentence(trail.surface) : '—';
@@ -100,7 +102,17 @@ export function TrailCard({ trail, peak, onBack, onClose }: TrailCardProps) {
       </dl>
 
       <div className="detail-actions">
-        <button type="button" className="detail-btn primary" onClick={onBack}>
+        <button
+          type="button"
+          className={`detail-btn primary${walking ? ' is-active' : ''}`}
+          onClick={onWalkToggle}
+          aria-pressed={walking}
+          title={walking ? 'Stop walking this trail' : 'Walk along this trail from start to end in satellite view'}
+        >
+          {walking ? <Square size={14} /> : <Play size={15} />}
+          <span>{walking ? 'Stop walk' : 'Walk in satellite'}</span>
+        </button>
+        <button type="button" className="detail-btn ghost" onClick={onBack}>
           <ArrowLeft size={15} />
           <span>Back to summit</span>
         </button>

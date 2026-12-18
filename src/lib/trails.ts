@@ -22,6 +22,14 @@ export interface TrailLookup {
   geojson: FeatureCollection<LineString | MultiLineString, TrailProperties>;
 }
 
+export interface TrailPath {
+  /** One continuous line from start to end, as [lon, lat] pairs. */
+  coordinates: Array<[number, number]>;
+  /** Cumulative distance in km at each coordinate. */
+  cumulativeKm: number[];
+  lengthKm: number;
+}
+
 interface RawWay {
   id: string;
   cls: string;
@@ -58,6 +66,121 @@ interface TrailGroup {
 const tileCache = new Map<string, Promise<RawWay[]>>();
 const resultCache = new Map<string, TrailLookup>();
 let tileTemplatePromise: Promise<string> | null = null;
+
+const PATH_JOIN_TOLERANCE_DEG = 0.00025;
+
+function pathPointDistance(a: [number, number], b: [number, number]): number {
+  const cosLat = Math.cos((((a[1] + b[1]) / 2) * Math.PI) / 180);
+  return Math.hypot((a[0] - b[0]) * cosLat, a[1] - b[1]);
+}
+
+function pathLineLength(line: Array<[number, number]>): number {
+  let total = 0;
+  for (let i = 1; i < line.length; i++) {
+    total += haversineKm(line[i - 1][1], line[i - 1][0], line[i][1], line[i][0]);
+  }
+  return total;
+}
+
+function extendPathChain(
+  chain: Array<[number, number]>,
+  remaining: Array<Array<[number, number]>>,
+  atStart: boolean,
+): void {
+  let changed = true;
+  while (changed && remaining.length) {
+    changed = false;
+    const anchor = atStart ? chain[0] : chain[chain.length - 1];
+    let best = -1;
+    let flip = false;
+    let bestDistance = PATH_JOIN_TOLERANCE_DEG;
+    for (let i = 0; i < remaining.length; i++) {
+      const segment = remaining[i];
+      const dStart = pathPointDistance(anchor, segment[0]);
+      const dEnd = pathPointDistance(anchor, segment[segment.length - 1]);
+      if (dStart < bestDistance) {
+        best = i;
+        flip = false;
+        bestDistance = dStart;
+      }
+      if (dEnd < bestDistance) {
+        best = i;
+        flip = true;
+        bestDistance = dEnd;
+      }
+    }
+    if (best < 0) break;
+    const segment = remaining.splice(best, 1)[0];
+    const oriented = flip ? segment.slice().reverse() : segment;
+    if (atStart) chain.unshift(...oriented.slice(0, -1));
+    else chain.push(...oriented.slice(1));
+    changed = true;
+  }
+}
+
+/** Join the mapped ways of one trail into a continuous line for playback. */
+export function buildTrailPath(
+  lookup: TrailLookup,
+  trailId: string,
+  near?: { lat: number; lon: number },
+): TrailPath | null {
+  const segments: Array<Array<[number, number]>> = [];
+  for (const feature of lookup.geojson.features) {
+    if (feature.properties?.trailId !== trailId) continue;
+    const geom = feature.geometry;
+    const lines: Array<Array<[number, number]>> =
+      geom.type === 'LineString'
+        ? [geom.coordinates as Array<[number, number]>]
+        : geom.type === 'MultiLineString'
+          ? (geom.coordinates as Array<Array<[number, number]>>)
+          : [];
+    for (const line of lines) {
+      if (line.length >= 2) segments.push(line.map(([lon, lat]) => [lon, lat] as [number, number]));
+    }
+  }
+  if (!segments.length) return null;
+
+  const remaining = segments.slice().sort((a, b) => pathLineLength(b) - pathLineLength(a));
+  const chains: Array<Array<[number, number]>> = [];
+  while (remaining.length) {
+    const chain = remaining.shift()!.slice();
+    extendPathChain(chain, remaining, false);
+    extendPathChain(chain, remaining, true);
+    chains.push(chain);
+  }
+  chains.sort((a, b) => pathLineLength(b) - pathLineLength(a));
+  let chain = chains[0];
+
+  const cleaned: Array<[number, number]> = [chain[0]];
+  for (let i = 1; i < chain.length; i++) {
+    const prev = cleaned[cleaned.length - 1];
+    if (Math.abs(chain[i][0] - prev[0]) > 1e-9 || Math.abs(chain[i][1] - prev[1]) > 1e-9) cleaned.push(chain[i]);
+  }
+  chain = cleaned;
+  if (chain.length < 2) return null;
+
+  // Walk toward the nearest summit when a reference point is available.
+  if (near) {
+    const startDistance = haversineKm(near.lat, near.lon, chain[0][1], chain[0][0]);
+    const endDistance = haversineKm(
+      near.lat,
+      near.lon,
+      chain[chain.length - 1][1],
+      chain[chain.length - 1][0],
+    );
+    if (startDistance < endDistance) chain.reverse();
+  }
+
+  const cumulativeKm = [0];
+  for (let i = 1; i < chain.length; i++) {
+    cumulativeKm.push(
+      cumulativeKm[i - 1] + haversineKm(chain[i - 1][1], chain[i - 1][0], chain[i][1], chain[i][0]),
+    );
+  }
+  const lengthKm = cumulativeKm[cumulativeKm.length - 1];
+  if (!(lengthKm > 0.001)) return null;
+  return { coordinates: chain, cumulativeKm, lengthKm };
+}
 
 function isTrailClass(cls: string): boolean {
   return (TRAIL_CLASSES as readonly string[]).includes(cls);

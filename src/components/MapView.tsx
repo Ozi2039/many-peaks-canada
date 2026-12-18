@@ -10,7 +10,7 @@ import { Check, Dices, Gauge, Maximize2, Menu, Minus, Plus, Satellite } from 'lu
 import type { Feature, FeatureCollection, Point } from 'geojson';
 import type { NearbyTrail, Summit, TrailStatus } from '../types';
 import { isUnnamedPeak } from '../lib/format';
-import { fetchNearbyTrails, type TrailLookup } from '../lib/trails';
+import { buildTrailPath, fetchNearbyTrails, type TrailLookup } from '../lib/trails';
 import type { Theme } from '../lib/theme';
 import {
   applyMapTheme,
@@ -71,6 +71,8 @@ interface MapViewProps {
   selectedTrailId: string | null;
   onSelectTrail: (trailId: string) => void;
   onTrailsChange: (trails: NearbyTrail[], status: TrailStatus) => void;
+  walkTrailId: string | null;
+  onWalkFinish: () => void;
 }
 
 type PeakProps = { id: string; name: string; ele: number; lat: number; lon: number; unnamed: boolean };
@@ -267,6 +269,8 @@ export function MapView({
   selectedTrailId,
   onSelectTrail,
   onTrailsChange,
+  walkTrailId,
+  onWalkFinish,
 }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -319,6 +323,8 @@ export function MapView({
   onTrailsChangeRef.current = onTrailsChange;
   const onSelectTrailRef = useRef(onSelectTrail);
   onSelectTrailRef.current = onSelectTrail;
+  const onWalkFinishRef = useRef(onWalkFinish);
+  onWalkFinishRef.current = onWalkFinish;
   const trailDataRef = useRef<TrailLookup | null>(null);
   const [trailDataVersion, setTrailDataVersion] = useState(0);
   const lastPeaksRef = useRef<Summit[] | null>(null);
@@ -937,6 +943,131 @@ export function MapView({
       },
     );
   }, [selectedTrailId, trailsOn, loaded, trailDataVersion]);
+
+  /* Walk the selected trail from start to end in satellite view. The path is
+     joined into one continuous line, then a marker and the walked part of the
+     line are updated together once per animation frame. */
+  useEffect(() => {
+    if (!loaded) return;
+    const map = mapRef.current;
+    if (!map) return;
+    const source = map.getSource('trail-walk') as GeoJSONSource | undefined;
+    const active = !!walkTrailId && trailsOn && selectedTrailId === walkTrailId;
+    if (!active) {
+      source?.setData(EMPTY_TRAILS as any);
+      return;
+    }
+    const lookup = trailDataRef.current;
+    if (!lookup) return;
+    const path = buildTrailPath(lookup, walkTrailId, selected ? { lat: selected.lat, lon: selected.lon } : undefined);
+    if (!path) {
+      onWalkFinishRef.current();
+      return;
+    }
+
+    if (!satelliteRef.current) {
+      setSatellite(true);
+      setHintVisible(false);
+      clearHover();
+    }
+
+    const setFocusOpacity = (walking: boolean) => {
+      if (map.getLayer('focus-trail-glow')) {
+        map.setPaintProperty('focus-trail-glow', 'line-opacity', walking ? 0.14 : 0.32);
+      }
+      if (map.getLayer('focus-trail-casing')) {
+        map.setPaintProperty('focus-trail-casing', 'line-opacity', walking ? 0.34 : 0.98);
+      }
+      if (map.getLayer('focus-trail-line')) {
+        map.setPaintProperty('focus-trail-line', 'line-opacity', walking ? 0.22 : 1);
+      }
+    };
+    setFocusOpacity(true);
+
+    const color =
+      lookup.geojson.features.find((feature) => feature.properties?.trailId === walkTrailId)?.properties?.color ??
+      '#ff5e1f';
+    const { coordinates, cumulativeKm, lengthKm } = path;
+    const lastIndex = coordinates.length - 1;
+
+    const pointAt = (km: number): [number, number] => {
+      if (km <= 0) return coordinates[0];
+      if (km >= lengthKm) return coordinates[lastIndex];
+      let lo = 0;
+      let hi = lastIndex;
+      while (lo + 1 < hi) {
+        const mid = (lo + hi) >> 1;
+        if (cumulativeKm[mid] <= km) lo = mid;
+        else hi = mid;
+      }
+      const span = cumulativeKm[hi] - cumulativeKm[lo];
+      const t = span > 0 ? (km - cumulativeKm[lo]) / span : 0;
+      const [lon1, lat1] = coordinates[lo];
+      const [lon2, lat2] = coordinates[hi];
+      return [lon1 + (lon2 - lon1) * t, lat1 + (lat2 - lat1) * t];
+    };
+
+    const render = (km: number) => {
+      const point = pointAt(km);
+      const line: Array<[number, number]> = [];
+      let i = 0;
+      while (i < lastIndex && cumulativeKm[i + 1] <= km) {
+        line.push(coordinates[i]);
+        i++;
+      }
+      if (i < lastIndex) {
+        if (!line.length) line.push(coordinates[0]);
+        line.push(point);
+      } else {
+        line.push(coordinates[lastIndex]);
+      }
+      if (line.length === 1) line.push(point);
+      source?.setData({
+        type: 'FeatureCollection',
+        features: [
+          {
+            type: 'Feature',
+            properties: { color },
+            geometry: { type: 'LineString', coordinates: line },
+          },
+          {
+            type: 'Feature',
+            properties: {},
+            geometry: { type: 'Point', coordinates: point },
+          },
+        ],
+      } as any);
+    };
+
+    const duration = Math.min(24000, Math.max(4800, lengthKm * 1300));
+    let raf = 0;
+    let startedAt = 0;
+    let finishTimer = 0;
+    let cancelled = false;
+    const step = (now: number) => {
+      if (cancelled) return;
+      if (!startedAt) startedAt = now;
+      const t = Math.min(1, (now - startedAt) / duration);
+      render(lengthKm * t);
+      if (t < 1) {
+        raf = requestAnimationFrame(step);
+      } else {
+        finishTimer = window.setTimeout(() => {
+          if (!cancelled) onWalkFinishRef.current();
+        }, 800);
+      }
+    };
+    render(0);
+    raf = requestAnimationFrame(step);
+
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf);
+      window.clearTimeout(finishTimer);
+      source?.setData(EMPTY_TRAILS as any);
+      setFocusOpacity(false);
+    };
+  }, [walkTrailId, trailsOn, selectedTrailId, selected, loaded, trailDataVersion, clearHover]);
 
   useEffect(() => {
     if (!loaded || !flyRequest) return;
