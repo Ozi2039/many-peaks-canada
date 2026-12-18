@@ -251,6 +251,17 @@ function distanceKm(lat1: number, lon1: number, lat2: number, lon2: number): num
   return 12742 * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
+/** Compass bearing from point A to point B, in degrees clockwise from north. */
+function bearingDegrees(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const toRad = Math.PI / 180;
+  const phi1 = lat1 * toRad;
+  const phi2 = lat2 * toRad;
+  const dLon = (lon2 - lon1) * toRad;
+  const y = Math.sin(dLon) * Math.cos(phi2);
+  const x = Math.cos(phi1) * Math.sin(phi2) - Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLon);
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+}
+
 const isSmallScreen = () => typeof window !== 'undefined' && window.innerWidth <= 820;
 const isCoarsePointer = () =>
   typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches ?? false);
@@ -1053,7 +1064,43 @@ export function MapView({
       return [lon1 + (lon2 - lon1) * t, lat1 + (lat2 - lat1) * t];
     };
 
-    const render = (km: number) => {
+    // Follow the walker with the camera. The map turns so the trail ahead
+    // points up, and the walker stays in the part of the map not covered by
+    // the trail card.
+    const small = isSmallScreen();
+    const walkZoom = Math.max(small ? 13.2 : 13.7, Math.min(map.getZoom(), 14.6));
+    const walkPadding = small
+      ? { top: 26, bottom: mobileDetailBottomPad(), left: 26, right: 26 }
+      : { top: 26, bottom: 26, left: detailOpenRef.current ? 396 : 26, right: 26 };
+    const prevPadding = map.getPadding();
+    const lookAheadKm = Math.min(0.12, Math.max(0.04, lengthKm * 0.04));
+    let currentBearing = map.getBearing();
+    let lastHeading: number | null = null;
+    map.stop();
+
+    const followCamera = (point: [number, number], km: number, dt: number, snap: boolean) => {
+      const ahead = pointAt(Math.min(lengthKm, km + lookAheadKm));
+      if (distanceKm(point[1], point[0], ahead[1], ahead[0]) > 0.004) {
+        lastHeading = bearingDegrees(point[1], point[0], ahead[1], ahead[0]);
+      }
+      const target = lastHeading ?? currentBearing;
+      if (snap) {
+        currentBearing = target;
+      } else {
+        const delta = ((target - currentBearing + 540) % 360) - 180;
+        const k = 1 - Math.exp(-Math.max(dt, 0.001) * 4.5);
+        currentBearing = (((currentBearing + delta * k) % 360) + 360) % 360;
+      }
+      map.jumpTo({
+        center: point,
+        bearing: currentBearing,
+        pitch: is3DRef.current ? 62 : 0,
+        zoom: walkZoom,
+        padding: walkPadding,
+      });
+    };
+
+    const render = (km: number, dt = 0, snap = false) => {
       const point = pointAt(km);
       const line: Array<[number, number]> = [];
       let i = 0;
@@ -1083,18 +1130,22 @@ export function MapView({
           },
         ],
       } as any);
+      followCamera(point, km, dt, snap);
     };
 
     const duration = Math.min(24000, Math.max(4800, lengthKm * 1300));
     let raf = 0;
     let startedAt = 0;
+    let lastFrame = 0;
     let finishTimer = 0;
     let cancelled = false;
     const step = (now: number) => {
       if (cancelled) return;
       if (!startedAt) startedAt = now;
+      const dt = lastFrame ? Math.min((now - lastFrame) / 1000, 0.1) : 0.016;
+      lastFrame = now;
       const t = Math.min(1, (now - startedAt) / duration);
-      render(lengthKm * t);
+      render(lengthKm * t, dt);
       if (t < 1) {
         raf = requestAnimationFrame(step);
       } else {
@@ -1103,7 +1154,7 @@ export function MapView({
         }, 800);
       }
     };
-    render(0);
+    render(0, 0, true);
     raf = requestAnimationFrame(step);
 
     return () => {
@@ -1112,6 +1163,7 @@ export function MapView({
       window.clearTimeout(finishTimer);
       source?.setData(EMPTY_TRAILS as any);
       setFocusOpacity(false);
+      if (mapRef.current === map) map.setPadding(prevPadding);
     };
   }, [walkTrailId, trailsOn, selectedTrailId, selected, loaded, trailDataVersion, clearHover]);
 
