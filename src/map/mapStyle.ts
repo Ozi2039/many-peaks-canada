@@ -1,4 +1,5 @@
-import type { StyleSpecification } from 'maplibre-gl';
+import type { Map as MapLibreMap, StyleSpecification } from 'maplibre-gl';
+import type { Theme } from '../lib/theme';
 import baseStyle from './baseStyle.json';
 
 export const PEAK_COLORS = {
@@ -9,13 +10,30 @@ export const PEAK_COLORS = {
   elite: '#3f1d15', // 5,000 m and above
 } as const;
 
-export const ELEVATION_LEGEND = [
-  { label: '1,000–1,999 m', color: PEAK_COLORS.foothill },
-  { label: '2,000–2,999 m', color: PEAK_COLORS.low },
-  { label: '3,000–3,999 m', color: PEAK_COLORS.mid },
-  { label: '4,000–4,999 m', color: PEAK_COLORS.high },
-  { label: '5,000 m +', color: PEAK_COLORS.elite },
-];
+/* On the dark map the highest band becomes the lightest ember so it stays
+   visible against the charcoal land. */
+export const PEAK_COLORS_DARK = {
+  foothill: '#d9b38c',
+  low: '#d98b5c',
+  mid: '#e86a3d',
+  high: '#f04e2a',
+  elite: '#ffc9ad',
+} as const;
+
+export function peakColors(theme: Theme) {
+  return theme === 'dark' ? PEAK_COLORS_DARK : PEAK_COLORS;
+}
+
+export function elevationLegend(theme: Theme) {
+  const colors = peakColors(theme);
+  return [
+    { label: '1,000–1,999 m', color: colors.foothill },
+    { label: '2,000–2,999 m', color: colors.low },
+    { label: '3,000–3,999 m', color: colors.mid },
+    { label: '4,000–4,999 m', color: colors.high },
+    { label: '5,000 m +', color: colors.elite },
+  ];
+}
 
 export const TRAIL_CLASSES = ['path', 'track', 'footway', 'steps', 'bridleway'] as const;
 
@@ -89,6 +107,21 @@ export const SKY_STYLE = {
   'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 6, 0.78, 10, 0.32],
 } as const;
 
+/** Dusk atmosphere for the dark map. */
+export const SKY_STYLE_DARK = {
+  'sky-color': '#1a2321',
+  'sky-horizon-blend': 0.68,
+  'horizon-color': '#3a332b',
+  'horizon-fog-blend': 0.62,
+  'fog-color': '#1a1f1c',
+  'fog-ground-blend': 0.9,
+  'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 6, 0.78, 10, 0.32],
+} as const;
+
+export function skyStyleFor(theme: Theme) {
+  return theme === 'dark' ? { ...SKY_STYLE_DARK } : { ...SKY_STYLE };
+}
+
 /** No sky, no horizon haze (used by the lighter render presets). */
 export const SKY_OFF = {
   'sky-color': 'transparent',
@@ -112,30 +145,294 @@ export const DOT_TIER_MINZOOM: Record<string, number> = {
   'summits-dot-major': 0,
 };
 
-const ELE_COLOR_EXPR = [
-  'step',
-  ['get', 'ele'],
-  PEAK_COLORS.foothill,
-  2000,
-  PEAK_COLORS.low,
-  3000,
-  PEAK_COLORS.mid,
-  4000,
-  PEAK_COLORS.high,
-  5000,
-  PEAK_COLORS.elite,
-];
+type BasePalette = Record<string, any> & { extra: Record<string, Record<string, any>> };
 
-const DOT_PAINT = {
-  'circle-radius': DOT_RADIUS,
-  'circle-color': ELE_COLOR_EXPR as any,
-  'circle-opacity': 0.96,
-  'circle-stroke-color': '#fbf7ee',
-  'circle-stroke-opacity': 0.94,
-  'circle-stroke-width': DOT_STROKE,
-  'circle-pitch-alignment': 'viewport',
-  'circle-pitch-scale': 'viewport',
+const BASE_PALETTES: Record<Theme, BasePalette> = {
+  light: {
+    background: '#e8e4d9',
+    park: '#dde0cf',
+    parkOpacity: 0.7,
+    water: '#a9bfc4',
+    iceShelf: '#f2f0e8',
+    iceShelfOpacity: 0.86,
+    glacier: '#f5f2ea',
+    glacierOpacity: ['interpolate', ['linear'], ['zoom'], 0, 0.9, 8, 0.72, 12, 0.5],
+    residential: '#e2ded3',
+    residentialOpacity: ['interpolate', ['exponential', 0.6], ['zoom'], 8, 0.55, 12, 0.4],
+    wood: '#d5dac7',
+    woodOpacity: ['interpolate', ['linear'], ['zoom'], 8, 0, 11, 0.85],
+    waterway: '#b4c6ca',
+    building: '#ded8ca',
+    buildingOutline: '#d5cec0',
+    path: '#d0c7b5',
+    pathOpacity: 0.8,
+    minor: '#dad3c4',
+    majorCasing: '#cec6b6',
+    majorInner: '#f5f1e8',
+    majorSubtle: 'rgba(196, 187, 170, 0.55)',
+    motorwayCasing: '#c9c0af',
+    motorwayInner: ['interpolate', ['linear'], ['zoom'], 5.8, 'rgba(201, 192, 175, 0.55)', 6, '#f6f2e9'],
+    motorwaySubtle: 'rgba(196, 187, 170, 0.5)',
+    railway: '#cec8bb',
+    railwayDash: '#e9e4d9',
+    boundary3: '#c5beb0',
+    boundary2: '#a39b8b',
+    boundary2Opacity: ['interpolate', ['linear'], ['zoom'], 0, 0.35, 4, 0.8, 8, 0.9],
+    boundaryDisputed: '#b8a998',
+    waterLabel: '#687f86',
+    waterLabelHalo: '#f1ede3',
+    waterLabelHaloWidth: 1.4,
+    countryLabel: '#3a413a',
+    countryHalo: '#f2eee5',
+    countryHaloWidth: 1.5,
+    countryHaloBlur: 0.7,
+    stateLabel: '#7c7e72',
+    stateHalo: '#f2eee5',
+    stateHaloWidth: 1.2,
+    cityLabel: '#4c5149',
+    cityHalo: '#f3efe6',
+    cityHaloWidth: 1.2,
+    cityHaloBlur: 0.5,
+    hillshadeExaggeration: ['interpolate', ['linear'], ['zoom'], 0, 0.36, 4, 0.46, 9, 0.54, 13, 0.42],
+    hillshadeShadow: '#665b4a',
+    hillshadeHighlight: '#fffaf1',
+    hillshadeAccent: '#c8b18d',
+    dotStroke: '#fbf7ee',
+    dotStrokeOpacity: 0.94,
+    labelElite: '#2c211b',
+    labelEliteHalo: '#f8f3e9',
+    labelMajor: '#33261f',
+    labelMinor: '#43372e',
+    labelLow: '#54463b',
+    labelHalo: '#f7f2e8',
+    selectedHaloFill: 'rgba(212, 87, 43, 0.13)',
+    selectedHaloStroke: 'rgba(160, 58, 28, 0.72)',
+    selectedDotStroke: '#fffaf1',
+    selectedLabel: '#241c17',
+    selectedLabelHalo: '#fbf7ee',
+    extra: {
+      tunnel_motorway_casing: { 'line-color': 'rgb(213, 213, 213)' },
+      tunnel_motorway_inner: { 'line-color': 'rgb(234,234,234)' },
+      'aeroway-taxiway': { 'line-color': 'hsl(0,0%,88%)' },
+      'aeroway-runway-casing': { 'line-color': 'hsl(0,0%,88%)' },
+      'aeroway-area': { 'fill-color': 'rgba(255, 255, 255, 1)' },
+      'aeroway-runway': { 'line-color': 'rgba(255, 255, 255, 1)' },
+      road_area_pier: { 'fill-color': 'rgb(242,243,240)' },
+      road_pier: { 'line-color': 'rgb(242,243,240)' },
+      highway_motorway_bridge_casing: { 'line-color': 'rgb(213, 213, 213)' },
+      highway_motorway_bridge_inner: {
+        'line-color': ['interpolate', ['linear'], ['zoom'], 5.8, 'hsla(0,0%,85%,0.53)', 6, '#fff'],
+      },
+    },
+  },
+  dark: {
+    background: '#121713',
+    park: '#1a241d',
+    parkOpacity: 0.7,
+    water: '#1b2f36',
+    iceShelf: '#2f3936',
+    iceShelfOpacity: 0.8,
+    glacier: '#3a4541',
+    glacierOpacity: ['interpolate', ['linear'], ['zoom'], 0, 0.85, 8, 0.68, 12, 0.5],
+    residential: '#1a201c',
+    residentialOpacity: ['interpolate', ['exponential', 0.6], ['zoom'], 8, 0.55, 12, 0.4],
+    wood: '#152119',
+    woodOpacity: ['interpolate', ['linear'], ['zoom'], 8, 0, 11, 0.85],
+    waterway: '#2a4248',
+    building: '#1c221e',
+    buildingOutline: '#242c26',
+    path: '#2f3831',
+    pathOpacity: 0.8,
+    minor: '#2a322c',
+    majorCasing: '#2b342d',
+    majorInner: '#3b453d',
+    majorSubtle: 'rgba(104, 116, 106, 0.42)',
+    motorwayCasing: '#2c352e',
+    motorwayInner: ['interpolate', ['linear'], ['zoom'], 5.8, 'rgba(104, 116, 106, 0.42)', 6, '#4b564e'],
+    motorwaySubtle: 'rgba(104, 116, 106, 0.38)',
+    railway: '#2b332d',
+    railwayDash: '#1b211d',
+    boundary3: '#303a33',
+    boundary2: '#4d584f',
+    boundary2Opacity: ['interpolate', ['linear'], ['zoom'], 0, 0.3, 4, 0.7, 8, 0.82],
+    boundaryDisputed: '#5b5147',
+    waterLabel: '#7fa0a8',
+    waterLabelHalo: '#121713',
+    waterLabelHaloWidth: 1.4,
+    countryLabel: '#c9c6b8',
+    countryHalo: '#121713',
+    countryHaloWidth: 1.5,
+    countryHaloBlur: 0.7,
+    stateLabel: '#8f9488',
+    stateHalo: '#121713',
+    stateHaloWidth: 1.2,
+    cityLabel: '#a9aa9d',
+    cityHalo: '#121713',
+    cityHaloWidth: 1.2,
+    cityHaloBlur: 0.5,
+    hillshadeExaggeration: ['interpolate', ['linear'], ['zoom'], 0, 0.4, 4, 0.5, 9, 0.58, 13, 0.46],
+    hillshadeShadow: '#050807',
+    hillshadeHighlight: '#5f6c62',
+    hillshadeAccent: '#2b3a31',
+    dotStroke: '#121713',
+    dotStrokeOpacity: 0.9,
+    labelElite: '#f3efe4',
+    labelEliteHalo: '#121713',
+    labelMajor: '#e7e2d6',
+    labelMinor: '#d3cfc2',
+    labelLow: '#bdb9ac',
+    labelHalo: '#121713',
+    selectedHaloFill: 'rgba(226, 104, 60, 0.18)',
+    selectedHaloStroke: 'rgba(240, 138, 95, 0.82)',
+    selectedDotStroke: '#121713',
+    selectedLabel: '#f7f3e8',
+    selectedLabelHalo: '#121713',
+    extra: {
+      tunnel_motorway_casing: { 'line-color': '#1b211d' },
+      tunnel_motorway_inner: { 'line-color': '#2a322c' },
+      'aeroway-taxiway': { 'line-color': '#232a25' },
+      'aeroway-runway-casing': { 'line-color': '#232a25' },
+      'aeroway-area': { 'fill-color': '#1e241f' },
+      'aeroway-runway': { 'line-color': '#343d36' },
+      road_area_pier: { 'fill-color': '#1a201c' },
+      road_pier: { 'line-color': '#1a201c' },
+      highway_motorway_bridge_casing: { 'line-color': '#2c352e' },
+      highway_motorway_bridge_inner: {
+        'line-color': ['interpolate', ['linear'], ['zoom'], 5.8, 'rgba(104, 116, 106, 0.42)', 6, '#4b564e'],
+      },
+    },
+  },
 };
+
+function eleColorExpr(theme: Theme) {
+  const colors = peakColors(theme);
+  return [
+    'step',
+    ['get', 'ele'],
+    colors.foothill,
+    2000,
+    colors.low,
+    3000,
+    colors.mid,
+    4000,
+    colors.high,
+    5000,
+    colors.elite,
+  ];
+}
+
+function dotPaint(theme: Theme) {
+  const t = BASE_PALETTES[theme];
+  return {
+    'circle-radius': DOT_RADIUS,
+    'circle-color': eleColorExpr(theme) as any,
+    'circle-opacity': 0.96,
+    'circle-stroke-color': t.dotStroke,
+    'circle-stroke-opacity': t.dotStrokeOpacity,
+    'circle-stroke-width': DOT_STROKE,
+    'circle-pitch-alignment': 'viewport',
+    'circle-pitch-scale': 'viewport',
+  };
+}
+
+function hillshadePaint(theme: Theme) {
+  const t = BASE_PALETTES[theme];
+  return {
+    'hillshade-exaggeration': t.hillshadeExaggeration,
+    'hillshade-shadow-color': t.hillshadeShadow,
+    'hillshade-highlight-color': t.hillshadeHighlight,
+    'hillshade-accent-color': t.hillshadeAccent,
+    'hillshade-illumination-direction': 318,
+  };
+}
+
+function basePaint(id: string, theme: Theme): Record<string, any> | null {
+  const t = BASE_PALETTES[theme];
+  switch (id) {
+    case 'background':
+      return { 'background-color': t.background };
+    case 'park':
+      return { 'fill-color': t.park, 'fill-opacity': t.parkOpacity };
+    case 'water':
+      return { 'fill-color': t.water };
+    case 'landcover_ice_shelf':
+      return { 'fill-color': t.iceShelf, 'fill-opacity': t.iceShelfOpacity };
+    case 'landcover_glacier':
+      return { 'fill-color': t.glacier, 'fill-opacity': t.glacierOpacity };
+    case 'landuse_residential':
+      return { 'fill-color': t.residential, 'fill-opacity': t.residentialOpacity };
+    case 'landcover_wood':
+      return { 'fill-color': t.wood, 'fill-opacity': t.woodOpacity };
+    case 'waterway':
+      return { 'line-color': t.waterway };
+    case 'building':
+      return { 'fill-color': t.building, 'fill-outline-color': t.buildingOutline };
+    case 'highway_path':
+      return { 'line-color': t.path, 'line-opacity': t.pathOpacity };
+    case 'highway_minor':
+      return { 'line-color': t.minor };
+    case 'highway_major_casing':
+      return { 'line-color': t.majorCasing };
+    case 'highway_major_inner':
+      return { 'line-color': t.majorInner };
+    case 'highway_major_subtle':
+      return { 'line-color': t.majorSubtle };
+    case 'highway_motorway_casing':
+      return { 'line-color': t.motorwayCasing };
+    case 'highway_motorway_inner':
+      return { 'line-color': t.motorwayInner };
+    case 'highway_motorway_subtle':
+      return { 'line-color': t.motorwaySubtle };
+    case 'railway':
+    case 'railway_service':
+    case 'railway_transit':
+      return { 'line-color': t.railway };
+    case 'railway_dashline':
+    case 'railway_service_dashline':
+    case 'railway_transit_dashline':
+      return { 'line-color': t.railwayDash };
+    case 'boundary_3':
+      return { 'line-color': t.boundary3 };
+    case 'boundary_2':
+      return { 'line-color': t.boundary2, 'line-opacity': t.boundary2Opacity };
+    case 'boundary_disputed':
+      return { 'line-color': t.boundaryDisputed };
+    case 'water_name_point_label':
+    case 'water_name_line_label':
+      return {
+        'text-color': t.waterLabel,
+        'text-halo-color': t.waterLabelHalo,
+        'text-halo-width': t.waterLabelHaloWidth,
+      };
+    case 'label_country_1':
+    case 'label_country_2':
+    case 'label_country_3':
+      return {
+        'text-color': t.countryLabel,
+        'text-halo-color': t.countryHalo,
+        'text-halo-width': t.countryHaloWidth,
+        'text-halo-blur': t.countryHaloBlur,
+      };
+    case 'label_state':
+      return {
+        'text-color': t.stateLabel,
+        'text-halo-color': t.stateHalo,
+        'text-halo-width': t.stateHaloWidth,
+      };
+    case 'label_city':
+    case 'label_city_capital':
+    case 'label_town':
+    case 'label_village':
+      return {
+        'text-color': t.cityLabel,
+        'text-halo-color': t.cityHalo,
+        'text-halo-width': t.cityHaloWidth,
+        'text-halo-blur': t.cityHaloBlur,
+      };
+    default:
+      return t.extra[id] ?? null;
+  }
+}
 
 export type SummitLabelTier = 'elite' | 'major' | 'minor' | 'low';
 
@@ -169,6 +466,74 @@ export function summitLabelFilter(
   ];
 }
 
+function labelPaint(tier: SummitLabelTier, theme: Theme) {
+  const t = BASE_PALETTES[theme];
+  switch (tier) {
+    case 'elite':
+      return {
+        'text-color': t.labelElite,
+        'text-halo-color': t.labelEliteHalo,
+        'text-halo-width': 1.8,
+        'text-halo-blur': 0.35,
+      };
+    case 'major':
+      return {
+        'text-color': t.labelMajor,
+        'text-halo-color': t.labelHalo,
+        'text-halo-width': 1.7,
+        'text-halo-blur': 0.4,
+      };
+    case 'minor':
+      return {
+        'text-color': t.labelMinor,
+        'text-halo-color': t.labelHalo,
+        'text-halo-width': 1.55,
+        'text-halo-blur': 0.35,
+      };
+    case 'low':
+      return {
+        'text-color': t.labelLow,
+        'text-halo-color': t.labelHalo,
+        'text-halo-width': 1.45,
+        'text-halo-blur': 0.35,
+      };
+  }
+}
+
+function selectedHaloPaint(theme: Theme) {
+  const t = BASE_PALETTES[theme];
+  return {
+    'circle-radius': ['interpolate', ['linear'], ['zoom'], 3, 12, 7, 19, 11, 28, 14, 36],
+    'circle-color': t.selectedHaloFill,
+    'circle-stroke-color': t.selectedHaloStroke,
+    'circle-stroke-width': 1.3,
+    'circle-pitch-alignment': 'viewport',
+    'circle-pitch-scale': 'viewport',
+  };
+}
+
+function selectedDotPaint(theme: Theme) {
+  const t = BASE_PALETTES[theme];
+  return {
+    'circle-radius': ['interpolate', ['linear'], ['zoom'], 3, 4.6, 8, 7.2, 13, 9.6],
+    'circle-color': eleColorExpr(theme) as any,
+    'circle-stroke-color': t.selectedDotStroke,
+    'circle-stroke-width': 2.4,
+    'circle-pitch-alignment': 'viewport',
+    'circle-pitch-scale': 'viewport',
+  };
+}
+
+function selectedLabelPaint(theme: Theme) {
+  const t = BASE_PALETTES[theme];
+  return {
+    'text-color': t.selectedLabel,
+    'text-halo-color': t.selectedLabelHalo,
+    'text-halo-width': 2.3,
+    'text-halo-blur': 0.3,
+  };
+}
+
 function peakCircle(id: string, extra: Record<string, any> = {}): Record<string, any> {
   return {
     id,
@@ -184,7 +549,7 @@ function peakCircle(id: string, extra: Record<string, any> = {}): Record<string,
  * paper atlas: bone-coloured land, slate-teal water, muted ink labels, plus
  * a 3D terrain source, hillshade and four summit layers.
  */
-export function buildMapStyle(): StyleSpecification {
+export function buildMapStyle(theme: Theme = 'light'): StyleSpecification {
   const style = JSON.parse(JSON.stringify(baseStyle)) as {
     sources: Record<string, any>;
     layers: Array<Record<string, any>>;
@@ -244,115 +609,18 @@ export function buildMapStyle(): StyleSpecification {
       continue;
     }
 
+    const themed = basePaint(id, theme);
+    if (themed) Object.assign(paint, themed);
+
     switch (id) {
-      case 'background':
-        paint['background-color'] = '#e8e4d9';
-        break;
-      case 'park':
-        paint['fill-color'] = '#dde0cf';
-        paint['fill-opacity'] = 0.7;
-        break;
-      case 'water':
-        paint['fill-color'] = '#a9bfc4';
-        break;
-      case 'landcover_ice_shelf':
-        paint['fill-color'] = '#f2f0e8';
-        paint['fill-opacity'] = 0.86;
-        break;
-      case 'landcover_glacier':
-        paint['fill-color'] = '#f5f2ea';
-        paint['fill-opacity'] = ['interpolate', ['linear'], ['zoom'], 0, 0.9, 8, 0.72, 12, 0.5];
-        break;
-      case 'landuse_residential':
-        paint['fill-color'] = '#e2ded3';
-        paint['fill-opacity'] = ['interpolate', ['exponential', 0.6], ['zoom'], 8, 0.55, 12, 0.4];
-        break;
-      case 'landcover_wood':
-        paint['fill-color'] = '#d5dac7';
-        paint['fill-opacity'] = ['interpolate', ['linear'], ['zoom'], 8, 0, 11, 0.85];
-        break;
-      case 'waterway':
-        paint['line-color'] = '#b4c6ca';
-        break;
-      case 'building':
-        paint['fill-color'] = '#ded8ca';
-        paint['fill-outline-color'] = '#d5cec0';
-        break;
-      case 'highway_path':
-        paint['line-color'] = '#d0c7b5';
-        paint['line-opacity'] = 0.8;
-        break;
-      case 'highway_minor':
-        paint['line-color'] = '#dad3c4';
-        break;
-      case 'highway_major_casing':
-        paint['line-color'] = '#cec6b6';
-        break;
-      case 'highway_major_inner':
-        paint['line-color'] = '#f5f1e8';
-        break;
-      case 'highway_major_subtle':
-        paint['line-color'] = 'rgba(196, 187, 170, 0.55)';
-        break;
-      case 'highway_motorway_casing':
-        paint['line-color'] = '#c9c0af';
-        break;
-      case 'highway_motorway_inner':
-        paint['line-color'] = ['interpolate', ['linear'], ['zoom'], 5.8, 'rgba(201, 192, 175, 0.55)', 6, '#f6f2e9'];
-        break;
-      case 'highway_motorway_subtle':
-        paint['line-color'] = 'rgba(196, 187, 170, 0.5)';
-        break;
-      case 'railway':
-      case 'railway_service':
-      case 'railway_transit':
-        paint['line-color'] = '#cec8bb';
-        break;
-      case 'railway_dashline':
-      case 'railway_service_dashline':
-      case 'railway_transit_dashline':
-        paint['line-color'] = '#e9e4d9';
-        break;
-      case 'boundary_3':
-        paint['line-color'] = '#c5beb0';
-        break;
-      case 'boundary_2':
-        paint['line-color'] = '#a39b8b';
-        paint['line-opacity'] = ['interpolate', ['linear'], ['zoom'], 0, 0.35, 4, 0.8, 8, 0.9];
-        break;
-      case 'boundary_disputed':
-        paint['line-color'] = '#b8a998';
-        break;
-      case 'water_name_point_label':
-      case 'water_name_line_label':
-        paint['text-color'] = '#687f86';
-        paint['text-halo-color'] = '#f1ede3';
-        paint['text-halo-width'] = 1.4;
-        break;
       case 'label_country_1':
       case 'label_country_2':
       case 'label_country_3':
-        paint['text-color'] = '#3a413a';
-        paint['text-halo-color'] = '#f2eee5';
-        paint['text-halo-width'] = 1.5;
-        paint['text-halo-blur'] = 0.7;
         layout['text-transform'] = 'uppercase';
         layout['text-letter-spacing'] = 0.16;
         break;
       case 'label_state':
-        paint['text-color'] = '#7c7e72';
-        paint['text-halo-color'] = '#f2eee5';
-        paint['text-halo-width'] = 1.2;
         layout['text-letter-spacing'] = 0.18;
-        break;
-      case 'label_city':
-      case 'label_city_capital':
-      case 'label_town':
-      case 'label_village':
-        paint['text-color'] = '#4c5149';
-        paint['text-halo-color'] = '#f3efe6';
-        paint['text-halo-width'] = 1.2;
-        paint['text-halo-blur'] = 0.5;
         break;
       default:
         break;
@@ -464,13 +732,7 @@ export function buildMapStyle(): StyleSpecification {
     id: HILLSHADE_LAYER_ID,
     type: 'hillshade',
     source: 'terrain',
-    paint: {
-      'hillshade-exaggeration': ['interpolate', ['linear'], ['zoom'], 0, 0.36, 4, 0.46, 9, 0.54, 13, 0.42],
-      'hillshade-shadow-color': '#665b4a',
-      'hillshade-highlight-color': '#fffaf1',
-      'hillshade-accent-color': '#c8b18d',
-      'hillshade-illumination-direction': 318,
-    },
+    paint: hillshadePaint(theme),
   };
   const waterwayIndex = style.layers.findIndex((l) => l.id === 'waterway');
   style.layers.splice(waterwayIndex + 1, 0, hillshade);
@@ -478,12 +740,13 @@ export function buildMapStyle(): StyleSpecification {
   // Summit dots appear in four cartographic tiers so the continent view stays
   // legible: 4,000 m+ always, 3,000 m+ from zoom 3.9, 2,000 m+ from zoom 6.2,
   // and 1,000 m+ from zoom 9.2 (slightly smaller).
+  const dot = dotPaint(theme);
   const peakLayers: Array<Record<string, any>> = [
     peakCircle('summits-dot-low', {
       minzoom: DOT_TIER_MINZOOM['summits-dot-low'],
       filter: ['<', ['get', 'ele'], 2000],
       paint: {
-        ...DOT_PAINT,
+        ...dot,
         'circle-radius': ['interpolate', ['linear'], ['zoom'], 2.5, 1.5, 5, 2.1, 9.2, 3.2, 12, 6.6, 15, 8.4],
         'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 2.5, 0.55, 5, 0.8, 9.2, 1.15, 12, 1.65, 15, 1.95],
       },
@@ -491,16 +754,16 @@ export function buildMapStyle(): StyleSpecification {
     peakCircle('summits-dot-base', {
       minzoom: DOT_TIER_MINZOOM['summits-dot-base'],
       filter: ['all', ['>=', ['get', 'ele'], 2000], ['<', ['get', 'ele'], 3000]],
-      paint: DOT_PAINT,
+      paint: dot,
     }),
     peakCircle('summits-dot-mid', {
       minzoom: DOT_TIER_MINZOOM['summits-dot-mid'],
       filter: ['all', ['>=', ['get', 'ele'], 3000], ['<', ['get', 'ele'], 4000]],
-      paint: DOT_PAINT,
+      paint: dot,
     }),
     peakCircle('summits-dot-major', {
       filter: ['>=', ['get', 'ele'], 4000],
-      paint: DOT_PAINT,
+      paint: dot,
     }),
     // The very highest summits are labelled even from the continental view.
     {
@@ -521,12 +784,7 @@ export function buildMapStyle(): StyleSpecification {
         'symbol-sort-key': ['-', ['get', 'ele']],
         'symbol-placement': 'point',
       },
-      paint: {
-        'text-color': '#2c211b',
-        'text-halo-color': '#f8f3e9',
-        'text-halo-width': 1.8,
-        'text-halo-blur': 0.35,
-      },
+      paint: labelPaint('elite', theme),
     },
     // 3,900–4,999 m summits get names from zoom 4.8.
     {
@@ -547,12 +805,7 @@ export function buildMapStyle(): StyleSpecification {
         'symbol-sort-key': ['-', ['get', 'ele']],
         'symbol-placement': 'point',
       },
-      paint: {
-        'text-color': '#33261f',
-        'text-halo-color': '#f7f2e8',
-        'text-halo-width': 1.7,
-        'text-halo-blur': 0.4,
-      },
+      paint: labelPaint('major', theme),
     },
     // More labels join from zoom 7.6.
     {
@@ -573,12 +826,7 @@ export function buildMapStyle(): StyleSpecification {
         'symbol-sort-key': ['-', ['get', 'ele']],
         'symbol-placement': 'point',
       },
-      paint: {
-        'text-color': '#43372e',
-        'text-halo-color': '#f7f2e8',
-        'text-halo-width': 1.55,
-        'text-halo-blur': 0.35,
-      },
+      paint: labelPaint('minor', theme),
     },
     // 1,000–2,599 m summits get names when zoomed in.
     {
@@ -599,39 +847,20 @@ export function buildMapStyle(): StyleSpecification {
         'symbol-sort-key': ['-', ['get', 'ele']],
         'symbol-placement': 'point',
       },
-      paint: {
-        'text-color': '#54463b',
-        'text-halo-color': '#f7f2e8',
-        'text-halo-width': 1.45,
-        'text-halo-blur': 0.35,
-      },
+      paint: labelPaint('low', theme),
     },
     // Selection ring, selected dot and bold label.
     {
       id: 'selected-halo',
       type: 'circle',
       source: 'selected-summit',
-      paint: {
-        'circle-radius': ['interpolate', ['linear'], ['zoom'], 3, 12, 7, 19, 11, 28, 14, 36],
-        'circle-color': 'rgba(212, 87, 43, 0.13)',
-        'circle-stroke-color': 'rgba(160, 58, 28, 0.72)',
-        'circle-stroke-width': 1.3,
-        'circle-pitch-alignment': 'viewport',
-        'circle-pitch-scale': 'viewport',
-      },
+      paint: selectedHaloPaint(theme),
     },
     {
       id: 'selected-dot',
       type: 'circle',
       source: 'selected-summit',
-      paint: {
-        'circle-radius': ['interpolate', ['linear'], ['zoom'], 3, 4.6, 8, 7.2, 13, 9.6],
-        'circle-color': ELE_COLOR_EXPR as any,
-        'circle-stroke-color': '#fffaf1',
-        'circle-stroke-width': 2.4,
-        'circle-pitch-alignment': 'viewport',
-        'circle-pitch-scale': 'viewport',
-      },
+      paint: selectedDotPaint(theme),
     },
     {
       id: 'selected-label',
@@ -648,19 +877,72 @@ export function buildMapStyle(): StyleSpecification {
         'text-letter-spacing': 0.005,
         'text-padding': 4,
       },
-      paint: {
-        'text-color': '#241c17',
-        'text-halo-color': '#fbf7ee',
-        'text-halo-width': 2.3,
-        'text-halo-blur': 0.3,
-      },
+      paint: selectedLabelPaint(theme),
     },
   ];
 
   style.layers.push(...peakLayers);
 
   // Warm atmosphere for the tilted 3D horizon.
-  style.sky = { ...SKY_STYLE };
+  style.sky = skyStyleFor(theme);
 
   return style as unknown as StyleSpecification;
+}
+
+/** Update the existing map layers when the user switches theme. */
+export function applyMapTheme(map: MapLibreMap, theme: Theme) {
+  const layers = map.getStyle().layers ?? [];
+  for (const layer of layers) {
+    const paint = basePaint(layer.id, theme);
+    if (!paint) continue;
+    for (const [name, value] of Object.entries(paint)) {
+      map.setPaintProperty(layer.id, name as any, value);
+    }
+  }
+
+  if (map.getLayer(HILLSHADE_LAYER_ID)) {
+    const paint = hillshadePaint(theme);
+    for (const [name, value] of Object.entries(paint)) {
+      map.setPaintProperty(HILLSHADE_LAYER_ID, name as any, value);
+    }
+  }
+
+  const dot = dotPaint(theme);
+  for (const id of ['summits-dot-low', 'summits-dot-base', 'summits-dot-mid', 'summits-dot-major']) {
+    if (!map.getLayer(id)) continue;
+    map.setPaintProperty(id, 'circle-color', dot['circle-color']);
+    map.setPaintProperty(id, 'circle-stroke-color', dot['circle-stroke-color']);
+    map.setPaintProperty(id, 'circle-stroke-opacity', dot['circle-stroke-opacity']);
+  }
+
+  const tiers: Array<[string, SummitLabelTier]> = [
+    ['summit-labels-elite', 'elite'],
+    ['summit-labels-major', 'major'],
+    ['summit-labels-minor', 'minor'],
+    [LOW_LABEL_LAYER_ID, 'low'],
+  ];
+  for (const [id, tier] of tiers) {
+    if (!map.getLayer(id)) continue;
+    const paint = labelPaint(tier, theme);
+    for (const [name, value] of Object.entries(paint)) {
+      map.setPaintProperty(id, name as any, value);
+    }
+  }
+
+  if (map.getLayer('selected-halo')) {
+    const paint = selectedHaloPaint(theme);
+    map.setPaintProperty('selected-halo', 'circle-color', paint['circle-color']);
+    map.setPaintProperty('selected-halo', 'circle-stroke-color', paint['circle-stroke-color']);
+  }
+  if (map.getLayer('selected-dot')) {
+    const paint = selectedDotPaint(theme);
+    map.setPaintProperty('selected-dot', 'circle-color', paint['circle-color']);
+    map.setPaintProperty('selected-dot', 'circle-stroke-color', paint['circle-stroke-color']);
+  }
+  if (map.getLayer('selected-label')) {
+    const paint = selectedLabelPaint(theme);
+    for (const [name, value] of Object.entries(paint)) {
+      map.setPaintProperty('selected-label', name as any, value);
+    }
+  }
 }

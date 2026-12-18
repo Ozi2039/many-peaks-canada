@@ -7,6 +7,7 @@ import { TrailCard } from './components/TrailCard';
 import { BrandMark } from './components/BrandMark';
 import { loadAtlas } from './lib/atlas';
 import { foldText, haversineKm, isUnnamedPeak } from './lib/format';
+import { applyTheme, readTheme, saveTheme, type Theme } from './lib/theme';
 
 const PAGE_SIZE = 60;
 
@@ -80,6 +81,19 @@ function nameRelevance(name: string, needle: string, tokens: string[]): number {
 export default function App() {
   const [atlas, setAtlas] = useState<Atlas | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [theme, setTheme] = useState<Theme>(readTheme);
+
+  useEffect(() => {
+    applyTheme(theme);
+  }, [theme]);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((current) => {
+      const next: Theme = current === 'dark' ? 'light' : 'dark';
+      saveTheme(next);
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -116,10 +130,10 @@ export default function App() {
     );
   }
 
-  return <AtlasView atlas={atlas} />;
+  return <AtlasView atlas={atlas} theme={theme} onToggleTheme={toggleTheme} />;
 }
 
-function AtlasView({ atlas }: { atlas: Atlas }) {
+function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme; onToggleTheme: () => void }) {
   const {
     peaks: ALL_PEAKS,
     byId: PEAK_BY_ID,
@@ -449,6 +463,8 @@ function AtlasView({ atlas }: { atlas: Atlas }) {
   return (
     <div className="app">
       <Sidebar
+        theme={theme}
+        onToggleTheme={onToggleTheme}
         totalCount={ALL_PEAKS.length}
         namedCount={NAMED_COUNT}
         unnamedCount={UNNAMED_COUNT}
@@ -482,6 +498,7 @@ function AtlasView({ atlas }: { atlas: Atlas }) {
 
       <main className="stage">
         <MapView
+          theme={theme}
           peaks={filteredSummits}
           selected={selected}
           flyRequest={flyRequest}
@@ -518,6 +535,7 @@ function AtlasView({ atlas }: { atlas: Atlas }) {
         {selected && !selectedTrail && (
           <DetailCard
             key={selected.id}
+            theme={theme}
             peak={selected}
             rank={selectedRank}
             total={ALL_PEAKS.length}

@@ -1,7 +1,8 @@
 import type { RefObject } from 'react';
-import { ChevronDown, Search, SearchX, Scan, X } from 'lucide-react';
+import { ChevronDown, Moon, Search, SearchX, Scan, Sun, X } from 'lucide-react';
 import type { ElevationBand, SortMode, Summit } from '../types';
 import { fmtInt, isUnnamedPeak } from '../lib/format';
+import type { Theme } from '../lib/theme';
 import { BrandMark } from './BrandMark';
 
 export interface RegionCount {
@@ -10,6 +11,8 @@ export interface RegionCount {
 }
 
 interface SidebarProps {
+  theme: Theme;
+  onToggleTheme: () => void;
   totalCount: number;
   namedCount: number;
   unnamedCount: number;
@@ -46,6 +49,8 @@ function rowLocation(peak: Summit): string {
 }
 
 export function Sidebar({
+  theme,
+  onToggleTheme,
   totalCount,
   namedCount,
   unnamedCount,
@@ -95,10 +100,21 @@ export function Sidebar({
             <span className="brand-sub">Canada</span>
           </div>
         </div>
-        <span className="brand-tag">CAN · 1K+</span>
-        <button type="button" className="icon-close sidebar-close" onClick={onCloseMobile} aria-label="Close summit browser">
-          <X size={18} />
-        </button>
+        <div className="brand-actions">
+          <span className="brand-tag">CAN · 1K+</span>
+          <button
+            type="button"
+            className="theme-toggle"
+            onClick={onToggleTheme}
+            aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+          >
+            {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+          </button>
+          <button type="button" className="icon-close sidebar-close" onClick={onCloseMobile} aria-label="Close summit browser">
+            <X size={18} />
+          </button>
+        </div>
       </header>
 
       <section className="hero">

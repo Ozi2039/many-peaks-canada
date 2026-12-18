@@ -11,18 +11,20 @@ import type { Feature, FeatureCollection, Point } from 'geojson';
 import type { NearbyTrail, Summit, TrailStatus } from '../types';
 import { isUnnamedPeak } from '../lib/format';
 import { fetchNearbyTrails, type TrailLookup } from '../lib/trails';
+import type { Theme } from '../lib/theme';
 import {
+  applyMapTheme,
   buildMapStyle,
   DEFAULT_EXAGGERATION,
   DOT_TIER_MINZOOM,
-  ELEVATION_LEGEND,
+  elevationLegend,
   HILLSHADE_LAYER_ID,
   LOW_LABEL_LAYER_ID,
-  PEAK_COLORS,
+  peakColors,
   SATELLITE_HD_LAYER_ID,
   SATELLITE_LAYER_ID,
   SKY_OFF,
-  SKY_STYLE,
+  skyStyleFor,
   TRAIL_LAYER_IDS,
   summitLabelFilter,
   type SummitLabelTier,
@@ -44,6 +46,7 @@ export interface FlyRequest {
 }
 
 interface MapViewProps {
+  theme: Theme;
   /** Summits that pass the active filters. */
   peaks: Summit[];
   selected: Summit | null;
@@ -132,12 +135,13 @@ function boundsOf(peaks: Summit[]): [[number, number], [number, number]] {
   ];
 }
 
-function elevationColor(ele: number): string {
-  if (ele >= 5000) return PEAK_COLORS.elite;
-  if (ele >= 4000) return PEAK_COLORS.high;
-  if (ele >= 3000) return PEAK_COLORS.mid;
-  if (ele >= 2000) return PEAK_COLORS.low;
-  return PEAK_COLORS.foothill;
+function elevationColor(ele: number, theme: Theme): string {
+  const colors = peakColors(theme);
+  if (ele >= 5000) return colors.elite;
+  if (ele >= 4000) return colors.high;
+  if (ele >= 3000) return colors.mid;
+  if (ele >= 2000) return colors.low;
+  return colors.foothill;
 }
 
 interface HoverState {
@@ -234,6 +238,7 @@ const mobileDetailBottomPad = () => Math.min(window.innerHeight * 0.68 + 18, 660
 const CANADA_BOUNDS: [[number, number], [number, number]] = [[-141.5, 41.5], [-52, 83.5]];
 
 export function MapView({
+  theme,
   peaks,
   selected,
   flyRequest,
@@ -270,6 +275,8 @@ export function MapView({
   const [satellite, setSatellite] = useState(false);
   const satelliteRef = useRef(satellite);
   satelliteRef.current = satellite;
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
   const [qualityOpen, setQualityOpen] = useState(false);
   const qualityPopRef = useRef<HTMLDivElement | null>(null);
   const qualityBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -389,7 +396,7 @@ export function MapView({
       const small = container.clientWidth < 700;
       map = new MaplibreMap({
         container,
-        style: buildMapStyle(),
+        style: buildMapStyle(themeRef.current),
         center: small ? [-107, 55.5] : [-110, 56.5],
         zoom: small ? 3.4 : 4.2,
         pitch: startProfile.terrain ? (small ? 46 : 58) : 0,
@@ -635,7 +642,7 @@ export function MapView({
 
     // Sky and horizon haze.
     try {
-      map.setSky((p.sky ? { ...SKY_STYLE } : { ...SKY_OFF }) as any);
+      map.setSky((p.sky ? skyStyleFor(themeRef.current) : { ...SKY_OFF }) as any);
     } catch (err) {
       console.warn('Sky could not change', err);
     }
@@ -669,6 +676,19 @@ export function MapView({
       });
     }
   }, [activeProfile, profile, loaded, applyPixelRatio]);
+
+  /* Recolour the map when the user switches between light and dark. */
+  useEffect(() => {
+    if (!loaded) return;
+    const map = mapRef.current;
+    if (!map) return;
+    applyMapTheme(map, theme);
+    try {
+      map.setSky((profileRef.current.sky ? skyStyleFor(theme) : { ...SKY_OFF }) as any);
+    } catch (err) {
+      console.warn('Sky could not change', err);
+    }
+  }, [theme, loaded]);
 
   /* Switch the base map between the paper atlas and aerial imagery. Keep the
      paper map visible until the imagery is ready, then cross-fade. Once the
@@ -1056,7 +1076,7 @@ export function MapView({
     onOverview();
   };
 
-  const hoverColor = hover ? elevationColor(hover.peak.ele) : PEAK_COLORS.mid;
+  const hoverColor = hover ? elevationColor(hover.peak.ele, theme) : peakColors(theme).mid;
   const hoverMeta = useMemo(() => {
     if (!hover) return '';
     const parts = [hover.peak.region, hover.peak.country].filter(Boolean);
@@ -1151,7 +1171,7 @@ export function MapView({
           <div className="map-legend" aria-label="Elevation colour legend">
             <span className="legend-title">Elevation</span>
             <ul>
-              {ELEVATION_LEGEND.map((item) => (
+              {elevationLegend(theme).map((item) => (
                 <li key={item.label}>
                   <span className="legend-dot" style={{ background: item.color }} />
                   {item.label}

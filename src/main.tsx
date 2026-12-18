@@ -4,5 +4,7 @@ import '@fontsource-variable/geist-mono/index.css';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './styles.css';
 import App from './App';
+import { applyTheme, readTheme } from './lib/theme';
 
+applyTheme(readTheme());
 createRoot(document.getElementById('root')!).render(<App />);

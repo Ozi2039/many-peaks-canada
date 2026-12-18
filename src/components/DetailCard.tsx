@@ -11,7 +11,8 @@ import {
   MIN_ELEVATION,
   wikipediaUrl,
 } from '../lib/format';
-import { PEAK_COLORS } from '../map/mapStyle';
+import { peakColors } from '../map/mapStyle';
+import type { Theme } from '../lib/theme';
 
 export interface NearbySummit {
   peak: Summit;
@@ -19,6 +20,7 @@ export interface NearbySummit {
 }
 
 interface DetailCardProps {
+  theme: Theme;
   peak: Summit;
   rank: number;
   total: number;
@@ -35,15 +37,17 @@ interface DetailCardProps {
   onChooseTrail: (trail: NearbyTrail) => void;
 }
 
-function colorFor(ele: number): string {
-  if (ele >= 5000) return PEAK_COLORS.elite;
-  if (ele >= 4000) return PEAK_COLORS.high;
-  if (ele >= 3000) return PEAK_COLORS.mid;
-  if (ele >= 2000) return PEAK_COLORS.low;
-  return PEAK_COLORS.foothill;
+function colorFor(ele: number, theme: Theme): string {
+  const colors = peakColors(theme);
+  if (ele >= 5000) return colors.elite;
+  if (ele >= 4000) return colors.high;
+  if (ele >= 3000) return colors.mid;
+  if (ele >= 2000) return colors.low;
+  return colors.foothill;
 }
 
 export function DetailCard({
+  theme,
   peak,
   rank,
   total,
@@ -203,7 +207,7 @@ export function DetailCard({
             {nearby.map(({ peak: other, distance }) => (
               <li key={other.id}>
                 <button type="button" className="nearby-row" onClick={() => onChooseNearby(other)}>
-                  <span className="nearby-dot" style={{ background: colorFor(other.ele) }} />
+                  <span className="nearby-dot" style={{ background: colorFor(other.ele, theme) }} />
                   <span className="nearby-copy">
                     <strong>{other.name}</strong>
                     <span>
