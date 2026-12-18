@@ -81,6 +81,9 @@ interface TrailGroup {
   url: string | null;
   hasGeometry: boolean;
   point: [number, number] | null;
+  imageUrl: string | null;
+  imageCredit: string | null;
+  imageSourceUrl: string | null;
   distanceKm: number;
   lengthKm: number;
   count: number;
@@ -749,6 +752,9 @@ function buildLookup(peak: { lat: number; lon: number }, rawWays: Iterable<RawWa
         url: way.url,
         hasGeometry: way.segments.length > 0,
         point: way.point,
+        imageUrl: null,
+        imageCredit: null,
+        imageSourceUrl: null,
         distanceKm: measured.distanceKm,
         lengthKm: 0,
         count: 0,
@@ -853,6 +859,7 @@ interface OpenBetaClimb {
     tr?: boolean;
   } | null;
   metadata?: { lat?: number | null; lng?: number | null } | null;
+  media?: Array<{ mediaUrl?: string | null; username?: string | null }> | null;
 }
 
 interface OpenBetaArea {
@@ -931,7 +938,7 @@ async function fetchOpenBetaRoutes(peak: { lat: number; lon: number }): Promise<
   const areas = await Promise.all(
     crags.map(async (crag) => {
       const data = await openBetaQuery<{ area?: OpenBetaArea | null }>(
-        `query { area(uuid: "${crag.uuid}") { areaName climbs { uuid name length grades { yds vscale wi french } type { sport trad alpine ice mixed snow bouldering tr } metadata { lat lng } } } }`,
+        `query { area(uuid: "${crag.uuid}") { areaName climbs { uuid name length grades { yds vscale wi french } type { sport trad alpine ice mixed snow bouldering tr } metadata { lat lng } media { mediaUrl username } } } }`,
       );
       return { crag, area: data?.area ?? null };
     }),
@@ -950,6 +957,12 @@ async function fetchOpenBetaRoutes(peak: { lat: number; lon: number }): Promise<
       seen.add(climb.uuid);
       const activity = openBetaActivity(climb.type);
       const lengthKm = climb.length && climb.length > 0 ? climb.length / 1000 : 0;
+      const media = (climb.media ?? []).find((item) => item.mediaUrl);
+      const imageUrl = media?.mediaUrl
+        ? media.mediaUrl.startsWith('http')
+          ? media.mediaUrl
+          : `https://openbeta.io${media.mediaUrl}`
+        : null;
       routes.push({
         id: `openbeta-${climb.uuid}`,
         name: decodeEntities(climb.name),
@@ -961,6 +974,9 @@ async function fetchOpenBetaRoutes(peak: { lat: number; lon: number }): Promise<
         url: `https://openbeta.io/climb/${climb.uuid}`,
         hasGeometry: false,
         point: [lng, lat],
+        imageUrl,
+        imageCredit: imageUrl ? (media?.username ? `OpenBeta · ${media.username}` : 'OpenBeta') : null,
+        imageSourceUrl: imageUrl ? `https://openbeta.io/climb/${climb.uuid}` : null,
         distanceKm,
         lengthKm,
         count: 1,

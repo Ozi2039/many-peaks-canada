@@ -43,6 +43,10 @@ export interface NearbyTrail {
   hasGeometry: boolean;
   /** Point location for routes without line geometry, as [lon, lat]. */
   point: [number, number] | null;
+  /** Route image from the source, when one exists. */
+  imageUrl: string | null;
+  imageCredit: string | null;
+  imageSourceUrl: string | null;
   distanceKm: number;
   lengthKm: number;
   count: number;

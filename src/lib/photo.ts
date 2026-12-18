@@ -1,10 +1,11 @@
-import type { Summit } from '../types';
+import type { NearbyTrail, Summit } from '../types';
 import { foldText, wikipediaUrl } from './format';
 
 export interface PeakPhoto {
   url: string;
   sourceUrl: string;
   credit: string;
+  caption?: string;
 }
 
 interface WikiPage {
@@ -33,7 +34,7 @@ interface ImageInfo {
 }
 
 interface CommonsResponse {
-  query?: { pages?: Record<string, { imageinfo?: ImageInfo[] }> };
+  query?: { pages?: Record<string, { title?: string; index?: number; imageinfo?: ImageInfo[] }> };
 }
 
 function parseWikiTag(tag: string): { lang: string; title: string } {
@@ -187,6 +188,41 @@ async function fetchWikidataPhoto(qid: string, peakName: string): Promise<PeakPh
   };
 }
 
+async function fetchCommonsGeosearchPhoto(lat: number, lon: number, peakName: string): Promise<PeakPhoto | null> {
+  const params = new URLSearchParams({
+    action: 'query',
+    generator: 'geosearch',
+    ggscoord: `${lat}|${lon}`,
+    ggsradius: '3000',
+    ggslimit: '12',
+    ggsnamespace: '6',
+    prop: 'imageinfo',
+    iiprop: 'url|extmetadata',
+    iiurlwidth: '960',
+    format: 'json',
+    origin: '*',
+  });
+  const response = await fetch(`https://commons.wikimedia.org/w/api.php?${params.toString()}`);
+  if (!response.ok) return null;
+  const data = (await response.json()) as CommonsResponse;
+  const pages = Object.values(data.query?.pages ?? {})
+    .filter((page) => page.title && !isNonPhoto(page.title) && fileNameMatchesPeak(page.title, peakName))
+    .sort((a, b) => (a.index ?? 999) - (b.index ?? 999));
+  for (const page of pages) {
+    const info = page.imageinfo?.[0];
+    const rawUrl = info?.thumburl ?? info?.url;
+    if (!info || !rawUrl) continue;
+    const license = plainText(info.extmetadata?.LicenseShortName?.value);
+    return {
+      url: cleanUrl(rawUrl),
+      sourceUrl:
+        info.descriptionurl ?? `https://commons.wikimedia.org/wiki/${encodeURIComponent(page.title ?? '')}`,
+      credit: license ? `Wikimedia Commons · ${license}` : 'Wikimedia Commons',
+    };
+  }
+  return null;
+}
+
 async function fetchPeakPhoto(peak: Summit): Promise<PeakPhoto | null> {
   if (peak.wikipedia) {
     try {
@@ -198,15 +234,21 @@ async function fetchPeakPhoto(peak: Summit): Promise<PeakPhoto | null> {
   }
   if (peak.wikidata) {
     try {
-      return await fetchWikidataPhoto(peak.wikidata, peak.name);
+      const photo = await fetchWikidataPhoto(peak.wikidata, peak.name);
+      if (photo) return photo;
     } catch {
-      return null;
+      // Fall through to Wikimedia Commons geosearch.
     }
   }
-  return null;
+  try {
+    return await fetchCommonsGeosearchPhoto(peak.lat, peak.lon, peak.name);
+  } catch {
+    return null;
+  }
 }
 
 const photoCache = new Map<string, Promise<PeakPhoto | null>>();
+const routePhotoCache = new Map<string, Promise<PeakPhoto | null>>();
 
 /** Load a mountain photo for a summit when Wikipedia or Wikidata has one. */
 export function loadPeakPhoto(peak: Summit): Promise<PeakPhoto | null> {
@@ -217,5 +259,34 @@ export function loadPeakPhoto(peak: Summit): Promise<PeakPhoto | null> {
     return null;
   });
   photoCache.set(peak.id, request);
+  return request;
+}
+
+/** Load a photo for a route: source media first, then the summit photo or a nearby Commons photo. */
+export function loadRoutePhoto(trail: NearbyTrail, peak: Summit): Promise<PeakPhoto | null> {
+  const key = `route:${peak.id}:${trail.id}`;
+  const cached = routePhotoCache.get(key);
+  if (cached) return cached;
+  const request = (async () => {
+    if (trail.imageUrl) {
+      return {
+        url: trail.imageUrl,
+        sourceUrl: trail.imageSourceUrl ?? trail.url ?? '',
+        credit: trail.imageCredit ?? 'OpenBeta',
+      };
+    }
+    const peakPhoto = await loadPeakPhoto(peak);
+    if (peakPhoto) return { ...peakPhoto, caption: `Near ${peak.name}` };
+    const point = trail.nearest ?? trail.point;
+    if (point) {
+      const photo = await fetchCommonsGeosearchPhoto(point[1], point[0], peak.name);
+      if (photo) return { ...photo, caption: `Near ${peak.name}` };
+    }
+    return null;
+  })().catch(() => {
+    routePhotoCache.delete(key);
+    return null;
+  });
+  routePhotoCache.set(key, request);
   return request;
 }

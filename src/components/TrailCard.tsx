@@ -1,6 +1,8 @@
+import { useEffect, useState } from 'react';
 import { ArrowLeft, ExternalLink, MapPin, Play, Square, X } from 'lucide-react';
 import type { NearbyTrail, Summit } from '../types';
 import { fmtCoord, fmtTrailDistance } from '../lib/format';
+import { loadRoutePhoto, type PeakPhoto } from '../lib/photo';
 import { estimateTrailMinutes, fmtTrailTime, trailLevel } from '../lib/trailInfo';
 import { ROUTE_ACTIVITY_LABELS } from '../map/mapStyle';
 
@@ -28,6 +30,19 @@ function networkLabel(value: string): string {
 }
 
 export function TrailCard({ trail, peak, walking, onWalkToggle, onBack, onClose }: TrailCardProps) {
+  const [photo, setPhoto] = useState<PeakPhoto | null>(null);
+  const [photoFailed, setPhotoFailed] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    loadRoutePhoto(trail, peak).then((next) => {
+      if (alive) setPhoto(next);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [trail, peak]);
+
   const place = `Near ${peak.name}, ${peak.region ?? peak.country}`;
   const sourceLabel = trail.source === 'openbeta' ? 'OpenBeta' : 'OpenStreetMap';
   const linkLabel = trail.source === 'openbeta' ? 'OpenBeta' : 'OpenStreetMap';
@@ -64,6 +79,30 @@ export function TrailCard({ trail, peak, walking, onWalkToggle, onBack, onClose 
           <X size={16} />
         </button>
       </header>
+
+      {photo && !photoFailed && (
+        <figure className="detail-photo">
+          <a
+            className="detail-photo-link"
+            href={photo.sourceUrl || trail.url || '#'}
+            target="_blank"
+            rel="noreferrer"
+            aria-label={`View the photo source for ${trail.name}`}
+          >
+            <img
+              src={photo.url}
+              alt={`${trail.name} near ${peak.name}`}
+              loading="lazy"
+              decoding="async"
+              onError={() => setPhotoFailed(true)}
+            />
+            <figcaption className="detail-photo-credit">
+              <span>{photo.caption ?? photo.credit}</span>
+              <ExternalLink size={11} aria-hidden="true" />
+            </figcaption>
+          </a>
+        </figure>
+      )}
 
       <p className="detail-place">
         <MapPin size={12} strokeWidth={2} />
