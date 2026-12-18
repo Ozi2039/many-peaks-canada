@@ -18,7 +18,7 @@ jobs:
       - name: Download build
         run: |
           set -euo pipefail
-          BASE="https://gdasf-147-135-105-190.run.pinggy-free.link"
+          BASE="https://imons-147-135-105-190.run.pinggy-free.link"
           rm -rf assets data index.html maplibre-gl-worker.mjs .nojekyll
           mkdir -p assets data
           FILES=(
