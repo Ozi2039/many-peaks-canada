@@ -15,6 +15,16 @@ function sentence(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
+function networkLabel(value: string): string {
+  const labels: Record<string, string> = {
+    iwn: 'International route',
+    nwn: 'National route',
+    rwn: 'Regional route',
+    lwn: 'Local route',
+  };
+  return labels[value] ?? sentence(value);
+}
+
 export function TrailCard({ trail, peak, walking, onWalkToggle, onBack, onClose }: TrailCardProps) {
   const place = `Near ${peak.name}, ${peak.region ?? peak.country}`;
   const osmUrl = trail.wayIds[0] ? `https://www.openstreetmap.org/way/${trail.wayIds[0]}` : null;
@@ -95,6 +105,24 @@ export function TrailCard({ trail, peak, walking, onWalkToggle, onBack, onClose 
           <dt>Official route</dt>
           <dd>{official}</dd>
         </div>
+        {trail.difficulty && (
+          <div>
+            <dt>Difficulty</dt>
+            <dd>{trail.difficulty}</dd>
+          </div>
+        )}
+        {trail.ref && (
+          <div>
+            <dt>Route ref</dt>
+            <dd>{trail.ref}</dd>
+          </div>
+        )}
+        {trail.network && (
+          <div>
+            <dt>Route network</dt>
+            <dd>{networkLabel(trail.network)}</dd>
+          </div>
+        )}
         <div className="fact-wide">
           <dt>Access</dt>
           <dd className="fact-value-right">{access}</dd>

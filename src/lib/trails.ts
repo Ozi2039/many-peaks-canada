@@ -10,6 +10,11 @@ const TRAIL_RADIUS_KM = 4;
 /** A trail counts as reaching the summit when it comes within 250 m of it. */
 export const SUMMIT_TRAIL_RADIUS_KM = 0.25;
 const TILEJSON_URL = 'https://tiles.openfreemap.org/planet';
+const OVERPASS_URL = 'https://overpass.openstreetmap.fr/api/interpreter';
+const OVERPASS_TIMEOUT_MS = 5000;
+const UNNAMED_JOIN_TOLERANCE_DEG = 0.00005;
+const UNNAMED_NEAR_SUMMIT_M = 1500;
+const MAX_TRAILS = 80;
 
 export interface TrailProperties {
   id: string;
@@ -43,6 +48,8 @@ interface RawWay {
   horse: string | null;
   official: boolean | null;
   network: string | null;
+  ref: string | null;
+  difficulty: string | null;
 }
 
 interface TrailGroup {
@@ -63,6 +70,33 @@ interface TrailGroup {
   horse: string | null;
   official: boolean | null;
   network: string | null;
+  ref: string | null;
+  difficulty: string | null;
+}
+
+const SAC_SCALE_LABELS: Record<string, string> = {
+  hiking: 'Hiking',
+  mountain_hiking: 'Mountain hike',
+  demanding_mountain_hiking: 'Demanding mountain hike',
+  alpine_hiking: 'Alpine hike',
+  demanding_alpine_hiking: 'Demanding alpine hike',
+  difficult_alpine_hiking: 'Difficult alpine hike',
+};
+
+function difficultyLabel(value: string | null): string | null {
+  if (!value) return null;
+  return SAC_SCALE_LABELS[value] ?? value.replace(/_/g, ' ');
+}
+
+interface OverpassWay {
+  type: string;
+  id: number;
+  tags?: Record<string, string>;
+  geometry?: Array<{ lat: number; lon: number }>;
+}
+
+interface OverpassResponse {
+  elements?: OverpassWay[];
 }
 
 const tileCache = new Map<string, Promise<RawWay[]>>();
@@ -278,9 +312,63 @@ function parseTile(buffer: Uint8Array, x: number, y: number, z: number): RawWay[
       horse: stringProp(props, 'horse'),
       official: boolProp(props, 'official'),
       network: stringProp(props, 'network'),
+      ref: stringProp(props, 'ref'),
+      difficulty: difficultyLabel(stringProp(props, 'sac_scale')),
     });
   }
   return ways;
+}
+
+function parseOverpassWays(json: OverpassResponse): RawWay[] {
+  const ways: RawWay[] = [];
+  for (const element of json.elements ?? []) {
+    if (element.type !== 'way' || !element.geometry || element.geometry.length < 2) continue;
+    const tags = element.tags ?? {};
+    const cls = String(tags.highway ?? '');
+    if (!isTrailClass(cls)) continue;
+    const segments: Array<Array<[number, number]>> = [
+      element.geometry.map((point) => [point.lon, point.lat] as [number, number]),
+    ];
+    const name = (tags.name ?? tags['name:en'] ?? '').trim() || null;
+    const official = tags.official === 'yes' ? true : tags.official === 'no' ? false : null;
+    ways.push({
+      id: String(element.id),
+      cls,
+      name,
+      segments,
+      surface: (tags.surface ?? '').trim() || null,
+      foot: (tags.foot ?? '').trim() || null,
+      bicycle: (tags.bicycle ?? '').trim() || null,
+      horse: (tags.horse ?? '').trim() || null,
+      official,
+      network: (tags.network ?? '').trim() || null,
+      ref: (tags.ref ?? '').trim() || null,
+      difficulty: difficultyLabel((tags.sac_scale ?? '').trim() || null),
+    });
+  }
+  return ways;
+}
+
+/** Load full trail ways from OpenStreetMap through the Overpass API. */
+async function fetchOverpassWays(peak: { lat: number; lon: number }): Promise<RawWay[]> {
+  const radius = Math.round(TRAIL_RADIUS_KM * 1000);
+  const lat = peak.lat.toFixed(5);
+  const lon = peak.lon.toFixed(5);
+  const filter = `["highway"~"^(path|footway|steps|track|bridleway)$"]["footway"!~"^(sidewalk|crossing|access_aisle|traffic_island)$"]`;
+  // Named trails within 4 km, plus unnamed paths close to the summit.
+  const query = `[out:json][timeout:20];(way${filter}["name"](around:${radius},${lat},${lon});way${filter}(around:${UNNAMED_NEAR_SUMMIT_M},${lat},${lon}););out geom;`;
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), OVERPASS_TIMEOUT_MS);
+  try {
+    const response = await fetch(`${OVERPASS_URL}?data=${encodeURIComponent(query)}`, {
+      signal: controller.signal,
+    });
+    if (!response.ok) throw new Error(`Overpass trail lookup failed (${response.status}).`);
+    const json = (await response.json()) as OverpassResponse;
+    return parseOverpassWays(json);
+  } finally {
+    window.clearTimeout(timer);
+  }
 }
 
 function loadTile(z: number, x: number, y: number): Promise<RawWay[]> {
@@ -342,11 +430,7 @@ function measureWay(peakLat: number, peakLon: number, way: RawWay): WayMeasure {
   };
 }
 
-/** Load trail lines within 4 km of a summit from OpenFreeMap vector tiles. */
-export async function fetchNearbyTrails(peak: { id: string; lat: number; lon: number }): Promise<TrailLookup> {
-  const cached = resultCache.get(peak.id);
-  if (cached) return cached;
-
+async function fetchNearbyTrailsFromTiles(peak: { lat: number; lon: number }): Promise<TrailLookup> {
   const [centerX, centerY] = lngLatToTile(peak.lon, peak.lat, TRAIL_ZOOM);
   const tileKm = (40075.0167 * Math.cos((peak.lat * Math.PI) / 180)) / 2 ** TRAIL_ZOOM;
   const pad = Math.min(4, Math.max(2, Math.ceil(TRAIL_RADIUS_KM / Math.max(0.2, tileKm))));
@@ -381,6 +465,8 @@ export async function fetchNearbyTrails(peak: { id: string; lat: number; lon: nu
       if (!merged.horse && way.horse) merged.horse = way.horse;
       if (merged.official === null && way.official !== null) merged.official = way.official;
       if (!merged.network && way.network) merged.network = way.network;
+      if (!merged.ref && way.ref) merged.ref = way.ref;
+      if (!merged.difficulty && way.difficulty) merged.difficulty = way.difficulty;
       for (const line of way.segments) {
         const first = line[0];
         const last = line[line.length - 1];
@@ -392,10 +478,72 @@ export async function fetchNearbyTrails(peak: { id: string; lat: number; lon: nu
     }
   }
 
+  return buildLookup(peak, ways.values());
+}
+
+/** Build trail groups and map features from raw OSM ways. */
+function buildLookup(peak: { lat: number; lon: number }, rawWays: Iterable<RawWay>): TrailLookup {
+  const ways = [...rawWays];
+  const unnamedWays = ways.filter((way) => !way.name);
+  const unnamedIndex = new Map<string, number>();
+  unnamedWays.forEach((way, index) => unnamedIndex.set(way.id, index));
+
+  // Join unnamed ways that share an endpoint into one trail, so each unnamed
+  // path is its own entry instead of one large group for the whole area.
+  const parent = unnamedWays.map((_, index) => index);
+  const find = (index: number): number => {
+    let root = index;
+    while (parent[root] !== root) root = parent[root];
+    while (parent[index] !== root) {
+      const next = parent[index];
+      parent[index] = root;
+      index = next;
+    }
+    return root;
+  };
+  const union = (a: number, b: number) => {
+    const rootA = find(a);
+    const rootB = find(b);
+    if (rootA !== rootB) parent[rootB] = rootA;
+  };
+  const endpoints = unnamedWays.map((way) =>
+    way.segments.flatMap((line) => [line[0], line[line.length - 1]]),
+  );
+  const grid = new Map<string, number[]>();
+  const cellKey = (lon: number, lat: number) =>
+    `${Math.floor(lon / UNNAMED_JOIN_TOLERANCE_DEG)}:${Math.floor(lat / UNNAMED_JOIN_TOLERANCE_DEG)}`;
+  for (let i = 0; i < unnamedWays.length; i++) {
+    for (const point of endpoints[i]) {
+      const cx = Math.floor(point[0] / UNNAMED_JOIN_TOLERANCE_DEG);
+      const cy = Math.floor(point[1] / UNNAMED_JOIN_TOLERANCE_DEG);
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          const bucket = grid.get(`${cx + dx}:${cy + dy}`);
+          if (!bucket) continue;
+          for (const j of bucket) {
+            if (j === i) continue;
+            for (const other of endpoints[j]) {
+              if (pathPointDistance(point, other) <= UNNAMED_JOIN_TOLERANCE_DEG) {
+                union(i, j);
+                break;
+              }
+            }
+          }
+        }
+      }
+    }
+    for (const point of endpoints[i]) {
+      const key = cellKey(point[0], point[1]);
+      const bucket = grid.get(key);
+      if (bucket) bucket.push(i);
+      else grid.set(key, [i]);
+    }
+  }
+
   const features: Array<Feature<LineString | MultiLineString, TrailProperties>> = [];
   const groups = new Map<string, TrailGroup>();
 
-  for (const way of ways.values()) {
+  for (const way of ways) {
     const measured = measureWay(peak.lat, peak.lon, way);
     if (measured.distanceKm > TRAIL_RADIUS_KM) continue;
 
@@ -403,7 +551,10 @@ export async function fetchNearbyTrails(peak: { id: string; lat: number; lon: nu
     const kind = TRAIL_KIND_LABELS[way.cls] ?? 'Trail';
     const color = TRAIL_COLORS[way.cls] ?? TRAIL_COLORS.path;
     const displayName = unnamed ? `Unnamed ${kind.toLowerCase()}` : way.name!;
-    const key = unnamed ? `unnamed:${way.cls}` : `name:${way.name!.toLowerCase()}`;
+    const unnamedId = unnamed ? unnamedIndex.get(way.id) : undefined;
+    const key = unnamed
+      ? `unnamed:${unnamedId !== undefined ? find(unnamedId) : way.id}`
+      : `name:${way.name!.toLowerCase()}`;
 
     features.push({
       type: 'Feature',
@@ -431,6 +582,8 @@ export async function fetchNearbyTrails(peak: { id: string; lat: number; lon: nu
         horse: way.horse,
         official: way.official,
         network: way.network,
+        ref: way.ref,
+        difficulty: way.difficulty,
       };
       groups.set(key, group);
     } else {
@@ -455,6 +608,8 @@ export async function fetchNearbyTrails(peak: { id: string; lat: number; lon: nu
       if (!group.horse && way.horse) group.horse = way.horse;
       if (group.official === null && way.official !== null) group.official = way.official;
       if (!group.network && way.network) group.network = way.network;
+      if (!group.ref && way.ref) group.ref = way.ref;
+      if (!group.difficulty && way.difficulty) group.difficulty = way.difficulty;
     }
     group.wayIds.add(way.id);
     group.lengthKm += measured.lengthKm;
@@ -471,10 +626,46 @@ export async function fetchNearbyTrails(peak: { id: string; lat: number; lon: nu
   }
   trails.sort((a, b) => Number(a.unnamed) - Number(b.unnamed) || a.distanceKm - b.distanceKm);
 
-  const result: TrailLookup = {
+  // Keep the list and map light: all summit trails plus the nearest others.
+  if (trails.length > MAX_TRAILS) {
+    const direct = trails.filter((trail) => trail.reachesSummit);
+    const rest = trails.filter((trail) => !trail.reachesSummit);
+    const kept = [...direct, ...rest.slice(0, Math.max(0, MAX_TRAILS - direct.length))];
+    kept.sort((a, b) => Number(a.unnamed) - Number(b.unnamed) || a.distanceKm - b.distanceKm);
+    const keptIds = new Set(kept.map((trail) => trail.id));
+    for (let i = features.length - 1; i >= 0; i--) {
+      if (!keptIds.has(features[i].properties?.trailId ?? '')) features.splice(i, 1);
+    }
+    trails.length = 0;
+    trails.push(...kept);
+  }
+
+  return {
     trails,
     geojson: { type: 'FeatureCollection', features },
   };
+}
+
+/** Load trails within 4 km of a summit. Prefer full OpenStreetMap data from
+    Overpass; fall back to OpenFreeMap vector tiles if that fails. */
+export async function fetchNearbyTrails(peak: { id: string; lat: number; lon: number }): Promise<TrailLookup> {
+  const cached = resultCache.get(peak.id);
+  if (cached) return cached;
+
+  const tilesPromise = fetchNearbyTrailsFromTiles(peak);
+  tilesPromise.catch(() => {});
+  let result: TrailLookup | null = null;
+  try {
+    const ways = await fetchOverpassWays(peak);
+    if (ways.length) {
+      const built = buildLookup(peak, ways);
+      if (built.trails.length) result = built;
+    }
+  } catch (err) {
+    console.warn('Overpass trails failed, using map tiles', err);
+  }
+  if (!result) result = await tilesPromise;
+
   resultCache.set(peak.id, result);
   if (resultCache.size > 60) {
     const oldest = resultCache.keys().next().value;

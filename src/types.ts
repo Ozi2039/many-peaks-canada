@@ -46,4 +46,8 @@ export interface NearbyTrail {
   horse: string | null;
   official: boolean | null;
   network: string | null;
+  /** Route reference, e.g. a trail number. */
+  ref: string | null;
+  /** Hiking difficulty from the OSM sac_scale tag. */
+  difficulty: string | null;
 }

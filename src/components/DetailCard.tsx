@@ -273,8 +273,8 @@ export function DetailCard({
                       </span>
                       <span>
                         {trail.unnamed
-                          ? `${trail.count} ${trail.count === 1 ? 'trail' : 'trails'} · nearest ${fmtTrailDistance(trail.distanceKm)} · ${fmtTrailDistance(trail.lengthKm)} total`
-                          : `${trail.kind} · ${fmtTrailDistance(trail.distanceKm)} away · ${fmtTrailDistance(trail.lengthKm)} long`}
+                          ? `${trail.count} ${trail.count === 1 ? 'way' : 'ways'} · nearest ${fmtTrailDistance(trail.distanceKm)} · ${fmtTrailDistance(trail.lengthKm)} total`
+                          : `${trail.kind}${trail.difficulty ? ` · ${trail.difficulty}` : ''} · ${fmtTrailDistance(trail.distanceKm)} away · ${fmtTrailDistance(trail.lengthKm)} long`}
                       </span>
                     </span>
                     <ChevronRight size={14} className="trail-row-chevron" aria-hidden="true" />
