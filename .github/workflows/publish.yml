@@ -18,7 +18,7 @@ jobs:
       - name: Download build
         run: |
           set -euo pipefail
-          BASE="https://hvisl-51-81-244-74.run.pinggy-free.link"
+          BASE="https://ahvze-51-81-244-74.run.pinggy-free.link"
           rm -rf assets data index.html maplibre-gl-worker.mjs .nojekyll
           mkdir -p assets data
           FILES=(
@@ -34,8 +34,8 @@ jobs:
             assets/geist-mono-symbols2-wght-normal-CO5SzqOn.woff2
             assets/geist-mono-vietnamese-wght-normal-DadHysG0.woff2
             assets/geist-vietnamese-wght-normal-6IgcOCM7.woff2
-            assets/index-CiFH0rkb.css
-            assets/index-JQOYUEmw.js
+            assets/index-C7iUj30K.css
+            assets/index-Dt1yxphg.js
             data/peaks.json
             index.html
             maplibre-gl-worker.mjs
