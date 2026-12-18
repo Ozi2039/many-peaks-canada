@@ -48,6 +48,17 @@ function colorFor(ele: number, theme: Theme): string {
   return colors.foothill;
 }
 
+/* Google Earth Web deep link: target the summit at its elevation, then place
+   the camera a few kilometres away at a 62 degree tilt so the terrain opens
+   in 3D and can be navigated. */
+function googleEarthUrl(peak: Summit): string | null {
+  if (!Number.isFinite(peak.lat) || !Number.isFinite(peak.lon)) return null;
+  const lat = peak.lat.toFixed(6);
+  const lon = peak.lon.toFixed(6);
+  const alt = Math.max(Math.round(peak.ele), 0);
+  return `https://earth.google.com/web/@${lat},${lon},${alt}a,5200d,35y,0h,62t,0r`;
+}
+
 export function DetailCard({
   theme,
   peak,
@@ -84,6 +95,7 @@ export function DetailCard({
   const pct = elevationPct(peak.ele);
   const place = peak.region ? `${peak.region}, ${peak.country}` : peak.country;
   const wiki = wikipediaUrl(peak.wikipedia);
+  const earth = googleEarthUrl(peak);
   const osm = peak.osmId ? `https://www.openstreetmap.org/node/${peak.osmId}` : null;
   const wikidata = peak.wikidata ? `https://www.wikidata.org/wiki/${encodeURIComponent(peak.wikidata)}` : null;
   const feet = metersToFeet(peak.ele);
@@ -189,6 +201,19 @@ export function DetailCard({
           <ZoomIn size={15} />
           <span>Zoom closer</span>
         </button>
+        {earth && (
+          <a
+            className="detail-btn ghost detail-btn-earth"
+            href={earth}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Open ${peak.name} in Google Earth in a new tab`}
+            title="Open this summit in Google Earth in a new tab"
+          >
+            <ExternalLink size={15} />
+            <span>Open in Google Earth</span>
+          </a>
+        )}
       </div>
 
       <section className="trails" aria-label="Trails nearby">
