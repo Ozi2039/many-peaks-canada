@@ -1219,7 +1219,7 @@ a {
 .map-tooltip {
   position: absolute;
   z-index: 16;
-  display: flex;
+  display: none;
   align-items: center;
   gap: 9px;
   width: max-content;
@@ -1231,7 +1231,11 @@ a {
   border-radius: 12px;
   box-shadow: 0 16px 36px -15px rgba(13, 12, 9, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   transform: translateY(-100%);
-  animation: tooltipIn 0.15s ease both;
+}
+
+.map-tooltip.is-visible {
+  display: flex;
+  animation: tooltipIn 0.1s ease both;
 }
 
 @keyframes tooltipIn {
@@ -1656,13 +1660,13 @@ a {
     inset 0 1px 0 rgba(255, 255, 255, 0.62);
   scrollbar-color: rgba(var(--ink-rgb), 0.2) transparent;
   scrollbar-width: thin;
-  animation: detailIn 0.42s cubic-bezier(0.2, 0.75, 0.25, 1) both;
+  animation: detailIn 0.16s cubic-bezier(0.2, 0.75, 0.25, 1) both;
 }
 
 @keyframes detailIn {
   from {
     opacity: 0;
-    transform: translateY(12px) scale(0.985);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -1722,7 +1726,7 @@ a {
   background: rgba(var(--ink-rgb), 0.07);
   border: 1px solid rgba(var(--ink-rgb), 0.1);
   border-radius: 13px;
-  animation: photoIn 0.45s ease both;
+  animation: photoIn 0.18s ease both;
 }
 
 @keyframes photoIn {
@@ -2961,7 +2965,7 @@ a {
     max-height: min(68dvh, 640px);
     padding: 22px 18px 16px;
     border-radius: 22px;
-    animation: sheetIn 0.4s cubic-bezier(0.2, 0.8, 0.25, 1) both;
+    animation: sheetIn 0.2s cubic-bezier(0.2, 0.8, 0.25, 1) both;
   }
 
   .detail-card::before {

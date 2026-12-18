@@ -293,9 +293,11 @@ export function MapView({
   const qualityBtnRef = useRef<HTMLButtonElement | null>(null);
   const needleRef = useRef<HTMLSpanElement | null>(null);
   const tooltipRef = useRef<HTMLDivElement | null>(null);
+  const tooltipDotRef = useRef<HTMLSpanElement | null>(null);
+  const tooltipNameRef = useRef<HTMLElement | null>(null);
+  const tooltipMetaRef = useRef<HTMLSpanElement | null>(null);
   const hoverIdRef = useRef<string | null>(null);
   const hoverPosRef = useRef({ x: 0, y: 0 });
-  const [hoverPeak, setHoverPeak] = useState<Summit | null>(null);
   const [hintVisible, setHintVisible] = useState(true);
   const [focusLocal, setFocusLocal] = useState(false);
   const focusLocalRef = useRef(false);
@@ -348,7 +350,7 @@ export function MapView({
   /* Hide the hover tooltip without re-rendering the map shell. */
   const clearHover = useCallback(() => {
     hoverIdRef.current = null;
-    setHoverPeak(null);
+    tooltipRef.current?.classList.remove('is-visible');
     const canvas = mapRef.current?.getCanvas();
     if (canvas) canvas.style.cursor = '';
   }, []);
@@ -514,7 +516,7 @@ export function MapView({
           map.getCanvas().style.cursor = trailId ? 'pointer' : '';
           if (hoverIdRef.current !== null) {
             hoverIdRef.current = null;
-            setHoverPeak(null);
+            tooltipRef.current?.classList.remove('is-visible');
           }
           return;
         }
@@ -527,10 +529,18 @@ export function MapView({
         if (tip) {
           tip.style.left = `${x}px`;
           tip.style.top = `${y}px`;
-        }
-        if (hoverIdRef.current !== peak.id) {
-          hoverIdRef.current = peak.id;
-          setHoverPeak(peak);
+          if (hoverIdRef.current !== peak.id) {
+            hoverIdRef.current = peak.id;
+            if (tooltipDotRef.current) tooltipDotRef.current.style.background = elevationColor(peak.ele, themeRef.current);
+            if (tooltipNameRef.current) tooltipNameRef.current.textContent = peak.name;
+            if (tooltipMetaRef.current) {
+              const place = [peak.region, peak.country].filter(Boolean).join(', ');
+              tooltipMetaRef.current.textContent = `${peak.ele.toLocaleString('en-US')} m${place ? ` · ${place}` : ''}`;
+            }
+            tip.classList.remove('is-visible');
+            void tip.offsetWidth;
+          }
+          tip.classList.add('is-visible');
         }
       };
       map.on('mousemove', (event: MapMouseEvent) => {
@@ -692,7 +702,7 @@ export function MapView({
         setIs3D(false);
       }
       map.setTerrain(null);
-      if (prev !== activeProfile) map.easeTo({ pitch: 0, bearing: 0, duration: 700, essential: true });
+      if (prev !== activeProfile) map.easeTo({ pitch: 0, bearing: 0, duration: 450, essential: true });
     } else if (prev !== activeProfile && !RENDER_PROFILES[prev].terrain) {
       // Coming back from Lite: bring the 3D view back.
       is3DRef.current = true;
@@ -701,23 +711,27 @@ export function MapView({
       map.easeTo({
         pitch: 52,
         bearing: Math.abs(map.getBearing()) < 0.5 ? -14 : map.getBearing(),
-        duration: 900,
+        duration: 600,
         essential: true,
       });
     }
   }, [activeProfile, profile, loaded, applyPixelRatio]);
 
-  /* Recolour the map when the user switches between light and dark. */
+  /* Recolour the map when the user switches between light and dark. Defer
+     the map work one frame so the page theme changes without a pause. */
   useEffect(() => {
     if (!loaded) return;
     const map = mapRef.current;
     if (!map) return;
-    applyMapTheme(map, theme);
-    try {
-      map.setSky((profileRef.current.sky ? skyStyleFor(theme) : { ...SKY_OFF }) as any);
-    } catch (err) {
-      console.warn('Sky could not change', err);
-    }
+    const raf = requestAnimationFrame(() => {
+      applyMapTheme(map, theme);
+      try {
+        map.setSky((profileRef.current.sky ? skyStyleFor(theme) : { ...SKY_OFF }) as any);
+      } catch (err) {
+        console.warn('Sky could not change', err);
+      }
+    });
+    return () => cancelAnimationFrame(raf);
   }, [theme, loaded]);
 
   /* Switch the base map between the paper atlas and aerial imagery. Keep the
@@ -743,7 +757,7 @@ export function MapView({
       const activeId = hdVisible ? hdId : baseId;
       const raw = map.getPaintProperty(activeId, 'raster-opacity');
       const from = typeof raw === 'number' ? raw : 1;
-      fadeSatellite(activeId, from, 0, 220, () => {
+      fadeSatellite(activeId, from, 0, 140, () => {
         if (token !== state.token) return;
         if (map.getLayer(baseId)) map.setLayoutProperty(baseId, 'visibility', 'none');
         if (map.getLayer(hdId)) map.setLayoutProperty(hdId, 'visibility', 'none');
@@ -760,6 +774,8 @@ export function MapView({
     const activeId = getSatelliteLayerId();
     const otherId = activeId === baseId ? hdId : baseId;
     setBaseLayersVisible(true);
+    // Relief shading is covered by the imagery, so hide it during the fade.
+    if (map.getLayer(HILLSHADE_LAYER_ID)) map.setLayoutProperty(HILLSHADE_LAYER_ID, 'visibility', 'none');
     if (map.getLayer(otherId)) map.setLayoutProperty(otherId, 'visibility', 'none');
     map.setLayoutProperty(activeId, 'visibility', 'visible');
     map.setPaintProperty(activeId, 'raster-opacity', 0);
@@ -774,14 +790,14 @@ export function MapView({
       }
       window.clearTimeout(state.timer);
       state.timer = 0;
-      fadeSatellite(activeId, 0, 1, 260, () => {
+      fadeSatellite(activeId, 0, 1, 180, () => {
         if (token !== state.token) return;
         setBaseLayersVisible(false);
       });
     };
     idleHandler = reveal;
     map.on('idle', reveal);
-    state.timer = window.setTimeout(reveal, 1600);
+    state.timer = window.setTimeout(reveal, 650);
 
     return () => {
       if (idleHandler) map.off('idle', idleHandler);
@@ -820,14 +836,14 @@ export function MapView({
     // The detail card sits on the left, so reserve left padding to keep the summit visible.
     const leftPad = !small && detailOpenRef.current ? 396 : 26;
     const bottomPad = small ? mobileDetailBottomPad() : 26;
-    map.flyTo({
+    map.stop();
+    map.easeTo({
       center: [peak.lon, peak.lat],
       zoom: zoom ?? (small ? 11.0 : 12.0),
       pitch: is3DRef.current ? 62 : 0,
       bearing: is3DRef.current ? -16 : 0,
       padding: { top: 26, bottom: bottomPad, left: leftPad, right: 26 },
-      speed: 0.82,
-      curve: 1.36,
+      duration: 650,
       essential: true,
     });
   }, []);
@@ -926,22 +942,27 @@ export function MapView({
     }
     if (w >= e || s >= n) return;
     const small = isSmallScreen();
-    map.fitBounds(
-      [
-        [w, s],
-        [e, n],
-      ],
-      {
-        padding: small
-          ? { top: 40, bottom: mobileDetailBottomPad(), left: 24, right: 24 }
-          : { top: 60, bottom: 60, left: 410, right: 48 },
-        maxZoom: 13.8,
-        pitch: is3DRef.current ? 48 : 0,
-        bearing: is3DRef.current ? -12 : 0,
-        duration: 1200,
-        essential: true,
-      },
-    );
+    // Let the trail card paint first, then fit the map to the trail.
+    const raf = requestAnimationFrame(() => {
+      if (mapRef.current !== map) return;
+      map.fitBounds(
+        [
+          [w, s],
+          [e, n],
+        ],
+        {
+          padding: small
+            ? { top: 40, bottom: mobileDetailBottomPad(), left: 24, right: 24 }
+            : { top: 60, bottom: 60, left: 410, right: 48 },
+          maxZoom: 13.8,
+          pitch: is3DRef.current ? 48 : 0,
+          bearing: is3DRef.current ? -12 : 0,
+          duration: 600,
+          essential: true,
+        },
+      );
+    });
+    return () => cancelAnimationFrame(raf);
   }, [selectedTrailId, trailsOn, loaded, trailDataVersion]);
 
   /* Walk the selected trail from start to end in satellite view. The path is
@@ -1072,7 +1093,9 @@ export function MapView({
   useEffect(() => {
     if (!loaded || !flyRequest) return;
     clearHover();
-    flyToPeak(flyRequest.peak, flyRequest.zoom);
+    // Let the card paint first, then move the map.
+    const raf = requestAnimationFrame(() => flyToPeak(flyRequest.peak, flyRequest.zoom));
+    return () => cancelAnimationFrame(raf);
   }, [flyRequest, loaded, flyToPeak, clearHover]);
 
   useEffect(() => {
@@ -1088,18 +1111,22 @@ export function MapView({
     // frame instead so the whole atlas stays centred and legible.
     const continental = bounds[1][0] - bounds[0][0] > 75 || bounds[1][1] - bounds[0][1] > 38;
     const target = continental ? CANADA_BOUNDS : bounds;
-    map.fitBounds(target, {
-      padding: small
-        ? continental
-          ? { top: 74, bottom: 96, left: 16, right: 16 }
-          : { top: 76, bottom: 150, left: 28, right: 28 }
-        : { top: 56, bottom: 62, left: detailOpenRef.current ? 408 : 48, right: 48 },
-      pitch: is3DRef.current ? (continental ? 38 : 42) : 0,
-      bearing: is3DRef.current ? (continental ? -10 : -8) : 0,
-      maxZoom: 11.2,
-      duration: 1650,
-      essential: true,
+    const raf = requestAnimationFrame(() => {
+      if (mapRef.current !== map) return;
+      map.fitBounds(target, {
+        padding: small
+          ? continental
+            ? { top: 74, bottom: 96, left: 16, right: 16 }
+            : { top: 76, bottom: 150, left: 28, right: 28 }
+          : { top: 56, bottom: 62, left: detailOpenRef.current ? 408 : 48, right: 48 },
+        pitch: is3DRef.current ? (continental ? 38 : 42) : 0,
+        bearing: is3DRef.current ? (continental ? -10 : -8) : 0,
+        maxZoom: 11.2,
+        duration: 750,
+        essential: true,
+      });
     });
+    return () => cancelAnimationFrame(raf);
   }, [fitNonce, loaded, clearHover]);
 
   useEffect(() => {
@@ -1108,13 +1135,17 @@ export function MapView({
     if (!map) return;
     clearHover();
     const small = isSmallScreen();
-    map.fitBounds(CANADA_BOUNDS, {
-      padding: small ? 18 : 36,
-      pitch: is3DRef.current ? 46 : 0,
-      bearing: is3DRef.current ? -12 : 0,
-      duration: 1800,
-      essential: true,
+    const raf = requestAnimationFrame(() => {
+      if (mapRef.current !== map) return;
+      map.fitBounds(CANADA_BOUNDS, {
+        padding: small ? 18 : 36,
+        pitch: is3DRef.current ? 46 : 0,
+        bearing: is3DRef.current ? -12 : 0,
+        duration: 800,
+        essential: true,
+      });
     });
+    return () => cancelAnimationFrame(raf);
   }, [overviewNonce, loaded, clearHover]);
 
   /* ------------------------------------------------------------------ */
@@ -1128,17 +1159,20 @@ export function MapView({
       is3DRef.current = on;
       setIs3D(on);
       setHintVisible(false);
-      if (on) {
-        map.setTerrain({ source: 'terrain', exaggeration: DEFAULT_EXAGGERATION });
-      } else {
-        if (orbitRef.current) onOrbitChangeRef.current(false);
-        map.setTerrain(null);
-      }
-      map.easeTo({
-        pitch: on ? 54 : 0,
-        bearing: on ? (Math.abs(map.getBearing()) < 0.5 ? -14 : map.getBearing()) : 0,
-        duration: 1200,
-        essential: true,
+      if (!on && orbitRef.current) onOrbitChangeRef.current(false);
+      requestAnimationFrame(() => {
+        if (mapRef.current !== map) return;
+        if (on) {
+          map.setTerrain({ source: 'terrain', exaggeration: DEFAULT_EXAGGERATION });
+        } else {
+          map.setTerrain(null);
+        }
+        map.easeTo({
+          pitch: on ? 54 : 0,
+          bearing: on ? (Math.abs(map.getBearing()) < 0.5 ? -14 : map.getBearing()) : 0,
+          duration: 600,
+          essential: true,
+        });
       });
     },
     [],
@@ -1188,7 +1222,7 @@ export function MapView({
       zoom: Math.max(map.getZoom(), small ? 10.0 : 10.7),
       pitch: is3DRef.current ? 64 : 0,
       padding,
-      duration: 850,
+      duration: 500,
       essential: true,
     });
 
@@ -1211,7 +1245,12 @@ export function MapView({
 
   const resetNorth = () => {
     if (orbit) onOrbitChange(false);
-    mapRef.current?.easeTo({ bearing: 0, pitch: is3DRef.current ? 52 : 0, duration: 800, essential: true });
+    const map = mapRef.current;
+    if (map) {
+      requestAnimationFrame(() => {
+        if (mapRef.current === map) map.easeTo({ bearing: 0, pitch: is3DRef.current ? 52 : 0, duration: 450, essential: true });
+      });
+    }
     setHintVisible(false);
   };
   const chooseRenderMode = (mode: RenderMode) => {
@@ -1222,7 +1261,12 @@ export function MapView({
   };
   const qualityTitle = renderMode === 'auto' ? `Auto (${RENDER_PROFILES[autoProfile].label} on this device)` : profile.label;
   const zoomBy = (delta: number) => {
-    mapRef.current?.zoomTo(mapRef.current.getZoom() + delta, { duration: 380 });
+    const map = mapRef.current;
+    if (map) {
+      requestAnimationFrame(() => {
+        if (mapRef.current === map) map.zoomTo(map.getZoom() + delta, { duration: 220 });
+      });
+    }
     setHintVisible(false);
   };
   const showOverview = () => {
@@ -1230,12 +1274,6 @@ export function MapView({
     clearHover();
     onOverview();
   };
-
-  const hoverMeta = useMemo(() => {
-    if (!hoverPeak) return '';
-    const parts = [hoverPeak.region, hoverPeak.country].filter(Boolean);
-    return parts.join(', ');
-  }, [hoverPeak]);
 
   return (
     <section className={`map-panel${detailOpen ? ' has-detail' : ''}`} aria-label="3D summit map">
@@ -1302,24 +1340,14 @@ export function MapView({
             </button>
           </div>
 
-          {/* Hover tooltip: position updates directly on the DOM node. */}
-          {hoverPeak && (
-            <div
-              ref={tooltipRef}
-              className="map-tooltip"
-              style={{ left: hoverPosRef.current.x, top: hoverPosRef.current.y }}
-              role="status"
-            >
-              <span className="tooltip-dot" style={{ background: elevationColor(hoverPeak.ele, theme) }} />
-              <span className="tooltip-copy">
-                <strong>{hoverPeak.name}</strong>
-                <span>
-                  {hoverPeak.ele.toLocaleString('en-US')} m
-                  {hoverMeta ? ` · ${hoverMeta}` : ''}
-                </span>
-              </span>
-            </div>
-          )}
+          {/* Hover tooltip: content and position update directly on the DOM node. */}
+          <div ref={tooltipRef} className="map-tooltip" role="status" aria-hidden="true">
+            <span ref={tooltipDotRef} className="tooltip-dot" />
+            <span className="tooltip-copy">
+              <strong ref={tooltipNameRef} />
+              <span ref={tooltipMetaRef} />
+            </span>
+          </div>
 
           {hintVisible && !detailOpen && (
             <div className="map-hint" aria-hidden="true">
