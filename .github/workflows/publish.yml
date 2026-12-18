@@ -16,28 +16,24 @@ jobs:
       - name: Download build
         run: |
           set -euo pipefail
-          BASE="https://opqeb-147-135-105-190.run.pinggy-free.link"
+          BASE="https://gdasf-147-135-105-190.run.pinggy-free.link"
           rm -rf assets data index.html maplibre-gl-worker.mjs .nojekyll
           mkdir -p assets data
           FILES=(
             .nojekyll
-            assets/dm-sans-latin-ext-wght-normal-BOFOeGcA.woff2
-            assets/dm-sans-latin-wght-normal-Xz1IZZA0.woff2
-            assets/index-D2mFnS0a.css
-            assets/index-NVenBrtA.js
-            assets/instrument-serif-latin-400-italic-DKMiL14s.woff2
-            assets/instrument-serif-latin-400-italic-u__WvvIK.woff
-            assets/instrument-serif-latin-400-normal-BVbkICAY.woff
-            assets/instrument-serif-latin-400-normal-DnYpCC2O.woff2
-            assets/instrument-serif-latin-ext-400-italic-C9HzH3YL.woff2
-            assets/instrument-serif-latin-ext-400-italic-D7-lnxEk.woff
-            assets/instrument-serif-latin-ext-400-normal-C2je3j2s.woff2
-            assets/instrument-serif-latin-ext-400-normal-CFCUzsTy.woff
-            assets/jetbrains-mono-cyrillic-wght-normal-D73BlboJ.woff2
-            assets/jetbrains-mono-greek-wght-normal-Bw9x6K1M.woff2
-            assets/jetbrains-mono-latin-ext-wght-normal-DBQx-q_a.woff2
-            assets/jetbrains-mono-latin-wght-normal-B9CIFXIH.woff2
-            assets/jetbrains-mono-vietnamese-wght-normal-Bt-aOZkq.woff2
+            assets/geist-cyrillic-ext-wght-normal-DjL33-gN.woff2
+            assets/geist-cyrillic-wght-normal-BEAKL7Jp.woff2
+            assets/geist-latin-ext-wght-normal-DC-KSUi6.woff2
+            assets/geist-latin-wght-normal-BgDaEnEv.woff2
+            assets/geist-mono-cyrillic-ext-wght-normal-X_5orZeX.woff2
+            assets/geist-mono-cyrillic-wght-normal-DiZS0aHC.woff2
+            assets/geist-mono-latin-ext-wght-normal-Bwz-egvJ.woff2
+            assets/geist-mono-latin-wght-normal-XN7g48iV.woff2
+            assets/geist-mono-symbols2-wght-normal-CO5SzqOn.woff2
+            assets/geist-mono-vietnamese-wght-normal-DadHysG0.woff2
+            assets/geist-vietnamese-wght-normal-6IgcOCM7.woff2
+            assets/index-3fztqsbe.css
+            assets/index-UOuHWN0r.js
             data/peaks.json
             index.html
             maplibre-gl-worker.mjs
