@@ -2287,6 +2287,51 @@ a {
   line-height: 1.45;
 }
 
+.route-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 6px;
+}
+
+.route-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  color: var(--ink-soft);
+  font-family: var(--sans);
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  background: rgba(255, 255, 255, 0.42);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.route-chip:hover {
+  background: rgba(255, 255, 255, 0.8);
+  border-color: rgba(var(--ink-rgb), 0.3);
+}
+
+.route-chip.is-active {
+  color: #f8f4ec;
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.route-chip.is-active:hover {
+  background: #303832;
+}
+
+.route-chip-count {
+  font-size: 7.5px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+
 .trail-list {
   display: flex;
   flex-direction: column;
@@ -2399,8 +2444,10 @@ a {
 
 .trail-kind {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  row-gap: 4px;
   margin: 9px 0 0;
   color: var(--ink-soft);
   font-size: 11px;
@@ -3554,6 +3601,24 @@ a {
 }
 
 [data-theme="dark"] .trails-toggle.is-active:hover {
+  background: #d8d3c7;
+}
+
+[data-theme="dark"] .route-chip {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+[data-theme="dark"] .route-chip:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+[data-theme="dark"] .route-chip.is-active {
+  color: #141713;
+  background: #ece8dd;
+  border-color: #ece8dd;
+}
+
+[data-theme="dark"] .route-chip.is-active:hover {
   background: #d8d3c7;
 }
 

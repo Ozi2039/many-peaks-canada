@@ -23,12 +23,26 @@ export interface Summit {
 export type ElevationBand = 'all' | '1000' | '2000' | '3000' | '4000' | '5000';
 export type SortMode = 'high' | 'low' | 'az' | 'near';
 export type TrailStatus = 'idle' | 'loading' | 'ready' | 'error';
+export type RouteActivity = 'hike' | 'rock' | 'ice' | 'ski' | 'mountaineering';
+export type RouteSource = 'osm' | 'openbeta';
 
 export interface NearbyTrail {
   id: string;
   name: string;
   kind: string;
   color: string;
+  /** Route type: hiking trail, rock/ice climb, ski tour, or mountaineering route. */
+  activity: RouteActivity;
+  /** Where the route data came from. */
+  source: RouteSource;
+  /** Grade or difficulty label from the source, e.g. 5.10a, WI4, or Alpine hike. */
+  grade: string | null;
+  /** External page for the route. */
+  url: string | null;
+  /** True when the route has line geometry that can be drawn and walked. */
+  hasGeometry: boolean;
+  /** Point location for routes without line geometry, as [lon, lat]. */
+  point: [number, number] | null;
   distanceKm: number;
   lengthKm: number;
   count: number;

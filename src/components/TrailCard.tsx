@@ -2,6 +2,7 @@ import { ArrowLeft, ExternalLink, MapPin, Play, Square, X } from 'lucide-react';
 import type { NearbyTrail, Summit } from '../types';
 import { fmtCoord, fmtTrailDistance } from '../lib/format';
 import { estimateTrailMinutes, fmtTrailTime, trailLevel } from '../lib/trailInfo';
+import { ROUTE_ACTIVITY_LABELS } from '../map/mapStyle';
 
 interface TrailCardProps {
   trail: NearbyTrail;
@@ -28,7 +29,9 @@ function networkLabel(value: string): string {
 
 export function TrailCard({ trail, peak, walking, onWalkToggle, onBack, onClose }: TrailCardProps) {
   const place = `Near ${peak.name}, ${peak.region ?? peak.country}`;
-  const osmUrl = trail.wayIds[0] ? `https://www.openstreetmap.org/way/${trail.wayIds[0]}` : null;
+  const sourceLabel = trail.source === 'openbeta' ? 'OpenBeta' : 'OpenStreetMap';
+  const linkLabel = trail.source === 'openbeta' ? 'OpenBeta' : 'OpenStreetMap';
+  const osmUrl = trail.url ?? (trail.wayIds[0] ? `https://www.openstreetmap.org/way/${trail.wayIds[0]}` : null);
   const surface = trail.surface ? sentence(trail.surface) : '—';
   const accessParts = [
     trail.foot ? `Foot ${trail.foot}` : null,
@@ -39,15 +42,25 @@ export function TrailCard({ trail, peak, walking, onWalkToggle, onBack, onClose 
   const official = trail.official === null ? '—' : trail.official ? 'Yes' : 'No';
   const waysLabel = `${trail.count} mapped ${trail.count === 1 ? 'way' : 'ways'}`;
   const nearestLabel = trail.unnamed ? 'Nearest point' : 'From summit';
-  const lengthLabel = trail.unnamed ? 'Total length' : 'Trail length';
+  const isHikeLike = trail.activity === 'hike' || trail.activity === 'mountaineering';
+  const isSki = trail.activity === 'ski';
   const level = trailLevel(trail);
   const timeLabel = fmtTrailTime(estimateTrailMinutes(trail));
+  const activityLabel = ROUTE_ACTIVITY_LABELS[trail.activity] ?? 'Route';
+  const eyebrow = trail.activity === 'hike' ? 'Trail profile' : 'Route profile';
+  const lengthLabel = trail.unnamed ? 'Total length' : trail.activity === 'hike' ? 'Trail length' : 'Route length';
+  const statGrade = trail.grade ?? (isSki ? level : '—');
+  const statsLabel = isHikeLike
+    ? `${fmtTrailDistance(trail.distanceKm)} from summit, ${fmtTrailDistance(trail.lengthKm)} long, about ${timeLabel} one way, ${level} difficulty`
+    : `${fmtTrailDistance(trail.distanceKm)} from summit, grade ${statGrade}, ${
+        trail.lengthKm > 0 ? `${fmtTrailDistance(trail.lengthKm)} long` : 'length not listed'
+      }`;
 
   return (
-    <aside className="detail-card trail-card" aria-label={`Trail profile: ${trail.name}`}>
+    <aside className="detail-card trail-card" aria-label={`${eyebrow}: ${trail.name}`}>
       <header className="detail-top">
-        <span className="detail-eyebrow">Trail profile</span>
-        <button type="button" className="icon-close" onClick={onClose} aria-label="Close trail profile">
+        <span className="detail-eyebrow">{eyebrow}</span>
+        <button type="button" className="icon-close" onClick={onClose} aria-label="Close route profile">
           <X size={16} />
         </button>
       </header>
@@ -63,7 +76,13 @@ export function TrailCard({ trail, peak, walking, onWalkToggle, onBack, onClose 
         <span className="trail-kind-swatch" style={{ background: trail.color }} />
         <span>{trail.kind}</span>
         <span className="trail-kind-sep">·</span>
-        <span>{waysLabel}</span>
+        <span>{sourceLabel}</span>
+        {trail.source === 'osm' && trail.hasGeometry && (
+          <>
+            <span className="trail-kind-sep">·</span>
+            <span>{waysLabel}</span>
+          </>
+        )}
         {trail.reachesSummit && (
           <>
             <span className="trail-kind-sep">·</span>
@@ -72,28 +91,48 @@ export function TrailCard({ trail, peak, walking, onWalkToggle, onBack, onClose 
         )}
       </p>
 
-      <div
-        className="trail-stats"
-        aria-label={`${fmtTrailDistance(trail.distanceKm)} from summit, ${fmtTrailDistance(trail.lengthKm)} long, about ${timeLabel} one way, ${level} difficulty`}
-      >
-        <div className="trail-stat">
-          <span className="trail-stat-num">{fmtTrailDistance(trail.distanceKm)}</span>
-          <span className="trail-stat-label">{nearestLabel}</span>
+      {isHikeLike ? (
+        <div className="trail-stats" aria-label={statsLabel}>
+          <div className="trail-stat">
+            <span className="trail-stat-num">{fmtTrailDistance(trail.distanceKm)}</span>
+            <span className="trail-stat-label">{nearestLabel}</span>
+          </div>
+          <div className="trail-stat">
+            <span className="trail-stat-num">{fmtTrailDistance(trail.lengthKm)}</span>
+            <span className="trail-stat-label">{lengthLabel}</span>
+          </div>
+          <div className="trail-stat">
+            <span className="trail-stat-num">{timeLabel}</span>
+            <span className="trail-stat-label">Est. time · one way</span>
+          </div>
         </div>
-        <div className="trail-stat">
-          <span className="trail-stat-num">{fmtTrailDistance(trail.lengthKm)}</span>
-          <span className="trail-stat-label">{lengthLabel}</span>
+      ) : (
+        <div className="trail-stats" aria-label={statsLabel}>
+          <div className="trail-stat">
+            <span className="trail-stat-num">{fmtTrailDistance(trail.distanceKm)}</span>
+            <span className="trail-stat-label">{nearestLabel}</span>
+          </div>
+          <div className="trail-stat">
+            <span className="trail-stat-num">{statGrade}</span>
+            <span className="trail-stat-label">Grade</span>
+          </div>
+          <div className="trail-stat">
+            <span className="trail-stat-num">
+              {trail.lengthKm > 0 ? fmtTrailDistance(trail.lengthKm) : '—'}
+            </span>
+            <span className="trail-stat-label">{lengthLabel}</span>
+          </div>
         </div>
-        <div className="trail-stat">
-          <span className="trail-stat-num">{timeLabel}</span>
-          <span className="trail-stat-label">Est. time · one way</span>
-        </div>
-      </div>
+      )}
 
       <dl className="detail-facts">
         <div>
           <dt>Type</dt>
           <dd>{trail.kind}</dd>
+        </div>
+        <div>
+          <dt>Activity</dt>
+          <dd>{activityLabel}</dd>
         </div>
         <div>
           <dt>Nearest summit</dt>
@@ -107,22 +146,40 @@ export function TrailCard({ trail, peak, walking, onWalkToggle, onBack, onClose 
           <dt>Region</dt>
           <dd>{peak.region ?? peak.country}</dd>
         </div>
-        <div>
-          <dt>Surface</dt>
-          <dd>{surface}</dd>
-        </div>
-        <div>
-          <dt>Official route</dt>
-          <dd>{official}</dd>
-        </div>
-        <div>
-          <dt>Difficulty</dt>
-          <dd>{level}</dd>
-        </div>
+        {trail.source === 'osm' && (
+          <>
+            <div>
+              <dt>Surface</dt>
+              <dd>{surface}</dd>
+            </div>
+            <div>
+              <dt>Official route</dt>
+              <dd>{official}</dd>
+            </div>
+          </>
+        )}
+        {isHikeLike && (
+          <div>
+            <dt>Difficulty</dt>
+            <dd>{level}</dd>
+          </div>
+        )}
         {trail.difficulty && (
           <div>
             <dt>Trail grade</dt>
             <dd>{trail.difficulty}</dd>
+          </div>
+        )}
+        {trail.grade && (
+          <div>
+            <dt>Grade</dt>
+            <dd>{trail.grade}</dd>
+          </div>
+        )}
+        {trail.lengthKm > 0 && (
+          <div>
+            <dt>Length</dt>
+            <dd>{fmtTrailDistance(trail.lengthKm)}</dd>
           </div>
         )}
         {trail.ref && (
@@ -137,10 +194,12 @@ export function TrailCard({ trail, peak, walking, onWalkToggle, onBack, onClose 
             <dd>{networkLabel(trail.network)}</dd>
           </div>
         )}
-        <div className="fact-wide">
-          <dt>Access</dt>
-          <dd className="fact-value-right">{access}</dd>
-        </div>
+        {trail.source === 'osm' && (
+          <div className="fact-wide">
+            <dt>Access</dt>
+            <dd className="fact-value-right">{access}</dd>
+          </div>
+        )}
         {trail.nearest && (
           <div className="fact-wide">
             <dt>Closest point</dt>
@@ -150,16 +209,18 @@ export function TrailCard({ trail, peak, walking, onWalkToggle, onBack, onClose 
       </dl>
 
       <div className="detail-actions">
-        <button
-          type="button"
-          className={`detail-btn primary${walking ? ' is-active' : ''}`}
-          onClick={onWalkToggle}
-          aria-pressed={walking}
-          title={walking ? 'Stop walking this trail' : 'Walk along this trail from start to end in satellite view'}
-        >
-          {walking ? <Square size={14} /> : <Play size={15} />}
-          <span>{walking ? 'Stop walk' : 'Walk in satellite'}</span>
-        </button>
+        {trail.hasGeometry && (
+          <button
+            type="button"
+            className={`detail-btn primary${walking ? ' is-active' : ''}`}
+            onClick={onWalkToggle}
+            aria-pressed={walking}
+            title={walking ? 'Stop walking this trail' : 'Walk along this trail from start to end in satellite view'}
+          >
+            {walking ? <Square size={14} /> : <Play size={15} />}
+            <span>{walking ? 'Stop walk' : 'Walk in satellite'}</span>
+          </button>
+        )}
         <button type="button" className="detail-btn ghost" onClick={onBack}>
           <ArrowLeft size={15} />
           <span>Back to summit</span>
@@ -169,7 +230,7 @@ export function TrailCard({ trail, peak, walking, onWalkToggle, onBack, onClose 
       {osmUrl && (
         <footer className="detail-links">
           <a href={osmUrl} target="_blank" rel="noreferrer">
-            OpenStreetMap <ExternalLink size={11} />
+            {linkLabel} <ExternalLink size={11} />
           </a>
         </footer>
       )}

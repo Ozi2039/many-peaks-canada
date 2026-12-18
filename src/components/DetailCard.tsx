@@ -18,7 +18,7 @@ import {
 import { loadPeakPhoto, type PeakPhoto } from '../lib/photo';
 import { fmtDaylight, fmtSunTime, getSunTimes } from '../lib/sun';
 import { estimateTrailMinutes, fmtTrailTime, trailLevel } from '../lib/trailInfo';
-import type { NearbyTrail, Summit, TrailStatus } from '../types';
+import type { NearbyTrail, RouteActivity, Summit, TrailStatus } from '../types';
 import {
   elevationPct,
   fmtCoord,
@@ -30,12 +30,37 @@ import {
   MIN_ELEVATION,
   wikipediaUrl,
 } from '../lib/format';
-import { peakColors } from '../map/mapStyle';
+import { peakColors, ROUTE_ACTIVITY_LABELS } from '../map/mapStyle';
 import type { Theme } from '../lib/theme';
 
 export interface NearbySummit {
   peak: Summit;
   distance: number;
+}
+
+const ACTIVITY_OPTIONS: Array<{ value: RouteActivity | 'all'; label: string }> = [
+  { value: 'all', label: 'All' },
+  { value: 'hike', label: 'Hike' },
+  { value: 'rock', label: 'Rock' },
+  { value: 'ice', label: 'Ice' },
+  { value: 'ski', label: 'Ski' },
+  { value: 'mountaineering', label: 'Mountaineering' },
+];
+
+function routeRowMeta(trail: NearbyTrail): string {
+  if (trail.activity === 'rock' || trail.activity === 'ice' || trail.activity === 'ski') {
+    const parts = [trail.kind];
+    if (trail.grade) parts.push(trail.grade);
+    parts.push(`${fmtTrailDistance(trail.distanceKm)} away`);
+    if (trail.lengthKm > 0) parts.push(fmtTrailDistance(trail.lengthKm));
+    return parts.join(' · ');
+  }
+  const level = trailLevel(trail);
+  const time = fmtTrailTime(estimateTrailMinutes(trail));
+  if (trail.unnamed) {
+    return `${trail.count} ${trail.count === 1 ? 'way' : 'ways'} · ${level} · ${time} · nearest ${fmtTrailDistance(trail.distanceKm)}`;
+  }
+  return `${trail.kind} · ${level} · ${time} · ${fmtTrailDistance(trail.distanceKm)} away · ${fmtTrailDistance(trail.lengthKm)}`;
 }
 
 interface DetailCardProps {
@@ -104,6 +129,7 @@ export function DetailCard({
   const [photo, setPhoto] = useState<PeakPhoto | null>(null);
   const [photoFailed, setPhotoFailed] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [activityFilter, setActivityFilter] = useState<RouteActivity | 'all'>('all');
   const copyTimer = useRef<number | null>(null);
 
   useEffect(() => {
@@ -142,10 +168,13 @@ export function DetailCard({
     };
   }, [peak]);
 
-  const directTrails = trails.filter((trail) => trail.reachesSummit);
-  const shownTrails = summitTrailsOnly ? directTrails : trails;
+  const activityTrails = activityFilter === 'all' ? trails : trails.filter((trail) => trail.activity === activityFilter);
+  const directTrails = activityTrails.filter((trail) => trail.reachesSummit);
+  const shownTrails = summitTrailsOnly ? directTrails : activityTrails;
   const listedTrails = shownTrails.slice(0, 8);
   const moreTrails = shownTrails.length - listedTrails.length;
+  const activityCount = (value: RouteActivity | 'all') =>
+    value === 'all' ? trails.length : trails.filter((trail) => trail.activity === value).length;
   const pct = elevationPct(peak.ele);
   const place = peak.region ? `${peak.region}, ${peak.country}` : peak.country;
   const wiki = wikipediaUrl(peak.wikipedia);
@@ -314,9 +343,9 @@ export function DetailCard({
         )}
       </div>
 
-      <section className="trails" aria-label="Trails nearby">
+      <section className="trails" aria-label="Routes nearby">
         <div className="trails-head">
-          <h3>Trails nearby</h3>
+          <h3>Routes nearby</h3>
           <div className="trails-actions">
             <button
               type="button"
@@ -340,50 +369,71 @@ export function DetailCard({
             </button>
           </div>
         </div>
-        {trailStatus === 'loading' && <p className="trails-note">Finding trails near this summit…</p>}
-        {trailStatus === 'error' && <p className="trails-note">Trails could not load. Try again.</p>}
+        {trailStatus === 'loading' && <p className="trails-note">Finding trails and routes near this summit…</p>}
+        {trailStatus === 'error' && <p className="trails-note">Trails and routes could not load. Try again.</p>}
         {trailStatus === 'ready' && trails.length === 0 && (
-          <p className="trails-note">No mapped trails within 4 km.</p>
+          <p className="trails-note">No mapped trails or routes within 15 km.</p>
         )}
-        {trailStatus === 'ready' && trails.length > 0 && summitTrailsOnly && directTrails.length === 0 && (
-          <p className="trails-note">No mapped trail reaches this summit. Turn off Summit only to see nearby trails.</p>
+        {trailStatus === 'ready' && trails.length > 0 && (
+          <div className="route-filters" role="group" aria-label="Filter routes by activity">
+            {ACTIVITY_OPTIONS.map((option) => {
+              const count = activityCount(option.value);
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  className={`route-chip${activityFilter === option.value ? ' is-active' : ''}`}
+                  onClick={() => setActivityFilter(option.value)}
+                  aria-pressed={activityFilter === option.value}
+                  title={
+                    option.value === 'all'
+                      ? 'Show all routes'
+                      : `Show ${ROUTE_ACTIVITY_LABELS[option.value].toLowerCase()} routes`
+                  }
+                >
+                  <span>{option.label}</span>
+                  {count > 0 && <span className="route-chip-count">{count}</span>}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {trailStatus === 'ready' && trails.length > 0 && activityFilter !== 'all' && activityTrails.length === 0 && (
+          <p className="trails-note">
+            No {ROUTE_ACTIVITY_LABELS[activityFilter].toLowerCase()} routes within 15 km.
+          </p>
+        )}
+        {trailStatus === 'ready' && activityTrails.length > 0 && summitTrailsOnly && directTrails.length === 0 && (
+          <p className="trails-note">No mapped trail or route reaches this summit. Turn off Summit only to see nearby routes.</p>
         )}
         {trailStatus === 'ready' && summitTrailsOnly && directTrails.length > 0 && (
-          <p className="trails-note">Showing trails that reach the summit (within 250 m).</p>
+          <p className="trails-note">Showing trails and routes that reach the summit (within 250 m).</p>
         )}
         {listedTrails.length > 0 && (
           <>
             <ul className="trail-list">
-              {listedTrails.map((trail) => {
-                const level = trailLevel(trail);
-                const time = fmtTrailTime(estimateTrailMinutes(trail));
-                return (
-                  <li key={trail.id}>
-                    <button type="button" className="trail-row" onClick={() => onChooseTrail(trail)}>
-                      <span className="trail-swatch" style={{ background: trail.color }} />
-                      <span className="trail-copy">
-                        <span className="trail-name-row">
-                          <strong>{trail.name}</strong>
-                          {trail.reachesSummit && <span className="trail-summit-tag">Summit</span>}
-                        </span>
-                        <span>
-                          {trail.unnamed
-                            ? `${trail.count} ${trail.count === 1 ? 'way' : 'ways'} · ${level} · ${time} · nearest ${fmtTrailDistance(trail.distanceKm)}`
-                            : `${trail.kind} · ${level} · ${time} · ${fmtTrailDistance(trail.distanceKm)} away · ${fmtTrailDistance(trail.lengthKm)}`}
-                        </span>
+              {listedTrails.map((trail) => (
+                <li key={trail.id}>
+                  <button type="button" className="trail-row" onClick={() => onChooseTrail(trail)}>
+                    <span className="trail-swatch" style={{ background: trail.color }} />
+                    <span className="trail-copy">
+                      <span className="trail-name-row">
+                        <strong>{trail.name}</strong>
+                        {trail.reachesSummit && <span className="trail-summit-tag">Summit</span>}
                       </span>
-                      <ChevronRight size={14} className="trail-row-chevron" aria-hidden="true" />
-                    </button>
-                  </li>
-                );
-              })}
+                      <span>{routeRowMeta(trail)}</span>
+                    </span>
+                    <ChevronRight size={14} className="trail-row-chevron" aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
             </ul>
             {moreTrails > 0 && (
               <p className="trails-note">
-                +{moreTrails} more on the map. Select a trail line to open it.
+                +{moreTrails} more on the map. Select a trail line or route point to open it.
               </p>
             )}
-            <p className="trails-source">Trails from OpenStreetMap · within 4 km</p>
+            <p className="trails-source">Trails & routes from OpenStreetMap and OpenBeta · routes within 15 km</p>
           </>
         )}
       </section>

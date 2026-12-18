@@ -204,7 +204,7 @@ function pickTrailNear(map: MapLibreMap, x: number, y: number, radius: number): 
     [x - radius, y - radius],
     [x + radius, y + radius],
   ];
-  const hits = map.queryRenderedFeatures(box, { layers: ['selected-trails-line'] });
+  const hits = map.queryRenderedFeatures(box, { layers: ['selected-trails-line', 'selected-route-point'] });
   let bestId: string | null = null;
   let bestDist = Infinity;
   for (const hit of hits) {
@@ -212,6 +212,16 @@ function pickTrailNear(map: MapLibreMap, x: number, y: number, radius: number): 
     if (!trailId) continue;
     const geom = hit.geometry as { type?: string; coordinates?: unknown } | null;
     if (!geom) continue;
+    if (geom.type === 'Point') {
+      const point = geom.coordinates as [number, number];
+      const projected = map.project([point[0], point[1]]);
+      const dist = Math.hypot(projected.x - x, projected.y - y);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestId = trailId;
+      }
+      continue;
+    }
     const lines: Array<Array<[number, number]>> =
       geom.type === 'LineString'
         ? [geom.coordinates as Array<[number, number]>]
@@ -901,15 +911,16 @@ export function MapView({
     focusSource?.setData(EMPTY_TRAILS as any);
     trailDataRef.current = null;
     onTrailsChangeRef.current([], 'loading');
-    fetchNearbyTrails(selected)
-      .then((result) => {
-        if (cancelled) return;
-        trailDataRef.current = result;
-        const current = mapRef.current?.getSource('selected-trails') as GeoJSONSource | undefined;
-        current?.setData(trailCollection(result, summitTrailsOnlyRef.current) as any);
-        setTrailDataVersion((version) => version + 1);
-        onTrailsChangeRef.current(result.trails, 'ready');
-      })
+    const applyLookup = (result: TrailLookup) => {
+      if (cancelled) return;
+      trailDataRef.current = result;
+      const current = mapRef.current?.getSource('selected-trails') as GeoJSONSource | undefined;
+      current?.setData(trailCollection(result, summitTrailsOnlyRef.current) as any);
+      setTrailDataVersion((version) => version + 1);
+      onTrailsChangeRef.current(result.trails, 'ready');
+    };
+    fetchNearbyTrails(selected, applyLookup)
+      .then(applyLookup)
       .catch((err) => {
         if (cancelled) return;
         console.warn('Trails could not load', err);
@@ -959,8 +970,13 @@ export function MapView({
     let s = 90;
     let e = -180;
     let n = -90;
+    let point: [number, number] | null = null;
     for (const feature of features) {
       const geom = feature.geometry;
+      if (geom.type === 'Point') {
+        point = geom.coordinates as [number, number];
+        continue;
+      }
       const lines: Array<Array<[number, number]>> =
         geom.type === 'LineString'
           ? [geom.coordinates as Array<[number, number]>]
@@ -976,27 +992,39 @@ export function MapView({
         }
       }
     }
-    if (w >= e || s >= n) return;
     const small = isSmallScreen();
-    // Let the trail card paint first, then fit the map to the trail.
+    const padding = small
+      ? { top: 40, bottom: mobileDetailBottomPad(), left: 24, right: 24 }
+      : { top: 60, bottom: 60, left: 410, right: 48 };
+    // Let the trail card paint first, then fit the map to the trail or route.
     const raf = requestAnimationFrame(() => {
       if (mapRef.current !== map) return;
-      map.fitBounds(
-        [
-          [w, s],
-          [e, n],
-        ],
-        {
-          padding: small
-            ? { top: 40, bottom: mobileDetailBottomPad(), left: 24, right: 24 }
-            : { top: 60, bottom: 60, left: 410, right: 48 },
-          maxZoom: 13.8,
+      if (w < e && s < n) {
+        map.fitBounds(
+          [
+            [w, s],
+            [e, n],
+          ],
+          {
+            padding,
+            maxZoom: 13.8,
+            pitch: is3DRef.current ? 48 : 0,
+            bearing: is3DRef.current ? -12 : 0,
+            duration: 600,
+            essential: true,
+          },
+        );
+      } else if (point) {
+        map.easeTo({
+          center: point,
+          zoom: 13.5,
+          padding,
           pitch: is3DRef.current ? 48 : 0,
           bearing: is3DRef.current ? -12 : 0,
           duration: 600,
           essential: true,
-        },
-      );
+        });
+      }
     });
     return () => cancelAnimationFrame(raf);
   }, [selectedTrailId, trailsOn, loaded, trailDataVersion]);

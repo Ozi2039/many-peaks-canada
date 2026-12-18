@@ -53,9 +53,33 @@ export const TRAIL_KIND_LABELS: Record<string, string> = {
   bridleway: 'Bridleway',
 };
 
+export const ROUTE_ACTIVITY_LABELS: Record<string, string> = {
+  hike: 'Hiking',
+  rock: 'Rock climbing',
+  ice: 'Ice climbing',
+  ski: 'Backcountry skiing',
+  mountaineering: 'Mountaineering',
+};
+
+export const ROUTE_KIND_LABELS: Record<string, string> = {
+  rock: 'Rock route',
+  ice: 'Ice route',
+  ski: 'Ski tour',
+  mountaineering: 'Mountaineering route',
+};
+
+export const ROUTE_COLORS: Record<string, string> = {
+  rock: '#c026d3',
+  ice: '#0ea5e9',
+  ski: '#2563eb',
+  mountaineering: '#b91c1c',
+};
+
 export const TRAIL_LAYER_IDS = [
   'selected-trails-casing',
   'selected-trails-line',
+  'selected-route-point-halo',
+  'selected-route-point',
   'focus-trail-glow',
   'focus-trail-casing',
   'focus-trail-line',
@@ -583,6 +607,13 @@ export function buildMapStyle(theme: Theme = 'light'): StyleSpecification {
     buffer: 32,
     maxzoom: 14,
   };
+  style.sources['selected-route-points'] = {
+    type: 'geojson',
+    data: EMPTY_FC,
+    tolerance: 0.4,
+    buffer: 32,
+    maxzoom: 14,
+  };
   style.sources['focus-trail'] = {
     type: 'geojson',
     data: EMPTY_FC,
@@ -696,6 +727,37 @@ export function buildMapStyle(theme: Theme = 'light'): StyleSpecification {
         'line-color': ['get', 'color'],
         'line-width': ['interpolate', ['linear'], ['zoom'], 10.5, 1.6, 13, 2.2, 14, 2.8, 16, 3.8, 18, 5.2],
         'line-opacity': 0.96,
+      },
+    },
+    {
+      id: 'selected-route-point-halo',
+      type: 'circle',
+      source: 'selected-route-points',
+      minzoom: 10.5,
+      layout: { visibility: 'none' },
+      paint: {
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 10.5, 7.5, 14, 10, 18, 12.5],
+        'circle-color': '#fffdf8',
+        'circle-opacity': 0.94,
+        'circle-pitch-alignment': 'viewport',
+        'circle-pitch-scale': 'viewport',
+      },
+    },
+    {
+      id: 'selected-route-point',
+      type: 'circle',
+      source: 'selected-route-points',
+      minzoom: 10.5,
+      layout: { visibility: 'none' },
+      paint: {
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 10.5, 4.8, 14, 6.6, 18, 8.4],
+        'circle-color': ['get', 'color'],
+        'circle-opacity': 1,
+        'circle-stroke-color': '#1f2521',
+        'circle-stroke-width': 1.4,
+        'circle-stroke-opacity': 0.8,
+        'circle-pitch-alignment': 'viewport',
+        'circle-pitch-scale': 'viewport',
       },
     },
     {
