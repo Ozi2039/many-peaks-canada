@@ -7,7 +7,7 @@
   color-scheme: light;
   --paper: #f4f0e7;
   --paper-bright: #fbf8f2;
-  --paper-glass: rgba(248, 245, 238, 0.9);
+  --paper-glass: rgba(248, 245, 238, 0.94);
   --ink: #1f2521;
   --ink-rgb: 31, 37, 33;
   --ink-soft: #4c534b;
@@ -1168,8 +1168,6 @@ a {
   border: 1px solid rgba(var(--ink-rgb), 0.12);
   border-radius: 999px;
   box-shadow: var(--shadow-float);
-  -webkit-backdrop-filter: blur(16px) saturate(1.15);
-  backdrop-filter: blur(16px) saturate(1.15);
   transition: transform 0.2s ease, background 0.2s ease, box-shadow 0.2s ease, color 0.2s ease;
 }
 
@@ -1232,8 +1230,6 @@ a {
   background: rgba(var(--ink-rgb), 0.94);
   border-radius: 12px;
   box-shadow: 0 16px 36px -15px rgba(13, 12, 9, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
   transform: translateY(-100%);
   animation: tooltipIn 0.15s ease both;
 }
@@ -1300,11 +1296,9 @@ a {
   letter-spacing: 0.025em;
   white-space: nowrap;
   pointer-events: none;
-  background: rgba(var(--ink-rgb), 0.82);
+  background: rgba(var(--ink-rgb), 0.9);
   border-radius: 999px;
   box-shadow: 0 12px 28px -16px rgba(15, 13, 10, 0.6);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
   transform: translateX(-50%);
   animation: hintIn 0.8s ease 0.7s both;
 }
@@ -1334,12 +1328,10 @@ a {
   flex-direction: column;
   gap: 8px;
   padding: 11px 14px 12px;
-  background: rgba(248, 245, 238, 0.86);
+  background: rgba(248, 245, 238, 0.94);
   border: 1px solid rgba(var(--ink-rgb), 0.1);
   border-radius: 14px;
   box-shadow: var(--shadow-float);
-  -webkit-backdrop-filter: blur(16px) saturate(1.1);
-  backdrop-filter: blur(16px) saturate(1.1);
   transition: opacity 0.22s ease, visibility 0.22s ease;
 }
 
@@ -1398,12 +1390,10 @@ a {
   line-height: 1.5;
   text-overflow: ellipsis;
   white-space: nowrap;
-  background: rgba(248, 245, 238, 0.72);
+  background: rgba(248, 245, 238, 0.88);
   border: 1px solid rgba(var(--ink-rgb), 0.07);
   border-radius: 7px;
   transition: opacity 0.22s ease, visibility 0.22s ease;
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
 }
 
 .map-credit a {
@@ -1437,8 +1427,6 @@ a {
   box-shadow: var(--shadow-float);
   transform: translate(-50%, -50%);
   animation: emptyIn 0.3s cubic-bezier(0.2, 0.75, 0.25, 1) both;
-  -webkit-backdrop-filter: blur(20px) saturate(1.12);
-  backdrop-filter: blur(20px) saturate(1.12);
 }
 
 @keyframes emptyIn {
@@ -1494,12 +1482,10 @@ a {
   align-items: center;
   gap: 1px;
   padding: 4px;
-  background: rgba(248, 245, 238, 0.9);
+  background: rgba(248, 245, 238, 0.94);
   border: 1px solid rgba(var(--ink-rgb), 0.12);
   border-radius: 14px;
   box-shadow: var(--shadow-float);
-  -webkit-backdrop-filter: blur(16px) saturate(1.15);
-  backdrop-filter: blur(16px) saturate(1.15);
 }
 
 .map-controls > button {
@@ -1583,8 +1569,6 @@ a {
   border: 1px solid rgba(var(--ink-rgb), 0.12);
   border-radius: 16px;
   box-shadow: var(--shadow-float);
-  -webkit-backdrop-filter: blur(16px) saturate(1.15);
-  backdrop-filter: blur(16px) saturate(1.15);
 }
 
 .quality-title {
@@ -1665,13 +1649,11 @@ a {
   overflow-y: auto;
   color: var(--ink);
   overscroll-behavior: contain;
-  background: rgba(248, 245, 239, 0.93);
+  background: rgba(248, 245, 239, 0.96);
   border: 1px solid rgba(var(--ink-rgb), 0.12);
   border-radius: 20px;
   box-shadow: 0 36px 76px -34px rgba(25, 22, 17, 0.58), 0 2px 8px rgba(25, 22, 17, 0.06),
     inset 0 1px 0 rgba(255, 255, 255, 0.62);
-  -webkit-backdrop-filter: blur(24px) saturate(1.12);
-  backdrop-filter: blur(24px) saturate(1.12);
   scrollbar-color: rgba(var(--ink-rgb), 0.2) transparent;
   scrollbar-width: thin;
   animation: detailIn 0.42s cubic-bezier(0.2, 0.75, 0.25, 1) both;
@@ -2871,8 +2853,6 @@ a {
     border: 1px solid rgba(var(--ink-rgb), 0.12);
     border-radius: 999px;
     box-shadow: var(--shadow-float);
-    -webkit-backdrop-filter: blur(16px) saturate(1.15);
-    backdrop-filter: blur(16px) saturate(1.15);
   }
 
   .mobile-browse-btn svg {
@@ -3085,25 +3065,6 @@ a {
   }
 }
 
-/* Touch devices: skip the backdrop blur over the moving map. The panels are
-   almost opaque already, and the blur reads back the map on every frame. */
-@media (hover: none) and (pointer: coarse) {
-  .map-layer-toggle,
-  .map-random,
-  .map-tooltip,
-  .map-hint,
-  .map-legend,
-  .map-credit,
-  .map-empty,
-  .map-controls,
-  .quality-pop,
-  .detail-card,
-  .mobile-browse-btn {
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-}
-
 /* --------------------------------------------------------------------------
    Dark theme
    -------------------------------------------------------------------------- */
@@ -3112,7 +3073,7 @@ a {
   color-scheme: dark;
   --paper: #121512;
   --paper-bright: #1b1f1b;
-  --paper-glass: rgba(20, 24, 20, 0.9);
+  --paper-glass: rgba(20, 24, 20, 0.92);
   --ink: #ece8dd;
   --ink-rgb: 236, 232, 221;
   --ink-soft: #b8b8aa;
@@ -3237,11 +3198,11 @@ a {
 }
 
 [data-theme="dark"] .map-hint {
-  background: rgba(10, 13, 11, 0.86);
+  background: rgba(10, 13, 11, 0.9);
 }
 
 [data-theme="dark"] .map-legend {
-  background: rgba(20, 24, 20, 0.86);
+  background: rgba(20, 24, 20, 0.92);
 }
 
 [data-theme="dark"] .legend-dot,
@@ -3252,8 +3213,8 @@ a {
 }
 
 [data-theme="dark"] .map-credit {
-  color: rgba(236, 232, 221, 0.62);
-  background: rgba(20, 24, 20, 0.72);
+  color: rgba(236, 232, 221, 0.72);
+  background: rgba(20, 24, 20, 0.88);
 }
 
 [data-theme="dark"] .map-empty {
@@ -3261,7 +3222,7 @@ a {
 }
 
 [data-theme="dark"] .map-controls {
-  background: rgba(20, 24, 20, 0.9);
+  background: rgba(20, 24, 20, 0.94);
 }
 
 [data-theme="dark"] .map-controls > button.is-active {
@@ -3279,7 +3240,7 @@ a {
 }
 
 [data-theme="dark"] .detail-card {
-  background: rgba(20, 24, 20, 0.93);
+  background: rgba(20, 24, 20, 0.96);
   box-shadow: 0 36px 76px -34px rgba(0, 0, 0, 0.8), 0 2px 8px rgba(0, 0, 0, 0.3),
     inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }

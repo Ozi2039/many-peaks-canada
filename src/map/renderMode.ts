@@ -9,10 +9,8 @@ export interface RenderProfile {
   id: RenderProfileId;
   label: string;
   hint: string;
-  /** Largest canvas pixel ratio this preset draws at while the camera is still. */
+  /** Largest canvas pixel ratio this preset draws at. Fixed during navigation. */
   maxPixelRatio: number;
-  /** Canvas pixel ratio while the camera moves. Full detail returns when it stops. */
-  motionPixelRatio: number;
   /** 3D terrain and tilted camera. */
   terrain: boolean;
   /** Relief shading layer. */
@@ -31,7 +29,6 @@ export const RENDER_PROFILES: Record<RenderProfileId, RenderProfile> = {
     label: 'High',
     hint: 'Full 3D, relief shading, every label',
     maxPixelRatio: 2,
-    motionPixelRatio: 1.5,
     terrain: true,
     hillshade: true,
     sky: true,
@@ -42,8 +39,7 @@ export const RENDER_PROFILES: Record<RenderProfileId, RenderProfile> = {
     id: 'balanced',
     label: 'Balanced',
     hint: '3D terrain, fewer labels, less detail',
-    maxPixelRatio: 1.5,
-    motionPixelRatio: 1,
+    maxPixelRatio: 1,
     terrain: true,
     hillshade: true,
     sky: false,
@@ -55,7 +51,6 @@ export const RENDER_PROFILES: Record<RenderProfileId, RenderProfile> = {
     label: 'Lite',
     hint: 'Flat map, no relief shading, fastest',
     maxPixelRatio: 1,
-    motionPixelRatio: 1,
     terrain: false,
     hillshade: false,
     sky: false,

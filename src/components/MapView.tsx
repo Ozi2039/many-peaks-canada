@@ -144,12 +144,6 @@ function elevationColor(ele: number, theme: Theme): string {
   return colors.foothill;
 }
 
-interface HoverState {
-  peak: Summit;
-  x: number;
-  y: number;
-}
-
 /* Pick the summit whose dot is closest to a click or pointer position. A padded
    query makes small dots easy to hit, and the nearest dot wins over overlapping
    ones. When two dots are within 3 px, the named and higher one wins. */
@@ -281,7 +275,10 @@ export function MapView({
   const qualityPopRef = useRef<HTMLDivElement | null>(null);
   const qualityBtnRef = useRef<HTMLButtonElement | null>(null);
   const needleRef = useRef<HTMLSpanElement | null>(null);
-  const [hover, setHover] = useState<HoverState | null>(null);
+  const tooltipRef = useRef<HTMLDivElement | null>(null);
+  const hoverIdRef = useRef<string | null>(null);
+  const hoverPosRef = useRef({ x: 0, y: 0 });
+  const [hoverPeak, setHoverPeak] = useState<Summit | null>(null);
   const [hintVisible, setHintVisible] = useState(true);
 
   // Latest values available to map event handlers and async effects.
@@ -315,30 +312,24 @@ export function MapView({
   const baseLayerIdsRef = useRef<string[]>([]);
   const baseVisibilityRef = useRef<Map<string, string>>(new Map());
   const satAnimRef = useRef({ raf: 0, timer: 0, token: 0 });
-  const movingRef = useRef(false);
-  const resizingRef = useRef(false);
-  const motionTimerRef = useRef(0);
-  const settleTimerRef = useRef(0);
 
-  /* Draw at full detail when the camera is still and at a slightly lower
-     resolution while it moves. This keeps pans and zooms fluid without
-     changing the quality of the settled map. */
-  const applyPixelRatio = useCallback((moving: boolean) => {
+  /* Resolution is fixed per render preset. Changing the canvas resolution
+     during a gesture makes MapLibre restart its render pipeline and interrupts
+     drags, so navigation no longer resizes the canvas at all. */
+  const applyPixelRatio = useCallback(() => {
     const map = mapRef.current;
     if (!map) return;
     const native = window.devicePixelRatio || 1;
-    const p = profileRef.current;
-    const target = Math.min(native, moving ? p.motionPixelRatio : p.maxPixelRatio);
-    if (Math.abs(map.getPixelRatio() - target) > 0.001) {
-      // setPixelRatio() resizes the canvas and fires move events. Ignore those
-      // so a resolution change never looks like the end of a camera move.
-      resizingRef.current = true;
-      try {
-        map.setPixelRatio(target);
-      } finally {
-        resizingRef.current = false;
-      }
-    }
+    const target = Math.min(native, profileRef.current.maxPixelRatio);
+    if (Math.abs(map.getPixelRatio() - target) > 0.001) map.setPixelRatio(target);
+  }, []);
+
+  /* Hide the hover tooltip without re-rendering the map shell. */
+  const clearHover = useCallback(() => {
+    hoverIdRef.current = null;
+    setHoverPeak(null);
+    const canvas = mapRef.current?.getCanvas();
+    if (canvas) canvas.style.cursor = '';
   }, []);
 
   const setBaseLayersVisible = useCallback((visible: boolean) => {
@@ -418,38 +409,8 @@ export function MapView({
       return;
     }
     mapRef.current = map;
-    applyPixelRatio(false);
-
-    // Lower the canvas resolution only after motion has lasted a moment, then
-    // restore full detail once the camera has been still for a short pause.
-    const onMoveStart = () => {
-      if (resizingRef.current) return;
-      window.clearTimeout(settleTimerRef.current);
-      settleTimerRef.current = 0;
-      if (movingRef.current || motionTimerRef.current) return;
-      motionTimerRef.current = window.setTimeout(() => {
-        motionTimerRef.current = 0;
-        movingRef.current = true;
-        applyPixelRatio(true);
-      }, 90);
-    };
-    const onMoveEnd = () => {
-      if (resizingRef.current) return;
-      if (motionTimerRef.current) {
-        window.clearTimeout(motionTimerRef.current);
-        motionTimerRef.current = 0;
-      }
-      window.clearTimeout(settleTimerRef.current);
-      settleTimerRef.current = window.setTimeout(() => {
-        settleTimerRef.current = 0;
-        if (movingRef.current) {
-          movingRef.current = false;
-          applyPixelRatio(false);
-        }
-      }, 180);
-    };
-    map.on('movestart', onMoveStart);
-    map.on('moveend', onMoveEnd);
+    applyPixelRatio();
+    map.on('movestart', clearHover);
 
     // The compass needle follows the bearing without a React render per frame.
     const syncNeedle = () => {
@@ -499,7 +460,9 @@ export function MapView({
           onSelectRef.current(peak);
           return;
         }
-        const trailId = pickTrailNear(map, event.point.x, event.point.y, isCoarsePointer() ? 18 : 10);
+        const trailId = trailDataRef.current?.trails.length
+          ? pickTrailNear(map, event.point.x, event.point.y, isCoarsePointer() ? 18 : 10)
+          : null;
         if (trailId) {
           onSelectTrailRef.current(trailId);
           return;
@@ -507,50 +470,73 @@ export function MapView({
         if (selectedRef.current) onSelectRef.current(null);
       });
 
-      // Hover lookup runs at most once per frame so the map stays fluid.
+      // Hover lookup runs at most once per frame. It stops during drags and
+      // camera motion, and only touches the DOM when the summit changes.
       let hoverFrame = 0;
       let hoverPoint: [number, number] | null = null;
-      let hoverId: string | null = null;
+      const cancelHoverFrame = () => {
+        if (hoverFrame) {
+          cancelAnimationFrame(hoverFrame);
+          hoverFrame = 0;
+        }
+        hoverPoint = null;
+      };
       const runHover = () => {
         hoverFrame = 0;
         const point = hoverPoint;
         hoverPoint = null;
-        if (!point) return;
+        if (!point || map.isMoving() || mapRef.current !== map) return;
         const peak = pickPeakNear(map, peakByIdRef.current, point[0], point[1], 14);
         if (!peak) {
-          const trailId = pickTrailNear(map, point[0], point[1], isCoarsePointer() ? 14 : 8);
+          const hasTrails = !!trailDataRef.current?.trails.length;
+          const trailId = hasTrails ? pickTrailNear(map, point[0], point[1], isCoarsePointer() ? 14 : 8) : null;
           map.getCanvas().style.cursor = trailId ? 'pointer' : '';
-          if (hoverId !== null) {
-            hoverId = null;
-            setHover(null);
+          if (hoverIdRef.current !== null) {
+            hoverIdRef.current = null;
+            setHoverPeak(null);
           }
           return;
         }
-        hoverId = peak.id;
         map.getCanvas().style.cursor = 'pointer';
         const cw = map.getContainer().clientWidth;
-        setHover({
-          peak,
-          x: Math.min(Math.max(point[0] + 16, 12), Math.max(12, cw - 248)),
-          y: Math.max(point[1] - 10, 92),
-        });
+        const x = Math.min(Math.max(point[0] + 16, 12), Math.max(12, cw - 248));
+        const y = Math.max(point[1] - 10, 92);
+        hoverPosRef.current = { x, y };
+        const tip = tooltipRef.current;
+        if (tip) {
+          tip.style.left = `${x}px`;
+          tip.style.top = `${y}px`;
+        }
+        if (hoverIdRef.current !== peak.id) {
+          hoverIdRef.current = peak.id;
+          setHoverPeak(peak);
+        }
       };
       map.on('mousemove', (event: MapMouseEvent) => {
+        const buttons = (event.originalEvent as MouseEvent | undefined)?.buttons;
+        if (buttons || map.isMoving()) {
+          hoverPoint = null;
+          return;
+        }
         hoverPoint = [event.point.x, event.point.y];
         if (!hoverFrame) hoverFrame = requestAnimationFrame(runHover);
       });
 
       map.on('mouseout', () => {
-        map.getCanvas().style.cursor = '';
-        setHover(null);
+        cancelHoverFrame();
+        clearHover();
       });
 
       map.on('dragstart', () => {
         hideHint();
-        setHover(null);
+        cancelHoverFrame();
+        clearHover();
         if (orbitRef.current) onOrbitChangeRef.current(false);
       });
-      map.on('zoomstart', () => setHover(null));
+      map.on('zoomstart', () => {
+        cancelHoverFrame();
+        clearHover();
+      });
     });
 
     map.on('rotate', syncNeedle);
@@ -563,17 +549,14 @@ export function MapView({
 
     return () => {
       window.clearTimeout(hintTimer);
-      window.clearTimeout(motionTimerRef.current);
-      window.clearTimeout(settleTimerRef.current);
       cancelAnimationFrame(satAnimRef.current.raf);
       window.clearTimeout(satAnimRef.current.timer);
       satAnimRef.current.token++;
-      map.off('movestart', onMoveStart);
-      map.off('moveend', onMoveEnd);
+      map.off('movestart', clearHover);
       map.remove();
       mapRef.current = null;
     };
-  }, [applyPixelRatio]);
+  }, [applyPixelRatio, clearHover]);
 
   /* ------------------------------------------------------------------ */
   /* Sync data and selection into the map sources                       */
@@ -632,8 +615,8 @@ export function MapView({
     if (!map) return;
     const p = profile;
 
-    // Canvas resolution. Keep the motion ratio if the camera is moving.
-    applyPixelRatio(movingRef.current);
+    // Canvas resolution.
+    applyPixelRatio();
 
     // Relief shading. It stays hidden under satellite imagery.
     if (map.getLayer(HILLSHADE_LAYER_ID)) {
@@ -916,16 +899,16 @@ export function MapView({
 
   useEffect(() => {
     if (!loaded || !flyRequest) return;
-    setHover(null);
+    clearHover();
     flyToPeak(flyRequest.peak, flyRequest.zoom);
-  }, [flyRequest, loaded, flyToPeak]);
+  }, [flyRequest, loaded, flyToPeak, clearHover]);
 
   useEffect(() => {
     if (!loaded || !fitNonce) return;
     const map = mapRef.current;
     const pts = peaksRef.current;
     if (!map || !pts.length) return;
-    setHover(null);
+    clearHover();
     const small = isSmallScreen();
     const bounds = boundsOf(pts);
     // Country-scale result sets (for example the full atlas) would need a zoom
@@ -945,13 +928,13 @@ export function MapView({
       duration: 1650,
       essential: true,
     });
-  }, [fitNonce, loaded]);
+  }, [fitNonce, loaded, clearHover]);
 
   useEffect(() => {
     if (!loaded || !overviewNonce) return;
     const map = mapRef.current;
     if (!map) return;
-    setHover(null);
+    clearHover();
     const small = isSmallScreen();
     map.fitBounds(CANADA_BOUNDS, {
       padding: small ? 18 : 36,
@@ -960,7 +943,7 @@ export function MapView({
       duration: 1800,
       essential: true,
     });
-  }, [overviewNonce, loaded]);
+  }, [overviewNonce, loaded, clearHover]);
 
   /* ------------------------------------------------------------------ */
   /* 3D toggle                                                          */
@@ -1072,16 +1055,15 @@ export function MapView({
   };
   const showOverview = () => {
     setHintVisible(false);
-    setHover(null);
+    clearHover();
     onOverview();
   };
 
-  const hoverColor = hover ? elevationColor(hover.peak.ele, theme) : peakColors(theme).mid;
   const hoverMeta = useMemo(() => {
-    if (!hover) return '';
-    const parts = [hover.peak.region, hover.peak.country].filter(Boolean);
+    if (!hoverPeak) return '';
+    const parts = [hoverPeak.region, hoverPeak.country].filter(Boolean);
     return parts.join(', ');
-  }, [hover]);
+  }, [hoverPeak]);
 
   return (
     <section className={`map-panel${detailOpen ? ' has-detail' : ''}`} aria-label="3D summit map">
@@ -1124,7 +1106,7 @@ export function MapView({
               onClick={() => {
                 setSatellite((on) => !on);
                 setHintVisible(false);
-                setHover(null);
+                clearHover();
               }}
               aria-pressed={satellite}
               title={satellite ? 'Switch to map view' : 'Switch to satellite view'}
@@ -1148,14 +1130,19 @@ export function MapView({
             </button>
           </div>
 
-          {/* Hover tooltip */}
-          {hover && (
-            <div className="map-tooltip" style={{ left: hover.x, top: hover.y }} role="status">
-              <span className="tooltip-dot" style={{ background: hoverColor }} />
+          {/* Hover tooltip: position updates directly on the DOM node. */}
+          {hoverPeak && (
+            <div
+              ref={tooltipRef}
+              className="map-tooltip"
+              style={{ left: hoverPosRef.current.x, top: hoverPosRef.current.y }}
+              role="status"
+            >
+              <span className="tooltip-dot" style={{ background: elevationColor(hoverPeak.ele, theme) }} />
               <span className="tooltip-copy">
-                <strong>{hover.peak.name}</strong>
+                <strong>{hoverPeak.name}</strong>
                 <span>
-                  {hover.peak.ele.toLocaleString('en-US')} m
+                  {hoverPeak.ele.toLocaleString('en-US')} m
                   {hoverMeta ? ` · ${hoverMeta}` : ''}
                 </span>
               </span>
