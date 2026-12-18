@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react';
 import { ChevronRight, ExternalLink, MapPin, Orbit, Route, X, ZoomIn } from 'lucide-react';
+import { loadPeakPhoto, type PeakPhoto } from '../lib/photo';
 import type { NearbyTrail, Summit, TrailStatus } from '../types';
 import {
   elevationPct,
@@ -63,6 +65,20 @@ export function DetailCard({
   onChooseNearby,
   onChooseTrail,
 }: DetailCardProps) {
+  const [photo, setPhoto] = useState<PeakPhoto | null>(null);
+  const [photoFailed, setPhotoFailed] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    if (!peak.wikipedia && !peak.wikidata) return;
+    loadPeakPhoto(peak).then((next) => {
+      if (alive) setPhoto(next);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [peak]);
+
   const listedTrails = trails.slice(0, 8);
   const moreTrails = trails.length - listedTrails.length;
   const pct = elevationPct(peak.ele);
@@ -81,6 +97,30 @@ export function DetailCard({
           <X size={16} />
         </button>
       </header>
+
+      {photo && !photoFailed && (
+        <figure className="detail-photo">
+          <a
+            className="detail-photo-link"
+            href={photo.sourceUrl}
+            target="_blank"
+            rel="noreferrer"
+            aria-label={`View the ${peak.name} photo source`}
+          >
+            <img
+              src={photo.url}
+              alt={`${peak.name}${peak.range ? ` in the ${peak.range}` : ''}`}
+              loading="lazy"
+              decoding="async"
+              onError={() => setPhotoFailed(true)}
+            />
+            <figcaption className="detail-photo-credit">
+              <span>{photo.credit}</span>
+              <ExternalLink size={11} aria-hidden="true" />
+            </figcaption>
+          </a>
+        </figure>
+      )}
 
       <p className="detail-place">
         <MapPin size={12} strokeWidth={2} />
