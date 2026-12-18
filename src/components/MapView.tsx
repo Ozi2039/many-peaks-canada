@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Map as MaplibreMap,
   setWorkerUrl,
@@ -199,7 +199,7 @@ function pickPeakNear(
 
 /* Pick the trail line closest to a click or tap. Trails are thin, so use a
    forgiving pixel radius and rank hits by the nearest projected vertex. */
-function pickTrailNear(map: MapLibreMap, x: number, y: number, radius: number): string | null {
+function pickTrailNear(map: MapLibreMap, x: number, y: number, radius: number, nearest = true): string | null {
   const box: [[number, number], [number, number]] = [
     [x - radius, y - radius],
     [x + radius, y + radius],
@@ -210,6 +210,8 @@ function pickTrailNear(map: MapLibreMap, x: number, y: number, radius: number): 
   for (const hit of hits) {
     const trailId = String(hit.properties?.trailId ?? '');
     if (!trailId) continue;
+    // Hover only needs to know whether a trail is under the pointer.
+    if (!nearest) return trailId;
     const geom = hit.geometry as { type?: string; coordinates?: unknown } | null;
     if (!geom) continue;
     if (geom.type === 'Point') {
@@ -278,7 +280,7 @@ const isCoarsePointer = () =>
 const mobileDetailBottomPad = () => Math.min(window.innerHeight * 0.68 + 18, 660);
 const CANADA_BOUNDS: [[number, number], [number, number]] = [[-141.5, 41.5], [-52, 83.5]];
 
-export function MapView({
+function MapViewComponent({
   theme,
   peaks,
   selected,
@@ -547,7 +549,7 @@ export function MapView({
         const peak = pickPeakNear(map, peakByIdRef.current, point[0], point[1], 14);
         if (!peak) {
           const hasTrails = !!trailDataRef.current?.trails.length;
-          const trailId = hasTrails ? pickTrailNear(map, point[0], point[1], isCoarsePointer() ? 14 : 8) : null;
+          const trailId = hasTrails ? pickTrailNear(map, point[0], point[1], isCoarsePointer() ? 14 : 8, false) : null;
           map.getCanvas().style.cursor = trailId ? 'pointer' : '';
           if (hoverIdRef.current !== null) {
             hoverIdRef.current = null;
@@ -1578,3 +1580,5 @@ export function MapView({
     </section>
   );
 }
+
+export const MapView = memo(MapViewComponent);

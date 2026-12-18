@@ -172,7 +172,7 @@ interface OverpassResponse {
 const tileCache = new Map<string, Promise<RawWay[]>>();
 const resultCache = new Map<string, TrailLookup>();
 const openBetaCache = new Map<string, NearbyTrail[]>();
-const openBetaPending = new Map<string, Promise<NearbyTrail[]>>();
+const openBetaPending = new Map<string, Promise<NearbyTrail[] | null>>();
 let tileTemplatePromise: Promise<string> | null = null;
 
 const PATH_JOIN_TOLERANCE_DEG = 0.00025;
@@ -916,11 +916,12 @@ function openBetaGrade(climb: OpenBetaClimb, activity: RouteActivity): string | 
 }
 
 /** Load climbing routes near a summit from the OpenBeta GraphQL API. */
-async function fetchOpenBetaRoutes(peak: { lat: number; lon: number }): Promise<NearbyTrail[]> {
+async function fetchOpenBetaRoutes(peak: { lat: number; lon: number }): Promise<NearbyTrail[] | null> {
   const cragData = await openBetaQuery<{ cragsNear?: Array<{ crags?: OpenBetaCrag[] }> }>(
     `query { cragsNear(lnglat: {lat: ${peak.lat.toFixed(5)}, lng: ${peak.lon.toFixed(5)}}, maxDistance: ${OPENBETA_RADIUS_M}, includeCrags: true) { crags { uuid areaName totalClimbs metadata { lat lng } } } }`,
   );
-  const crags = (cragData?.cragsNear ?? [])
+  if (!cragData) return null;
+  const crags = (cragData.cragsNear ?? [])
     .flatMap((group) => group.crags ?? [])
     .filter((crag) => crag.totalClimbs > 0 && crag.uuid)
     .map((crag) => ({
@@ -943,6 +944,7 @@ async function fetchOpenBetaRoutes(peak: { lat: number; lon: number }): Promise<
       return { crag, area: data?.area ?? null };
     }),
   );
+  if (areas.every(({ area }) => area === null)) return null;
 
   const routes: NearbyTrail[] = [];
   const seen = new Set<string>();
@@ -1028,20 +1030,26 @@ export async function fetchNearbyTrails(
   peak: { id: string; lat: number; lon: number },
   onUpdate?: (lookup: TrailLookup) => void,
 ): Promise<TrailLookup> {
+  const startOpenBeta = () => {
+    const pending =
+      openBetaPending.get(peak.id) ??
+      fetchOpenBetaRoutes(peak).catch((err) => {
+        console.warn('OpenBeta routes failed', err);
+        return null;
+      });
+    openBetaPending.set(peak.id, pending);
+    return pending;
+  };
+
   const cached = resultCache.get(peak.id);
   if (cached) {
     if (!openBetaCache.has(peak.id)) {
-      const pending =
-        openBetaPending.get(peak.id) ??
-        fetchOpenBetaRoutes(peak).catch((err) => {
-          console.warn('OpenBeta routes failed', err);
-          return [] as NearbyTrail[];
-        });
-      openBetaPending.set(peak.id, pending);
+      const pending = startOpenBeta();
       pending.then((routes) => {
         openBetaPending.delete(peak.id);
-        if (!routes.length) return;
+        if (!routes) return;
         openBetaCache.set(peak.id, routes);
+        if (!routes.length) return;
         const merged = mergeRoutes(cached, routes);
         resultCache.set(peak.id, merged);
         onUpdate?.(merged);
@@ -1050,15 +1058,16 @@ export async function fetchNearbyTrails(
     return cached;
   }
 
-  const tilesPromise = fetchNearbyTrailsFromTiles(peak);
-  tilesPromise.catch(() => {});
-  const openBetaPromise =
-    openBetaPending.get(peak.id) ??
-    fetchOpenBetaRoutes(peak).catch((err) => {
-      console.warn('OpenBeta routes failed', err);
-      return [] as NearbyTrail[];
-    });
-  openBetaPending.set(peak.id, openBetaPromise);
+  // Start the tile fallback only if Overpass does not return usable trails.
+  let tilesPromise: Promise<TrailLookup> | null = null;
+  const getTiles = () => {
+    if (!tilesPromise) {
+      tilesPromise = fetchNearbyTrailsFromTiles(peak);
+      tilesPromise.catch(() => {});
+    }
+    return tilesPromise;
+  };
+  const openBetaPromise = startOpenBeta();
   let result: TrailLookup | null = null;
   try {
     const ways = await fetchOverpassWays(peak);
@@ -1069,7 +1078,7 @@ export async function fetchNearbyTrails(
   } catch (err) {
     console.warn('Overpass trails failed, using map tiles', err);
   }
-  if (!result) result = await tilesPromise;
+  if (!result) result = await getTiles();
 
   const cachedOpenBeta = openBetaCache.get(peak.id);
   if (cachedOpenBeta?.length) result = mergeRoutes(result, cachedOpenBeta);
@@ -1082,8 +1091,9 @@ export async function fetchNearbyTrails(
 
   openBetaPromise.then((routes) => {
     openBetaPending.delete(peak.id);
-    if (!routes.length) return;
+    if (!routes) return;
     openBetaCache.set(peak.id, routes);
+    if (!routes.length) return;
     const merged = mergeRoutes(baseResult, routes);
     resultCache.set(peak.id, merged);
     onUpdate?.(merged);

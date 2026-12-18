@@ -173,8 +173,12 @@ export function DetailCard({
   const shownTrails = summitTrailsOnly ? directTrails : activityTrails;
   const listedTrails = shownTrails.slice(0, 8);
   const moreTrails = shownTrails.length - listedTrails.length;
-  const activityCount = (value: RouteActivity | 'all') =>
-    value === 'all' ? trails.length : trails.filter((trail) => trail.activity === value).length;
+  const activityCounts = new Map<RouteActivity | 'all', number>();
+  activityCounts.set('all', trails.length);
+  for (const trail of trails) {
+    activityCounts.set(trail.activity, (activityCounts.get(trail.activity) ?? 0) + 1);
+  }
+  const activityCount = (value: RouteActivity | 'all') => activityCounts.get(value) ?? 0;
   const pct = elevationPct(peak.ele);
   const place = peak.region ? `${peak.region}, ${peak.country}` : peak.country;
   const wiki = wikipediaUrl(peak.wikipedia);
