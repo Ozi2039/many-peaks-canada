@@ -257,13 +257,22 @@ def write_atlas(peaks):
         json.dump(packed, f, ensure_ascii=False, separators=(",", ":"))
 
 
-def number_generic_range_peaks(peaks):
-    """Give summits named only after a mountain range a unique placeholder name."""
-    targets = [p for p in peaks if (p.get("name") or "").strip().casefold() in GENERIC_RANGE_NAMES]
-    targets.sort(key=lambda p: (-p["ele"], p["lat"], p["lon"], p["id"]))
-    for i, p in enumerate(targets, 1):
+def number_unnamed_peaks(peaks):
+    """Give placeholder names to generic-range summits and other unnamed summits.
+
+    Summits tagged only with a range name are numbered first (1..N), then the
+    remaining unnamed summits continue from N + 1, highest summit first.
+    """
+    key = lambda p: (-p["ele"], p["lat"], p["lon"], p["id"])
+    generic = [p for p in peaks if (p.get("name") or "").strip().casefold() in GENERIC_RANGE_NAMES]
+    generic.sort(key=key)
+    for i, p in enumerate(generic, 1):
         p["name"] = f"Unnamed peak {i}"
-    return len(targets)
+    remaining = [p for p in peaks if p["name"] == "Unnamed summit"]
+    remaining.sort(key=key)
+    for i, p in enumerate(remaining, len(generic) + 1):
+        p["name"] = f"Unnamed peak {i}"
+    return len(generic), len(remaining)
 
 
 def haversine_km(lat1, lon1, lat2, lon2):
@@ -668,7 +677,7 @@ def main():
 
     # Final filter after rounding and dedupe safety. Only Canadian summits are kept.
     peaks = [p for p in peaks if p["ele"] >= MIN_ELE and p["ele"] <= MAX_ELE and p["country"] == TARGET_COUNTRY]
-    renamed_generic = number_generic_range_peaks(peaks)
+    renamed_generic, renamed_unnamed = number_unnamed_peaks(peaks)
     peaks.sort(key=lambda p: (-p["ele"], p["name"].lower(), p["lat"], p["lon"]))
     ids = Counter(p["id"] for p in peaks)
     assert all(v == 1 for v in ids.values()), "duplicate ids"
@@ -678,12 +687,12 @@ def main():
     # ---- Report ------------------------------------------------------------
     by_country = Counter(p["country"] for p in peaks)
     by_band = Counter(("1000" if p["ele"] < 2000 else "2000" if p["ele"] < 3000 else "3000" if p["ele"] < 4000 else "4000" if p["ele"] < 5000 else "5000+") for p in peaks)
-    unnamed = sum(1 for p in peaks if p["name"] == "Unnamed summit")
+    numbered = sum(1 for p in peaks if re.fullmatch(r"Unnamed peak \d+", p["name"]))
     volcanoes = sum(1 for p in peaks if p["volcano"])
     ranges = sum(1 for p in peaks if p["range"])
     print(f"\nTOTAL peaks: {len(peaks)} | bytes={os.path.getsize(OUT_PATH):,}")
     print("countries:", dict(by_country.most_common()))
-    print("bands:", dict(by_band), "| unnamed:", unnamed, "| numbered placeholders:", renamed_generic, "| volcanoes:", volcanoes, "| with range:", ranges)
+    print("bands:", dict(by_band), "| numbered unnamed peaks:", numbered, f"({renamed_generic} range labels + {renamed_unnamed} unnamed)", "| volcanoes:", volcanoes, "| with range:", ranges)
     print("\nTop 20:")
     for i, p in enumerate(peaks[:20], 1):
         print(f" {i:2d}. {p['name']} — {p['ele']} m — {p['region']}, {p['country']} [{p['source']}] range={p['range']}")

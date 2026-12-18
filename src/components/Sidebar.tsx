@@ -1,7 +1,7 @@
 import type { RefObject } from 'react';
 import { ChevronDown, Search, SearchX, Scan, X } from 'lucide-react';
 import type { ElevationBand, SortMode, Summit } from '../types';
-import { fmtInt } from '../lib/format';
+import { fmtInt, isUnnamedPeak } from '../lib/format';
 import { BrandMark } from './BrandMark';
 
 export interface RegionCount {
@@ -270,7 +270,7 @@ export function Sidebar({
                   key={peak.id}
                   role="listitem"
                   data-peak-id={peak.id}
-                  className={`peak-row${selected ? ' is-selected' : ''}${peak.name === 'Unnamed summit' ? ' is-unnamed' : ''}`}
+                  className={`peak-row${selected ? ' is-selected' : ''}${isUnnamedPeak(peak.name) ? ' is-unnamed' : ''}`}
                   onClick={() => onSelect(peak)}
                   aria-current={selected ? 'true' : undefined}
                   title={`${peak.name} · ${fmtInt(peak.ele)} m · ${rowLocation(peak)}`}
@@ -319,6 +319,14 @@ export function Sidebar({
         <i>·</i>
         <a href="https://www.naturalearthdata.com/" target="_blank" rel="noreferrer">
           Natural Earth
+        </a>
+        <i>·</i>
+        <a href="https://www.wikidata.org/" target="_blank" rel="noreferrer">
+          Wikidata
+        </a>
+        <i>·</i>
+        <a href="https://www.andrewkirmse.com/prominence-update-2023" target="_blank" rel="noreferrer">
+          Kirmse
         </a>
       </footer>
     </aside>

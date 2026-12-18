@@ -38,6 +38,7 @@ export const TRAIL_KIND_LABELS: Record<string, string> = {
 export const TRAIL_LAYER_IDS = [
   'selected-trails-casing',
   'selected-trails-line',
+  'focus-trail-glow',
   'focus-trail-casing',
   'focus-trail-line',
 ];
@@ -130,10 +131,10 @@ const DOT_PAINT = {
 export type SummitLabelTier = 'elite' | 'major' | 'minor' | 'low';
 
 const LABEL_BASE_FILTERS: Record<SummitLabelTier, any[]> = {
-  elite: ['all', ['!=', ['get', 'name'], 'Unnamed summit'], ['>=', ['get', 'ele'], 5000]],
-  major: ['all', ['!=', ['get', 'name'], 'Unnamed summit'], ['>=', ['get', 'ele'], 3900], ['<', ['get', 'ele'], 5000]],
-  minor: ['all', ['!=', ['get', 'name'], 'Unnamed summit'], ['>=', ['get', 'ele'], 2600], ['<', ['get', 'ele'], 3900]],
-  low: ['all', ['!=', ['get', 'name'], 'Unnamed summit'], ['>=', ['get', 'ele'], 1000], ['<', ['get', 'ele'], 2600]],
+  elite: ['all', ['!=', ['get', 'unnamed'], true], ['>=', ['get', 'ele'], 5000]],
+  major: ['all', ['!=', ['get', 'unnamed'], true], ['>=', ['get', 'ele'], 3900], ['<', ['get', 'ele'], 5000]],
+  minor: ['all', ['!=', ['get', 'unnamed'], true], ['>=', ['get', 'ele'], 2600], ['<', ['get', 'ele'], 3900]],
+  low: ['all', ['!=', ['get', 'unnamed'], true], ['>=', ['get', 'ele'], 1000], ['<', ['get', 'ele'], 2600]],
 };
 
 /**
@@ -394,15 +395,27 @@ export function buildMapStyle(): StyleSpecification {
       },
     },
     {
+      id: 'focus-trail-glow',
+      type: 'line',
+      source: 'focus-trail',
+      layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': '#1f2521',
+        'line-width': ['interpolate', ['linear'], ['zoom'], 10.5, 12.5, 13, 15.5, 16, 19.5, 18, 23.5],
+        'line-opacity': 0.32,
+        'line-blur': 1.6,
+      },
+    },
+    {
       id: 'focus-trail-casing',
       type: 'line',
       source: 'focus-trail',
       layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' },
       paint: {
-        'line-color': '#fbf7ee',
-        'line-width': ['interpolate', ['linear'], ['zoom'], 10.5, 6.2, 13, 8.2, 16, 10.8],
-        'line-opacity': 0.96,
-        'line-blur': 0.15,
+        'line-color': '#fffdf8',
+        'line-width': ['interpolate', ['linear'], ['zoom'], 10.5, 9.2, 13, 11.6, 16, 14.8, 18, 18.2],
+        'line-opacity': 0.98,
+        'line-blur': 0.12,
       },
     },
     {
@@ -412,7 +425,7 @@ export function buildMapStyle(): StyleSpecification {
       layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' },
       paint: {
         'line-color': ['get', 'color'],
-        'line-width': ['interpolate', ['linear'], ['zoom'], 10.5, 3.4, 13, 4.6, 16, 6.2],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 10.5, 5.4, 13, 7.2, 16, 9.4, 18, 11.8],
         'line-opacity': 1,
       },
     },
@@ -599,7 +612,7 @@ export function buildMapStyle(): StyleSpecification {
       id: 'selected-label',
       type: 'symbol',
       source: 'selected-summit',
-      filter: ['!=', ['get', 'name'], 'Unnamed summit'],
+      filter: ['!=', ['get', 'unnamed'], true],
       layout: {
         'text-field': ['get', 'name'],
         'text-font': ['Noto Sans Bold'],

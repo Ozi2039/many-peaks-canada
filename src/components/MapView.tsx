@@ -9,6 +9,7 @@ import {
 import { Check, Dices, Gauge, Maximize2, Menu, Minus, Plus, Satellite } from 'lucide-react';
 import type { Feature, FeatureCollection, Point } from 'geojson';
 import type { NearbyTrail, Summit, TrailStatus } from '../types';
+import { isUnnamedPeak } from '../lib/format';
 import { fetchNearbyTrails, type TrailLookup } from '../lib/trails';
 import {
   buildMapStyle,
@@ -68,7 +69,7 @@ interface MapViewProps {
   onTrailsChange: (trails: NearbyTrail[], status: TrailStatus) => void;
 }
 
-type PeakProps = { id: string; name: string; ele: number; lat: number; lon: number };
+type PeakProps = { id: string; name: string; ele: number; lat: number; lon: number; unnamed: boolean };
 const EMPTY_FC: FeatureCollection<Point, PeakProps> = {
   type: 'FeatureCollection',
   features: [],
@@ -81,7 +82,7 @@ const EMPTY_TRAILS: FeatureCollection = {
 function toFeature(peak: Summit): Feature<Point, PeakProps> {
   return {
     type: 'Feature',
-    properties: { id: peak.id, name: peak.name, ele: peak.ele, lat: peak.lat, lon: peak.lon },
+    properties: { id: peak.id, name: peak.name, ele: peak.ele, lat: peak.lat, lon: peak.lon, unnamed: isUnnamedPeak(peak.name) },
     geometry: { type: 'Point', coordinates: [peak.lon, peak.lat] },
   };
 }
@@ -171,7 +172,7 @@ function pickPeakNear(
     // above its ground point, so a hard pixel cut-off would drop valid hits.
     const pt = map.project([peak.lon, peak.lat]);
     const dist = Math.hypot(pt.x - x, pt.y - y);
-    const unnamed = peak.name === 'Unnamed summit' ? 1 : 0;
+    const unnamed = isUnnamedPeak(peak.name) ? 1 : 0;
     const closer = dist < bestDist - 3;
     const nearTie = Math.abs(dist - bestDist) <= 3;
     if (!best || closer || (nearTie && (unnamed < bestUnnamed || (unnamed === bestUnnamed && peak.ele > bestEle)))) {
@@ -652,7 +653,14 @@ export function MapView({
     const map = mapRef.current;
     if (!map) return;
     const focus = map.getSource('focus-trail') as GeoJSONSource | undefined;
-    if (!selectedTrailId || !trailsOn) {
+    const hasFocus = !!selectedTrailId && trailsOn;
+    if (map.getLayer('selected-trails-casing')) {
+      map.setPaintProperty('selected-trails-casing', 'line-opacity', hasFocus ? 0.42 : 0.94);
+    }
+    if (map.getLayer('selected-trails-line')) {
+      map.setPaintProperty('selected-trails-line', 'line-opacity', hasFocus ? 0.34 : 0.96);
+    }
+    if (!hasFocus) {
       focus?.setData(EMPTY_TRAILS as any);
       return;
     }

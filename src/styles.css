@@ -1,6 +1,6 @@
 /* ==========================================================================
    Many Peaks Canada — Summit Atlas of Canada
-   A warm, editorial paper-atlas interface around a 3D terrain map.
+   A clean, modern paper-atlas interface around a 3D terrain map.
    ========================================================================== */
 
 :root {
@@ -16,11 +16,11 @@
   --accent: #d4572b;
   --accent-deep: #ad381b;
   --moss: #3f4a3b;
-  --serif: 'Instrument Serif', 'Iowan Old Style', Georgia, serif;
-  --sans: 'DM Sans Variable', 'DM Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  --display: 'Geist Variable', 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --sans: 'Geist Variable', 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
   --shadow-float: 0 18px 44px -24px rgba(25, 22, 17, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.55);
-  --font-feature: 'ss01' on, 'cv11' on;
+  --font-feature: 'ss01' on;
 }
 
 *,
@@ -113,10 +113,10 @@ a {
 }
 
 .boot-name {
-  font-family: var(--serif);
-  font-size: 34px;
-  font-weight: 400;
-  letter-spacing: -0.015em;
+  font-family: var(--display);
+  font-size: 32px;
+  font-weight: 650;
+  letter-spacing: -0.035em;
   line-height: 1;
 }
 
@@ -314,18 +314,18 @@ a {
 .hero h1 {
   margin: 0;
   color: var(--ink);
-  font-family: var(--serif);
-  font-size: 50px;
-  font-weight: 400;
-  letter-spacing: -0.018em;
-  line-height: 0.95;
+  font-family: var(--display);
+  font-size: 47px;
+  font-weight: 680;
+  letter-spacing: -0.048em;
+  line-height: 0.98;
   text-wrap: balance;
 }
 
 .hero h1 em {
   color: var(--accent-deep);
-  font-style: italic;
-  font-weight: 400;
+  font-style: normal;
+  font-weight: inherit;
 }
 
 .hero-lede {
@@ -368,11 +368,11 @@ a {
 
 .stat-num {
   color: var(--ink);
-  font-family: var(--serif);
-  font-size: 30px;
-  font-weight: 400;
-  line-height: 0.88;
-  letter-spacing: -0.012em;
+  font-family: var(--display);
+  font-size: 28px;
+  font-weight: 620;
+  line-height: 0.92;
+  letter-spacing: -0.03em;
   white-space: nowrap;
 }
 
@@ -839,8 +839,7 @@ a {
 
 .peak-row.is-unnamed .peak-name {
   color: var(--ink-soft);
-  font-style: italic;
-  font-weight: 500;
+  font-weight: 520;
 }
 
 .peak-meta {
@@ -963,11 +962,11 @@ a {
 
 .list-empty strong {
   color: var(--ink);
-  font-family: var(--serif);
-  font-size: 26px;
-  font-weight: 400;
-  letter-spacing: -0.01em;
-  line-height: 1.1;
+  font-family: var(--display);
+  font-size: 23px;
+  font-weight: 640;
+  letter-spacing: -0.025em;
+  line-height: 1.12;
 }
 
 .list-empty p {
@@ -1005,10 +1004,12 @@ a {
   color: #9a988b;
   font-family: var(--mono);
   font-size: 7.5px;
+  flex-wrap: wrap;
   font-weight: 500;
+  line-height: 1.65;
   letter-spacing: 0.055em;
   text-transform: uppercase;
-  white-space: nowrap;
+  white-space: normal;
   border-top: 1px solid var(--line);
 }
 
@@ -1103,10 +1104,11 @@ a {
 }
 
 .loader-title {
-  font-family: var(--serif);
-  font-size: 34px;
-  letter-spacing: -0.012em;
-  line-height: 1.08;
+  font-family: var(--display);
+  font-size: 30px;
+  font-weight: 640;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
 }
 
 .loader-bar {
@@ -1451,11 +1453,11 @@ a {
 }
 
 .map-empty strong {
-  font-family: var(--serif);
-  font-size: 24px;
-  font-weight: 400;
-  letter-spacing: -0.01em;
-  line-height: 1.1;
+  font-family: var(--display);
+  font-size: 22px;
+  font-weight: 640;
+  letter-spacing: -0.025em;
+  line-height: 1.12;
 }
 
 .map-empty span {
@@ -1750,11 +1752,11 @@ a {
 .detail-name {
   margin: 0;
   color: var(--ink);
-  font-family: var(--serif);
-  font-size: 38px;
-  font-weight: 400;
-  letter-spacing: -0.017em;
-  line-height: 0.98;
+  font-family: var(--display);
+  font-size: 31px;
+  font-weight: 670;
+  letter-spacing: -0.038em;
+  line-height: 1.06;
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
@@ -1779,8 +1781,9 @@ a {
 .detail-elev-unit {
   margin-left: 1px;
   color: var(--ink-soft);
-  font-family: var(--serif);
-  font-size: 25px;
+  font-family: var(--display);
+  font-size: 24px;
+  font-weight: 500;
 }
 
 .detail-elev-feet {
@@ -2956,7 +2959,7 @@ a {
   }
 
   .detail-name {
-    font-size: 34px;
+    font-size: 29px;
   }
 
   .detail-elev-num {

@@ -1,4 +1,9 @@
 export const MIN_ELEVATION = 1000;
+
+/** Placeholder summit names such as "Unnamed peak 52" count as unnamed. */
+export function isUnnamedPeak(name: string): boolean {
+  return name === 'Unnamed summit' || /^Unnamed peak \d+$/.test(name);
+}
 export const MAX_ELEVATION = 5959; // Mount Logan
 
 export function fmtInt(n: number): string {

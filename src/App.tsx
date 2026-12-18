@@ -6,10 +6,9 @@ import { DetailCard, type NearbySummit } from './components/DetailCard';
 import { TrailCard } from './components/TrailCard';
 import { BrandMark } from './components/BrandMark';
 import { loadAtlas } from './lib/atlas';
-import { foldText, haversineKm } from './lib/format';
+import { foldText, haversineKm, isUnnamedPeak } from './lib/format';
 
 const PAGE_SIZE = 60;
-const UNNAMED = 'Unnamed summit';
 
 interface Atlas {
   peaks: Summit[];
@@ -36,9 +35,9 @@ function buildAtlas(peaks: Summit[]): Atlas {
     byId.set(p.id, p);
     rank.set(p.id, i + 1);
     searchIndex[i] = foldText(
-      [p.name, p.region ?? '', p.country, p.range ?? '', p.name === UNNAMED ? 'unnamed' : ''].join(' '),
+      [p.name, p.region ?? '', p.country, p.range ?? '', isUnnamedPeak(p.name) ? 'unnamed' : ''].join(' '),
     );
-    if (p.name !== UNNAMED) namedCount++;
+    if (!isUnnamedPeak(p.name)) namedCount++;
     if (p.region) counts.set(p.region, (counts.get(p.region) ?? 0) + 1);
   }
 
@@ -55,7 +54,7 @@ function buildAtlas(peaks: Summit[]): Atlas {
     unnamedCount: peaks.length - namedCount,
     highest: peaks[0],
     regions,
-    namedPeaks: peaks.filter((p) => p.name !== UNNAMED),
+    namedPeaks: peaks.filter((p) => !isUnnamedPeak(p.name)),
   };
 }
 
@@ -218,14 +217,14 @@ function AtlasView({ atlas }: { atlas: Atlas }) {
   const filteredNamedCount = useMemo(() => {
     if (filteredSummits === ALL_PEAKS) return NAMED_COUNT;
     let count = 0;
-    for (const p of filteredSummits) if (p.name !== UNNAMED) count++;
+    for (const p of filteredSummits) if (!isUnnamedPeak(p.name)) count++;
     return count;
   }, [filteredSummits, ALL_PEAKS, NAMED_COUNT]);
 
   const listPeaks = useMemo(() => {
     if (includeUnnamed) return filteredSummits;
     if (filteredSummits === ALL_PEAKS) return NAMED_PEAKS;
-    return filteredSummits.filter((p) => p.name !== UNNAMED);
+    return filteredSummits.filter((p) => !isUnnamedPeak(p.name));
   }, [filteredSummits, includeUnnamed, ALL_PEAKS, NAMED_PEAKS]);
 
   const selected = selectedId ? (PEAK_BY_ID.get(selectedId) ?? null) : null;
@@ -314,7 +313,7 @@ function AtlasView({ atlas }: { atlas: Atlas }) {
     if (!selected) return [];
     const found: NearbySummit[] = [];
     for (const p of ALL_PEAKS) {
-      if (p.id === selected.id || p.name === UNNAMED) continue;
+      if (p.id === selected.id || isUnnamedPeak(p.name)) continue;
       if (Math.abs(p.lat - selected.lat) > 3.4) continue;
       if (Math.abs(p.lon - selected.lon) > 9) continue;
       const distance = haversineKm(selected.lat, selected.lon, p.lat, p.lon);
@@ -370,7 +369,7 @@ function AtlasView({ atlas }: { atlas: Atlas }) {
 
   const handleRandom = () => {
     if (!filteredAllCount) return;
-    const named = filteredSummits.filter((p) => p.name !== UNNAMED);
+    const named = filteredSummits.filter((p) => !isUnnamedPeak(p.name));
     const pool = named.length ? named : filteredSummits;
     if (!pool.length) return;
     let pick = pool[Math.floor(Math.random() * pool.length)];
