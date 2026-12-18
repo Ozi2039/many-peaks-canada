@@ -1,7 +1,7 @@
 import type { RefObject } from 'react';
-import { ChevronDown, Moon, Search, SearchX, Scan, Sun, X } from 'lucide-react';
+import { Bookmark, ChevronDown, LocateFixed, Moon, Search, SearchX, Scan, Sun, X } from 'lucide-react';
 import type { ElevationBand, SortMode, Summit } from '../types';
-import { fmtInt, isUnnamedPeak } from '../lib/format';
+import { fmtDistance, fmtInt, haversineKm, isUnnamedPeak } from '../lib/format';
 import type { Theme } from '../lib/theme';
 import { BrandMark } from './BrandMark';
 
@@ -29,6 +29,15 @@ interface SidebarProps {
   onSortChange: (value: SortMode) => void;
   includeUnnamed: boolean;
   onIncludeUnnamedChange: (value: boolean) => void;
+  savedIds: Set<string>;
+  savedCount: number;
+  savedOnly: boolean;
+  onSavedOnlyToggle: () => void;
+  nearMe: boolean;
+  nearMeStatus: 'idle' | 'loading';
+  nearMeError: string | null;
+  onNearMeToggle: () => void;
+  userLocation: { lat: number; lon: number } | null;
   filteredAllCount: number;
   filteredNamedCount: number;
   listPeaks: Summit[];
@@ -67,6 +76,15 @@ export function Sidebar({
   onSortChange,
   includeUnnamed,
   onIncludeUnnamedChange,
+  savedIds,
+  savedCount,
+  savedOnly,
+  onSavedOnlyToggle,
+  nearMe,
+  nearMeStatus,
+  nearMeError,
+  onNearMeToggle,
+  userLocation,
   filteredAllCount,
   filteredNamedCount,
   listPeaks,
@@ -86,9 +104,19 @@ export function Sidebar({
   const remaining = listPeaks.length - shown.length;
   const hasUnnamed = unnamedCount > 0;
   const listCount = listPeaks.length;
-  const resultsNoun = !includeUnnamed && filteredUnnamedCount > 0 ? 'named peaks' : listCount === 1 ? 'peak' : 'peaks';
-  const filtersAreActive = query.trim() !== '' || region !== 'all' || band !== 'all';
+  const resultsNoun = savedOnly
+    ? listCount === 1
+      ? 'saved peak'
+      : 'saved peaks'
+    : !includeUnnamed && filteredUnnamedCount > 0
+      ? 'named peaks'
+      : listCount === 1
+        ? 'peak'
+        : 'peaks';
+  const filtersAreActive = query.trim() !== '' || region !== 'all' || band !== 'all' || savedOnly;
   const noNamedButUnnamed = filteredAllCount > 0 && filteredNamedCount === 0 && !includeUnnamed;
+  const noSaved = savedOnly && savedCount === 0;
+  const noSavedMatch = savedOnly && savedCount > 0 && listPeaks.length === 0;
 
   return (
     <aside className={`sidebar${open ? ' is-open' : ''}`} aria-label="Summit browser">
@@ -203,12 +231,43 @@ export function Sidebar({
 
         <label className="select-wrap sort-select" title="Sort summits">
           <select value={sort} onChange={(event) => onSortChange(event.target.value as SortMode)} aria-label="Sort summits">
+            {nearMe && <option value="near">Nearest</option>}
             <option value="high">Highest</option>
             <option value="low">Lowest</option>
             <option value="az">A–Z</option>
           </select>
           <ChevronDown size={12} className="select-chevron" aria-hidden="true" />
         </label>
+      </div>
+
+      <div className="quick-row">
+        <button
+          type="button"
+          className={`quick-btn${nearMe ? ' is-active' : ''}`}
+          onClick={onNearMeToggle}
+          disabled={nearMeStatus === 'loading'}
+          aria-pressed={nearMe}
+          title={nearMe ? 'Stop sorting by distance' : 'Sort summits by distance from your location'}
+        >
+          <LocateFixed size={13} />
+          <span>{nearMeStatus === 'loading' ? 'Locating…' : nearMe ? 'Nearest to you' : 'Near me'}</span>
+        </button>
+        <button
+          type="button"
+          className={`quick-btn${savedOnly ? ' is-active' : ''}`}
+          onClick={onSavedOnlyToggle}
+          aria-pressed={savedOnly}
+          title={savedOnly ? 'Show all summits' : 'Show only saved summits'}
+        >
+          <Bookmark size={13} fill={savedOnly ? 'currentColor' : 'none'} />
+          <span>Saved</span>
+          {savedCount > 0 && <span className="quick-count">{fmtInt(savedCount)}</span>}
+        </button>
+        {nearMeError && (
+          <span className="quick-note is-error" role="status">
+            {nearMeError}
+          </span>
+        )}
       </div>
 
       <div className="list-toolbar">
@@ -252,13 +311,29 @@ export function Sidebar({
             <span className="empty-icon">
               <SearchX size={20} strokeWidth={1.6} />
             </span>
-            <strong>{noNamedButUnnamed ? 'No named summits here' : 'No summits match'}</strong>
+            <strong>
+              {noSaved
+                ? 'No saved summits yet'
+                : noSavedMatch
+                  ? 'No saved summits match'
+                  : noNamedButUnnamed
+                    ? 'No named summits here'
+                    : 'No summits match'}
+            </strong>
             <p>
-              {noNamedButUnnamed
-                ? `${fmtInt(filteredUnnamedCount)} unnamed summits match these filters. They are on the map, or you can add them to the list.`
-                : 'Try a different name, region, or elevation band.'}
+              {noSaved
+                ? 'Open a summit and press the bookmark button to save it here.'
+                : noSavedMatch
+                  ? 'Try a different name, region, or elevation band.'
+                  : noNamedButUnnamed
+                    ? `${fmtInt(filteredUnnamedCount)} unnamed summits match these filters. They are on the map, or you can add them to the list.`
+                    : 'Try a different name, region, or elevation band.'}
             </p>
-            {noNamedButUnnamed ? (
+            {noSaved ? (
+              <button type="button" className="empty-action" onClick={onSavedOnlyToggle}>
+                Show all summits
+              </button>
+            ) : noNamedButUnnamed ? (
               <button type="button" className="empty-action" onClick={() => onIncludeUnnamedChange(true)}>
                 Show unnamed summits
               </button>
@@ -272,6 +347,8 @@ export function Sidebar({
           <>
             {shown.map((peak, index) => {
               const selected = peak.id === selectedId;
+              const saved = savedIds.has(peak.id);
+              const distance = userLocation ? haversineKm(userLocation.lat, userLocation.lon, peak.lat, peak.lon) : null;
               return (
                 <button
                   type="button"
@@ -281,12 +358,16 @@ export function Sidebar({
                   className={`peak-row${selected ? ' is-selected' : ''}${isUnnamedPeak(peak.name) ? ' is-unnamed' : ''}`}
                   onClick={() => onSelect(peak)}
                   aria-current={selected ? 'true' : undefined}
-                  title={`${peak.name} · ${fmtInt(peak.ele)} m · ${rowLocation(peak)}`}
+                  title={`${peak.name} · ${fmtInt(peak.ele)} m · ${rowLocation(peak)}${distance != null ? ` · ${fmtDistance(distance)} away` : ''}`}
                 >
                   <span className="peak-rank">{String(index + 1).padStart(2, '0')}</span>
                   <span className="peak-main">
-                    <span className="peak-name">{peak.name}</span>
+                    <span className="peak-name-line">
+                      <span className="peak-name">{peak.name}</span>
+                      {saved && <Bookmark size={11} className="peak-saved" fill="currentColor" aria-label="Saved" />}
+                    </span>
                     <span className="peak-meta">
+                      {distance != null ? `${fmtDistance(distance)} away · ` : ''}
                       {rowLocation(peak)}
                       {peak.volcano && <span className="peak-volcano">Volcano</span>}
                     </span>

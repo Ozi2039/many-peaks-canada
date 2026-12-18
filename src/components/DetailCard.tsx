@@ -1,6 +1,22 @@
-import { useEffect, useState } from 'react';
-import { ChevronRight, ExternalLink, MapPin, Mountain, Orbit, Route, X, ZoomIn } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  Bookmark,
+  Check,
+  ChevronRight,
+  ExternalLink,
+  Link2,
+  MapPin,
+  Mountain,
+  Orbit,
+  Route,
+  Sun,
+  Sunrise,
+  Sunset,
+  X,
+  ZoomIn,
+} from 'lucide-react';
 import { loadPeakPhoto, type PeakPhoto } from '../lib/photo';
+import { fmtDaylight, fmtSunTime, getSunTimes } from '../lib/sun';
 import type { NearbyTrail, Summit, TrailStatus } from '../types';
 import {
   elevationPct,
@@ -32,6 +48,8 @@ interface DetailCardProps {
   trailStatus: TrailStatus;
   trailsOn: boolean;
   summitTrailsOnly: boolean;
+  saved: boolean;
+  onToggleSaved: () => void;
   onTrailsToggle: () => void;
   onSummitTrailsToggle: () => void;
   onClose: () => void;
@@ -72,6 +90,8 @@ export function DetailCard({
   trailStatus,
   trailsOn,
   summitTrailsOnly,
+  saved,
+  onToggleSaved,
   onTrailsToggle,
   onSummitTrailsToggle,
   onClose,
@@ -82,6 +102,33 @@ export function DetailCard({
 }: DetailCardProps) {
   const [photo, setPhoto] = useState<PeakPhoto | null>(null);
   const [photoFailed, setPhotoFailed] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const copyTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimer.current != null) window.clearTimeout(copyTimer.current);
+    };
+  }, []);
+
+  const handleCopyLink = async () => {
+    const url = window.location.href;
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      const field = document.createElement('textarea');
+      field.value = url;
+      field.style.position = 'fixed';
+      field.style.opacity = '0';
+      document.body.appendChild(field);
+      field.select();
+      document.execCommand('copy');
+      field.remove();
+    }
+    setCopied(true);
+    if (copyTimer.current != null) window.clearTimeout(copyTimer.current);
+    copyTimer.current = window.setTimeout(() => setCopied(false), 1800);
+  };
 
   useEffect(() => {
     let alive = true;
@@ -106,14 +153,37 @@ export function DetailCard({
   const wikidata = peak.wikidata ? `https://www.wikidata.org/wiki/${encodeURIComponent(peak.wikidata)}` : null;
   const feet = metersToFeet(peak.ele);
   const typeLabel = peak.volcano ? 'Volcano' : 'Summit';
+  const sun = getSunTimes(peak.lat, peak.lon);
+  const daylight = sun.polar === 'day' ? '24h' : sun.polar === 'night' ? '0h' : fmtDaylight(sun.daylightMinutes);
 
   return (
     <aside className="detail-card" aria-label={`Summit profile: ${peak.name}`}>
       <header className="detail-top">
         <span className="detail-eyebrow">Summit profile</span>
-        <button type="button" className="icon-close" onClick={onClose} aria-label="Close summit profile">
-          <X size={16} />
-        </button>
+        <div className="detail-top-actions">
+          <button
+            type="button"
+            className={`icon-action${saved ? ' is-saved' : ''}`}
+            onClick={onToggleSaved}
+            aria-pressed={saved}
+            aria-label={saved ? `Remove ${peak.name} from saved summits` : `Save ${peak.name}`}
+            title={saved ? 'Remove from saved' : 'Save summit'}
+          >
+            <Bookmark size={15} fill={saved ? 'currentColor' : 'none'} />
+          </button>
+          <button
+            type="button"
+            className={`icon-action${copied ? ' is-copied' : ''}`}
+            onClick={handleCopyLink}
+            aria-label={copied ? 'Link copied' : `Copy link to ${peak.name}`}
+            title={copied ? 'Link copied' : 'Copy link to this summit'}
+          >
+            {copied ? <Check size={15} /> : <Link2 size={15} />}
+          </button>
+          <button type="button" className="icon-close" onClick={onClose} aria-label="Close summit profile">
+            <X size={16} />
+          </button>
+        </div>
       </header>
 
       {photo && !photoFailed && (
@@ -167,6 +237,27 @@ export function DetailCard({
         <div className="elev-scale" aria-hidden="true">
           <span>{fmtInt(MIN_ELEVATION)} m</span>
           <span>Mount Logan · {fmtInt(MAX_ELEVATION)} m</span>
+        </div>
+      </div>
+
+      <div className="sun-strip" aria-label="Sunrise and sunset today in your local time" title="Sunrise and sunset today in your local time">
+        <div className="sun-item">
+          <span>
+            <Sunrise size={12} /> Sunrise
+          </span>
+          <strong>{sun.polar === 'day' ? 'Polar day' : sun.polar === 'night' ? 'Polar night' : fmtSunTime(sun.sunrise)}</strong>
+        </div>
+        <div className="sun-item">
+          <span>
+            <Sunset size={12} /> Sunset
+          </span>
+          <strong>{sun.polar ? '—' : fmtSunTime(sun.sunset)}</strong>
+        </div>
+        <div className="sun-item">
+          <span>
+            <Sun size={12} /> Daylight
+          </span>
+          <strong>{daylight}</strong>
         </div>
       </div>
 

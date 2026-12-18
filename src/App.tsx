@@ -7,6 +7,7 @@ import { TrailCard } from './components/TrailCard';
 import { BrandMark } from './components/BrandMark';
 import { loadAtlas } from './lib/atlas';
 import { foldText, haversineKm, isUnnamedPeak } from './lib/format';
+import { readSavedIds, saveSavedIds } from './lib/saved';
 import { applyTheme, readTheme, saveTheme, type Theme } from './lib/theme';
 
 const PAGE_SIZE = 60;
@@ -146,16 +147,35 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     namedPeaks: NAMED_PEAKS,
   } = atlas;
 
-  const [query, setQuery] = useState('');
-  const [region, setRegion] = useState('all');
-  const [band, setBand] = useState<ElevationBand>('all');
-  const [sort, setSort] = useState<SortMode>('high');
+  const initial = useMemo(() => {
+    const params = new URLSearchParams(window.location.search);
+    const peakId = params.get('peak');
+    const peak = peakId ? (PEAK_BY_ID.get(peakId) ?? null) : null;
+    const q = params.get('q') ?? '';
+    const regionParam = params.get('region');
+    const regionValue = regionParam && REGION_COUNTS.some((item) => item.name === regionParam) ? regionParam : 'all';
+    const bandParam = params.get('band');
+    const bandValue: ElevationBand =
+      bandParam === '1000' || bandParam === '2000' || bandParam === '3000' || bandParam === '4000' || bandParam === '5000'
+        ? bandParam
+        : 'all';
+    const sortParam = params.get('sort');
+    const sortValue: SortMode = sortParam === 'low' || sortParam === 'az' ? sortParam : 'high';
+    return { peak, q, regionValue, bandValue, sortValue };
+  }, [PEAK_BY_ID, REGION_COUNTS]);
+
+  const [query, setQuery] = useState(initial.q);
+  const [region, setRegion] = useState(initial.regionValue);
+  const [band, setBand] = useState<ElevationBand>(initial.bandValue);
+  const [sort, setSort] = useState<SortMode>(initial.sortValue);
   const [includeUnnamed, setIncludeUnnamed] = useState(false);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initial.peak?.id ?? null);
   const [selectedTrailId, setSelectedTrailId] = useState<string | null>(null);
   const [walkTrailId, setWalkTrailId] = useState<string | null>(null);
-  const [flyRequest, setFlyRequest] = useState<FlyRequest | null>(null);
+  const [flyRequest, setFlyRequest] = useState<FlyRequest | null>(
+    initial.peak ? { peak: initial.peak, nonce: 1, zoom: 11.5 } : null,
+  );
   const [fitNonce, setFitNonce] = useState(0);
   const [overviewNonce, setOverviewNonce] = useState(0);
   const [orbit, setOrbit] = useState(false);
@@ -164,21 +184,29 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   const [summitTrailsOnly, setSummitTrailsOnly] = useState(false);
   const [trails, setTrails] = useState<NearbyTrail[]>([]);
   const [trailStatus, setTrailStatus] = useState<TrailStatus>('idle');
+  const [savedIds, setSavedIds] = useState<string[]>(readSavedIds);
+  const [savedOnly, setSavedOnly] = useState(false);
+  const [nearMe, setNearMe] = useState(false);
+  const [nearMeStatus, setNearMeStatus] = useState<'idle' | 'loading'>('idle');
+  const [nearMeError, setNearMeError] = useState<string | null>(null);
+  const [userLocation, setUserLocation] = useState<{ lat: number; lon: number } | null>(null);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
-  const flyNonceRef = useRef(0);
+  const flyNonceRef = useRef(initial.peak ? 1 : 0);
   const selectedIdRef = useRef<string | null>(null);
   selectedIdRef.current = selectedId;
 
   const tokens = useMemo(() => foldText(query).split(/\s+/).filter(Boolean), [query]);
-  const hasFilters = region !== 'all' || band !== 'all' || tokens.length > 0;
+  const savedSet = useMemo(() => new Set(savedIds), [savedIds]);
+  const hasFilters = region !== 'all' || band !== 'all' || tokens.length > 0 || savedOnly;
 
   const countMatching = (searchText: string, regionValue: string, bandValue: ElevationBand): number => {
     const searchTokens = foldText(searchText).split(/\s+/).filter(Boolean);
     let count = 0;
     for (let i = 0; i < ALL_PEAKS.length; i++) {
       const p = ALL_PEAKS[i];
+      if (savedOnly && !savedSet.has(p.id)) continue;
       if (regionValue !== 'all' && (p.region ?? '') !== regionValue) continue;
       if (!elevationMatches(p.ele, bandValue)) continue;
       if (searchTokens.length) {
@@ -201,9 +229,10 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     // No search or filter: reuse the full atlas array so the map is not rebuilt.
     if (!hasFilters && sort === 'high') return ALL_PEAKS;
     const needle = tokens.join(' ');
-    const out: Array<{ p: Summit; rel: number }> = [];
+    const out: Array<{ p: Summit; rel: number; dist: number }> = [];
     for (let i = 0; i < ALL_PEAKS.length; i++) {
       const p = ALL_PEAKS[i];
+      if (savedOnly && !savedSet.has(p.id)) continue;
       if (region !== 'all' && (p.region ?? '') !== region) continue;
       if (!elevationMatches(p.ele, band)) continue;
       if (tokens.length) {
@@ -217,17 +246,19 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
         }
         if (!all) continue;
       }
-      out.push({ p, rel: nameRelevance(p.name, needle, tokens) });
+      const dist = sort === 'near' && userLocation ? haversineKm(userLocation.lat, userLocation.lon, p.lat, p.lon) : 0;
+      out.push({ p, rel: nameRelevance(p.name, needle, tokens), dist });
     }
     // Name matches first; the chosen sort order breaks ties.
     out.sort((a, b) => {
+      if (sort === 'near' && userLocation) return a.dist - b.dist || a.p.name.localeCompare(b.p.name);
       if (b.rel !== a.rel) return b.rel - a.rel;
       if (sort === 'low') return a.p.ele - b.p.ele || a.p.name.localeCompare(b.p.name);
       if (sort === 'az') return a.p.name.localeCompare(b.p.name) || b.p.ele - a.p.ele;
       return 0;
     });
     return out.map((entry) => entry.p);
-  }, [ALL_PEAKS, SEARCH_INDEX, region, band, tokens, sort, hasFilters]);
+  }, [ALL_PEAKS, SEARCH_INDEX, region, band, tokens, sort, hasFilters, savedOnly, savedSet, userLocation]);
 
   const filteredAllCount = filteredSummits.length;
   const filteredNamedCount = useMemo(() => {
@@ -238,14 +269,76 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   }, [filteredSummits, ALL_PEAKS, NAMED_COUNT]);
 
   const listPeaks = useMemo(() => {
-    if (includeUnnamed) return filteredSummits;
+    if (savedOnly || includeUnnamed) return filteredSummits;
     if (filteredSummits === ALL_PEAKS) return NAMED_PEAKS;
     return filteredSummits.filter((p) => !isUnnamedPeak(p.name));
-  }, [filteredSummits, includeUnnamed, ALL_PEAKS, NAMED_PEAKS]);
+  }, [filteredSummits, includeUnnamed, ALL_PEAKS, NAMED_PEAKS, savedOnly]);
 
   const selected = selectedId ? (PEAK_BY_ID.get(selectedId) ?? null) : null;
   const selectedRank = selected ? (PEAK_RANK.get(selected.id) ?? 0) : 0;
   const selectedTrail = selectedTrailId ? (trails.find((trail) => trail.id === selectedTrailId) ?? null) : null;
+
+  /* Keep the address bar in step so any view can be shared as a link. */
+  useEffect(() => {
+    const params = new URLSearchParams();
+    if (selectedId) params.set('peak', selectedId);
+    if (query.trim()) params.set('q', query.trim());
+    if (region !== 'all') params.set('region', region);
+    if (band !== 'all') params.set('band', band);
+    if (sort !== 'high' && sort !== 'near') params.set('sort', sort);
+    const search = params.toString();
+    const next = `${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`;
+    window.history.replaceState(null, '', next);
+  }, [selectedId, query, region, band, sort]);
+
+  const handleToggleSaved = useCallback((id: string) => {
+    setSavedIds((current) => {
+      const next = current.includes(id) ? current.filter((item) => item !== id) : [...current, id];
+      saveSavedIds(next);
+      return next;
+    });
+  }, []);
+
+  const handleNearMeToggle = useCallback(() => {
+    if (nearMe) {
+      setNearMe(false);
+      setNearMeError(null);
+      if (sort === 'near') setSort('high');
+      return;
+    }
+    if (!('geolocation' in navigator)) {
+      setNearMeError('Location is not available in this browser.');
+      return;
+    }
+    setNearMeStatus('loading');
+    setNearMeError(null);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setUserLocation({ lat: position.coords.latitude, lon: position.coords.longitude });
+        setNearMe(true);
+        setNearMeStatus('idle');
+        setSort('near');
+      },
+      (error) => {
+        setNearMeStatus('idle');
+        setNearMeError(error.code === 1 ? 'Location permission was denied.' : 'Could not find your location.');
+      },
+      { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 },
+    );
+  }, [nearMe, sort]);
+
+  const handleSortChange = (value: SortMode) => {
+    setSort(value);
+    if (value !== 'near') setNearMe(false);
+  };
+
+  const handleSavedOnlyToggle = () => {
+    const next = !savedOnly;
+    setSavedOnly(next);
+    setSelectedId(null);
+    setOrbit(false);
+    if (next ? savedIds.length > 0 : true) setFitNonce((n) => n + 1);
+  };
 
   /* Each summit starts with its trails shown and a fresh trail lookup. */
   useEffect(() => {
@@ -409,6 +502,10 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     setQuery('');
     setRegion('all');
     setBand('all');
+    setSavedOnly(false);
+    setNearMe(false);
+    setNearMeError(null);
+    if (sort === 'near') setSort('high');
     setSelectedId(null);
     setOrbit(false);
     setFitNonce((n) => n + 1);
@@ -437,6 +534,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
       setQuery('');
       setRegion('all');
       setBand('all');
+      setSavedOnly(false);
     }
     choosePeak(peak);
   };
@@ -511,9 +609,18 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
         band={band}
         onBandChange={handleBandChange}
         sort={sort}
-        onSortChange={setSort}
+        onSortChange={handleSortChange}
         includeUnnamed={includeUnnamed}
         onIncludeUnnamedChange={setIncludeUnnamed}
+        savedIds={savedSet}
+        savedCount={savedIds.length}
+        savedOnly={savedOnly}
+        onSavedOnlyToggle={handleSavedOnlyToggle}
+        nearMe={nearMe}
+        nearMeStatus={nearMeStatus}
+        nearMeError={nearMeError}
+        onNearMeToggle={handleNearMeToggle}
+        userLocation={nearMe ? userLocation : null}
         filteredAllCount={filteredAllCount}
         filteredNamedCount={filteredNamedCount}
         listPeaks={listPeaks}
@@ -585,6 +692,8 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
             summitTrailsOnly={summitTrailsOnly}
             onTrailsToggle={handleTrailsToggle}
             onSummitTrailsToggle={handleSummitTrailsToggle}
+            saved={savedSet.has(selected.id)}
+            onToggleSaved={() => handleToggleSaved(selected.id)}
             onClose={closeDetail}
             onOrbitToggle={handleOrbitToggle}
             onZoomCloser={() => choosePeak(selected, 14.2)}

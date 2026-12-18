@@ -21,7 +21,7 @@ export interface Summit {
 }
 
 export type ElevationBand = 'all' | '1000' | '2000' | '3000' | '4000' | '5000';
-export type SortMode = 'high' | 'low' | 'az';
+export type SortMode = 'high' | 'low' | 'az' | 'near';
 export type TrailStatus = 'idle' | 'loading' | 'ready' | 'error';
 
 export interface NearbyTrail {
