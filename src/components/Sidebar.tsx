@@ -101,7 +101,6 @@ export function Sidebar({
           </div>
         </div>
         <div className="brand-actions">
-          <span className="brand-tag">CAN · 1K+</span>
           <button
             type="button"
             className="theme-toggle"
@@ -122,13 +121,7 @@ export function Sidebar({
           <span className="eyebrow-mark" />
           Canada · 1,000 m and above
         </p>
-        <h1>
-          Where the <em>north</em> rises.
-        </h1>
-        <p className="hero-lede">
-          Every mapped summit at or above one thousand metres — from the Coast Mountains to the high Arctic
-          islands. Search the atlas, or tilt the map and explore.
-        </p>
+        <h1>Summit atlas</h1>
       </section>
 
       <section className="stat-strip" aria-label="Atlas at a glance">
@@ -249,7 +242,7 @@ export function Sidebar({
             title="Fit the map to these results"
           >
             <Scan size={14} />
-            <span>Fit map</span>
+            <span>Fit results</span>
           </button>
         </div>
       </div>

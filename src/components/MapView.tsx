@@ -1091,7 +1091,7 @@ export function MapView({
       <div className={`map-loader${loaded ? ' is-done' : ''}`} aria-live="polite">
         <div className="loader-card">
           <span className="loader-kicker">Many Peaks Canada</span>
-          <span className="loader-title">{mapError ?? 'Raising the relief'}</span>
+          <span className="loader-title">{mapError ?? 'Loading the map'}</span>
           {!mapError && (
             <span className="loader-bar">
               <i />
