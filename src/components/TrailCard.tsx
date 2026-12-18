@@ -60,15 +60,18 @@ export function TrailCard({ trail, peak, walking, onWalkToggle, onBack, onClose 
   const isHikeLike = trail.activity === 'hike' || trail.activity === 'mountaineering';
   const isSki = trail.activity === 'ski';
   const level = trailLevel(trail);
-  const timeLabel = fmtTrailTime(estimateTrailMinutes(trail));
+  const hasLength = trail.lengthKm > 0;
+  const timeLabel = hasLength ? fmtTrailTime(estimateTrailMinutes(trail)) : '—';
   const activityLabel = ROUTE_ACTIVITY_LABELS[trail.activity] ?? 'Route';
   const eyebrow = trail.activity === 'hike' ? 'Trail profile' : 'Route profile';
   const lengthLabel = trail.unnamed ? 'Total length' : trail.activity === 'hike' ? 'Trail length' : 'Route length';
   const statGrade = trail.grade ?? (isSki ? level : '—');
   const statsLabel = isHikeLike
-    ? `${fmtTrailDistance(trail.distanceKm)} from summit, ${fmtTrailDistance(trail.lengthKm)} long, about ${timeLabel} one way, ${level} difficulty`
+    ? hasLength
+      ? `${fmtTrailDistance(trail.distanceKm)} from summit, ${fmtTrailDistance(trail.lengthKm)} long, about ${timeLabel} one way, ${level} difficulty`
+      : `${fmtTrailDistance(trail.distanceKm)} from summit, length not listed, ${level} difficulty`
     : `${fmtTrailDistance(trail.distanceKm)} from summit, grade ${statGrade}, ${
-        trail.lengthKm > 0 ? `${fmtTrailDistance(trail.lengthKm)} long` : 'length not listed'
+        hasLength ? `${fmtTrailDistance(trail.lengthKm)} long` : 'length not listed'
       }`;
 
   return (
@@ -137,7 +140,7 @@ export function TrailCard({ trail, peak, walking, onWalkToggle, onBack, onClose 
             <span className="trail-stat-label">{nearestLabel}</span>
           </div>
           <div className="trail-stat">
-            <span className="trail-stat-num">{fmtTrailDistance(trail.lengthKm)}</span>
+            <span className="trail-stat-num">{hasLength ? fmtTrailDistance(trail.lengthKm) : '—'}</span>
             <span className="trail-stat-label">{lengthLabel}</span>
           </div>
           <div className="trail-stat">

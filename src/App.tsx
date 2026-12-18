@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ElevationBand, NearbyTrail, SortMode, Summit, TrailStatus } from './types';
+import type { ElevationBand, NearbyTrail, RouteActivity, SortMode, Summit, TrailStatus } from './types';
 import { Sidebar, type RegionCount } from './components/Sidebar';
 import { MapView, type FlyRequest } from './components/MapView';
 import { DetailCard, type NearbySummit } from './components/DetailCard';
 import { TrailCard } from './components/TrailCard';
 import { BrandMark } from './components/BrandMark';
 import { loadAtlas } from './lib/atlas';
+import { indexedRouteToTrail, loadRouteIndex, type IndexedRoute } from './lib/routesIndex';
 import { foldText, haversineKm, isUnnamedPeak } from './lib/format';
 import { readSavedIds, saveSavedIds } from './lib/saved';
 import { applyTheme, readTheme, saveTheme, type Theme } from './lib/theme';
@@ -161,10 +162,26 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
         : 'all';
     const sortParam = params.get('sort');
     const sortValue: SortMode = sortParam === 'low' || sortParam === 'az' ? sortParam : 'high';
-    return { peak, q, regionValue, bandValue, sortValue };
+    const tabValue: 'summits' | 'routes' = params.get('tab') === 'routes' ? 'routes' : 'summits';
+    const routeQ = params.get('rq') ?? '';
+    const routeActivityParam = params.get('ract');
+    const routeActivityValue: RouteActivity | 'all' =
+      routeActivityParam === 'rock' || routeActivityParam === 'ice' || routeActivityParam === 'ski' || routeActivityParam === 'mountaineering'
+        ? routeActivityParam
+        : 'all';
+    const routeRegionValue = params.get('rregion') ?? 'all';
+    return { peak, q, regionValue, bandValue, sortValue, tabValue, routeQ, routeActivityValue, routeRegionValue };
   }, [PEAK_BY_ID, REGION_COUNTS]);
 
+  const [tab, setTab] = useState<'summits' | 'routes'>(initial.tabValue);
   const [query, setQuery] = useState(initial.q);
+  const [routeQuery, setRouteQuery] = useState(initial.routeQ);
+  const [routeActivity, setRouteActivity] = useState<RouteActivity | 'all'>(initial.routeActivityValue);
+  const [routeRegion, setRouteRegion] = useState(initial.routeRegionValue);
+  const [routeIndex, setRouteIndex] = useState<IndexedRoute[] | null>(null);
+  const [routeStatus, setRouteStatus] = useState<TrailStatus>('idle');
+  const [routeVisibleCount, setRouteVisibleCount] = useState(PAGE_SIZE);
+  const [selectedIndexedRoute, setSelectedIndexedRoute] = useState<IndexedRoute | null>(null);
   const [region, setRegion] = useState(initial.regionValue);
   const [band, setBand] = useState<ElevationBand>(initial.bandValue);
   const [sort, setSort] = useState<SortMode>(initial.sortValue);
@@ -198,6 +215,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   selectedIdRef.current = selectedId;
 
   const tokens = useMemo(() => foldText(query).split(/\s+/).filter(Boolean), [query]);
+  const routeTokens = useMemo(() => foldText(routeQuery).split(/\s+/).filter(Boolean), [routeQuery]);
   const savedSet = useMemo(() => new Set(savedIds), [savedIds]);
   const hasFilters = region !== 'all' || band !== 'all' || tokens.length > 0 || savedOnly;
 
@@ -277,6 +295,68 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   const selected = selectedId ? (PEAK_BY_ID.get(selectedId) ?? null) : null;
   const selectedRank = selected ? (PEAK_RANK.get(selected.id) ?? 0) : 0;
   const selectedTrail = selectedTrailId ? (trails.find((trail) => trail.id === selectedTrailId) ?? null) : null;
+  const selectedIndexedTrail = selectedIndexedRoute ? indexedRouteToTrail(selectedIndexedRoute) : null;
+
+  const routeRegions = useMemo(() => {
+    if (!routeIndex) return [];
+    const names = new Set<string>();
+    for (const route of routeIndex) if (route.region) names.add(route.region);
+    return [...names].sort((a, b) => a.localeCompare(b));
+  }, [routeIndex]);
+
+  const routeBase = useMemo(() => {
+    if (!routeIndex) return [];
+    return routeIndex.filter((route) => {
+      if (routeRegion !== 'all' && (route.region ?? '') !== routeRegion) return false;
+      if (!routeTokens.length) return true;
+      const hay = foldText(
+        [route.name, route.kind, route.grade ?? '', route.peakName ?? '', route.region ?? '', route.activity].join(' '),
+      );
+      return routeTokens.every((token) => hay.includes(token));
+    });
+  }, [routeIndex, routeRegion, routeTokens]);
+
+  const routeCounts = useMemo(() => {
+    const counts: Record<RouteActivity | 'all', number> = { all: routeBase.length, hike: 0, rock: 0, ice: 0, ski: 0, mountaineering: 0 };
+    for (const route of routeBase) counts[route.activity]++;
+    return counts;
+  }, [routeBase]);
+
+  const filteredRoutes = useMemo(
+    () => (routeActivity === 'all' ? routeBase : routeBase.filter((route) => route.activity === routeActivity)),
+    [routeBase, routeActivity],
+  );
+
+  useEffect(() => {
+    if (tab !== 'routes' || routeIndex) return;
+    let alive = true;
+    setRouteStatus('loading');
+    loadRouteIndex()
+      .then((routes) => {
+        if (!alive) return;
+        setRouteIndex(routes);
+        setRouteStatus('ready');
+      })
+      .catch(() => {
+        if (alive) setRouteStatus('error');
+      });
+    return () => {
+      alive = false;
+    };
+  }, [tab, routeIndex]);
+
+  useEffect(() => {
+    if (routeIndex && routeRegion !== 'all' && !routeRegions.includes(routeRegion)) setRouteRegion('all');
+  }, [routeIndex, routeRegion, routeRegions]);
+
+  useEffect(() => {
+    setRouteVisibleCount(PAGE_SIZE);
+    if (tab === 'routes') listRef.current?.scrollTo({ top: 0 });
+  }, [routeQuery, routeActivity, routeRegion, tab]);
+
+  useEffect(() => {
+    if (!selectedId) setSelectedIndexedRoute(null);
+  }, [selectedId]);
 
   /* Keep the address bar in step so any view can be shared as a link. */
   useEffect(() => {
@@ -286,10 +366,16 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     if (region !== 'all') params.set('region', region);
     if (band !== 'all') params.set('band', band);
     if (sort !== 'high' && sort !== 'near') params.set('sort', sort);
+    if (tab === 'routes') {
+      params.set('tab', 'routes');
+      if (routeQuery.trim()) params.set('rq', routeQuery.trim());
+      if (routeActivity !== 'all') params.set('ract', routeActivity);
+      if (routeRegion !== 'all') params.set('rregion', routeRegion);
+    }
     const search = params.toString();
     const next = `${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`;
     window.history.replaceState(null, '', next);
-  }, [selectedId, query, region, band, sort]);
+  }, [selectedId, query, region, band, sort, tab, routeQuery, routeActivity, routeRegion]);
 
   const handleToggleSaved = useCallback((id: string) => {
     setSavedIds((current) => {
@@ -405,6 +491,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     setSelectedId(null);
     setSelectedTrailId(null);
     setWalkTrailId(null);
+    setSelectedIndexedRoute(null);
     setOrbit(false);
   }, []);
 
@@ -413,6 +500,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     setSelectedId(peak.id);
     setSelectedTrailId(null);
     setWalkTrailId(null);
+    setSelectedIndexedRoute(null);
     setOrbit(false);
     setFlyRequest({ peak, nonce, zoom });
     setBrowseOpen(false);
@@ -421,13 +509,31 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   const handleSelectTrail = useCallback((trailId: string) => {
     setSelectedTrailId(trailId);
     setWalkTrailId(null);
+    setSelectedIndexedRoute(null);
     setOrbit(false);
   }, []);
+
+  const handleSelectIndexedRoute = useCallback(
+    (route: IndexedRoute) => {
+      const peak = route.peakId ? (PEAK_BY_ID.get(route.peakId) ?? null) : null;
+      if (!peak) return;
+      const nonce = ++flyNonceRef.current;
+      setSelectedId(peak.id);
+      setSelectedTrailId(null);
+      setWalkTrailId(null);
+      setSelectedIndexedRoute(route);
+      setOrbit(false);
+      setFlyRequest({ peak: { ...peak, lat: route.lat, lon: route.lon, name: route.name }, nonce, zoom: 12.5 });
+      setBrowseOpen(false);
+    },
+    [PEAK_BY_ID],
+  );
 
   const handleBackToSummit = useCallback(() => {
     if (!selected) return;
     setSelectedTrailId(null);
     setWalkTrailId(null);
+    setSelectedIndexedRoute(null);
     choosePeak(selected);
   }, [selected, choosePeak]);
 
@@ -581,6 +687,9 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
           setBrowseOpen(false);
         } else if (selectedId) {
           closeDetail();
+        } else if (tab === 'routes' && routeQuery) {
+          setRouteQuery('');
+          searchInputRef.current?.blur();
         } else if (query) {
           setQuery('');
           searchInputRef.current?.blur();
@@ -589,13 +698,28 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [browseOpen, selectedId, query, closeDetail]);
+  }, [browseOpen, selectedId, query, tab, routeQuery, closeDetail]);
 
   return (
     <div className="app">
       <Sidebar
         theme={theme}
         onToggleTheme={onToggleTheme}
+        tab={tab}
+        onTabChange={setTab}
+        routeQuery={routeQuery}
+        onRouteQueryChange={setRouteQuery}
+        routeActivity={routeActivity}
+        onRouteActivityChange={setRouteActivity}
+        routeRegion={routeRegion}
+        onRouteRegionChange={setRouteRegion}
+        routeRegions={routeRegions}
+        routeList={filteredRoutes}
+        routeStatus={routeStatus}
+        routeVisibleCount={routeVisibleCount}
+        onShowMoreRoutes={() => setRouteVisibleCount((n) => n + PAGE_SIZE)}
+        onSelectRoute={handleSelectIndexedRoute}
+        routeCounts={routeCounts}
         totalCount={ALL_PEAKS.length}
         namedCount={NAMED_COUNT}
         unnamedCount={UNNAMED_COUNT}
@@ -665,7 +789,19 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
           onWalkFinish={handleWalkFinish}
         />
 
-        {selected && selectedTrail && (
+        {selected && selectedIndexedTrail && (
+          <TrailCard
+            key={selectedIndexedTrail.id}
+            trail={selectedIndexedTrail}
+            peak={selected}
+            walking={false}
+            onWalkToggle={() => {}}
+            onBack={handleBackToSummit}
+            onClose={closeDetail}
+          />
+        )}
+
+        {selected && !selectedIndexedTrail && selectedTrail && (
           <TrailCard
             key={selectedTrail.id}
             trail={selectedTrail}
@@ -677,7 +813,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
           />
         )}
 
-        {selected && !selectedTrail && (
+        {selected && !selectedIndexedTrail && !selectedTrail && (
           <DetailCard
             key={selected.id}
             theme={theme}

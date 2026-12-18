@@ -1,7 +1,9 @@
 import type { RefObject } from 'react';
-import { Bookmark, ChevronDown, LocateFixed, Moon, Search, SearchX, Scan, Sun, X } from 'lucide-react';
-import type { ElevationBand, SortMode, Summit } from '../types';
+import { Bookmark, ChevronDown, ChevronRight, LocateFixed, Moon, Mountain, Route, Search, SearchX, Scan, Sun, X } from 'lucide-react';
+import type { ElevationBand, RouteActivity, SortMode, Summit, TrailStatus } from '../types';
+import type { IndexedRoute } from '../lib/routesIndex';
 import { fmtDistance, fmtInt, haversineKm, isUnnamedPeak } from '../lib/format';
+import { ROUTE_COLORS } from '../map/mapStyle';
 import type { Theme } from '../lib/theme';
 import { BrandMark } from './BrandMark';
 
@@ -10,9 +12,40 @@ export interface RegionCount {
   count: number;
 }
 
+const ROUTE_OPTIONS: Array<{ value: RouteActivity | 'all'; label: string; title: string }> = [
+  { value: 'all', label: 'All routes', title: 'Show all route types' },
+  { value: 'rock', label: 'Rock', title: 'Rock climbing' },
+  { value: 'ice', label: 'Ice', title: 'Ice climbing' },
+  { value: 'ski', label: 'Ski', title: 'Backcountry skiing' },
+  { value: 'mountaineering', label: 'Mountaineering', title: 'Mountaineering' },
+];
+
+function routeMeta(route: IndexedRoute): string {
+  const parts = [route.kind];
+  if (route.grade) parts.push(route.grade);
+  if (route.peakName) parts.push(`Near ${route.peakName}`);
+  if (route.region) parts.push(route.region);
+  return parts.join(' · ');
+}
+
 interface SidebarProps {
   theme: Theme;
   onToggleTheme: () => void;
+  tab: 'summits' | 'routes';
+  onTabChange: (tab: 'summits' | 'routes') => void;
+  routeQuery: string;
+  onRouteQueryChange: (value: string) => void;
+  routeActivity: RouteActivity | 'all';
+  onRouteActivityChange: (value: RouteActivity | 'all') => void;
+  routeRegion: string;
+  onRouteRegionChange: (value: string) => void;
+  routeRegions: string[];
+  routeList: IndexedRoute[];
+  routeStatus: TrailStatus;
+  routeVisibleCount: number;
+  onShowMoreRoutes: () => void;
+  onSelectRoute: (route: IndexedRoute) => void;
+  routeCounts: Record<RouteActivity | 'all', number>;
   totalCount: number;
   namedCount: number;
   unnamedCount: number;
@@ -60,6 +93,21 @@ function rowLocation(peak: Summit): string {
 export function Sidebar({
   theme,
   onToggleTheme,
+  tab,
+  onTabChange,
+  routeQuery,
+  onRouteQueryChange,
+  routeActivity,
+  onRouteActivityChange,
+  routeRegion,
+  onRouteRegionChange,
+  routeRegions,
+  routeList,
+  routeStatus,
+  routeVisibleCount,
+  onShowMoreRoutes,
+  onSelectRoute,
+  routeCounts,
   totalCount,
   namedCount,
   unnamedCount,
@@ -117,6 +165,9 @@ export function Sidebar({
   const noNamedButUnnamed = filteredAllCount > 0 && filteredNamedCount === 0 && !includeUnnamed;
   const noSaved = savedOnly && savedCount === 0;
   const noSavedMatch = savedOnly && savedCount > 0 && listPeaks.length === 0;
+  const shownRoutes = routeList.slice(0, routeVisibleCount);
+  const remainingRoutes = routeList.length - shownRoutes.length;
+  const routeFiltersActive = routeQuery.trim() !== '' || routeActivity !== 'all' || routeRegion !== 'all';
 
   return (
     <aside className={`sidebar${open ? ' is-open' : ''}`} aria-label="Summit browser">
@@ -144,6 +195,29 @@ export function Sidebar({
         </div>
       </header>
 
+      <nav className="mode-tabs" aria-label="Browse mode">
+        <button
+          type="button"
+          className={`mode-tab${tab === 'summits' ? ' is-active' : ''}`}
+          onClick={() => onTabChange('summits')}
+          aria-pressed={tab === 'summits'}
+        >
+          <Mountain size={13} />
+          <span>Summits</span>
+        </button>
+        <button
+          type="button"
+          className={`mode-tab${tab === 'routes' ? ' is-active' : ''}`}
+          onClick={() => onTabChange('routes')}
+          aria-pressed={tab === 'routes'}
+        >
+          <Route size={13} />
+          <span>Routes</span>
+        </button>
+      </nav>
+
+      {tab === 'summits' ? (
+        <>
       <section className="sidebar-kicker" aria-label="Coverage">
         <p className="eyebrow">
           <span className="eyebrow-mark" />
@@ -395,6 +469,162 @@ export function Sidebar({
           </>
         )}
       </div>
+        </>
+      ) : (
+        <>
+          <section className="sidebar-kicker" aria-label="Routes coverage">
+            <p className="eyebrow">
+              <span className="eyebrow-mark" />
+              Canada · Climbing, ski &amp; mountain routes
+            </p>
+          </section>
+
+          <form className="search-box" role="search" onSubmit={(event) => event.preventDefault()}>
+            <Search size={16} className="search-icon" aria-hidden="true" />
+            <input
+              ref={searchInputRef}
+              type="search"
+              value={routeQuery}
+              onChange={(event) => onRouteQueryChange(event.target.value)}
+              placeholder="Search routes, grades, peaks…"
+              aria-label="Search routes"
+              autoComplete="off"
+              spellCheck={false}
+              enterKeyHint="search"
+            />
+            {routeQuery ? (
+              <button type="button" className="search-clear" onClick={() => onRouteQueryChange('')} aria-label="Clear route search">
+                <X size={13} />
+              </button>
+            ) : (
+              <kbd className="search-kbd" title="Press / to search">
+                /
+              </kbd>
+            )}
+          </form>
+
+          <div className="route-activity-grid" role="group" aria-label="Filter routes by activity">
+            {ROUTE_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                className={`route-activity-btn${option.value === 'all' ? ' is-all' : ''}${routeActivity === option.value ? ' is-active' : ''}`}
+                onClick={() => onRouteActivityChange(option.value)}
+                aria-pressed={routeActivity === option.value}
+                title={option.title}
+              >
+                {option.value !== 'all' && (
+                  <span className="route-activity-dot" style={{ background: ROUTE_COLORS[option.value] }} />
+                )}
+                <span>{option.label}</span>
+                <span className="route-activity-count">{fmtInt(routeCounts[option.value] ?? 0)}</span>
+              </button>
+            ))}
+          </div>
+
+          {routeRegions.length > 0 && (
+            <div className="filters">
+              <label className="select-wrap country-select" title="Filter routes by province or territory">
+                <select
+                  value={routeRegion}
+                  onChange={(event) => onRouteRegionChange(event.target.value)}
+                  aria-label="Filter routes by province or territory"
+                >
+                  <option value="all">All provinces &amp; territories</option>
+                  {routeRegions.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown size={12} className="select-chevron" aria-hidden="true" />
+              </label>
+            </div>
+          )}
+
+          <div className="list-toolbar">
+            <span className="results-count" aria-live="polite">
+              <strong>{fmtInt(routeList.length)}</strong> {routeList.length === 1 ? 'route' : 'routes'}
+              {routeFiltersActive && routeList.length > 0 && <span className="results-tag">found</span>}
+            </span>
+          </div>
+
+          <div className="peak-list" ref={listRef} role="list" aria-label="Routes">
+            {routeStatus === 'loading' && (
+              <div className="list-empty">
+                <span className="empty-icon">
+                  <SearchX size={20} strokeWidth={1.6} />
+                </span>
+                <strong>Loading routes…</strong>
+                <p>Reading climbing, ski, and mountain routes from OpenStreetMap.</p>
+              </div>
+            )}
+            {routeStatus === 'error' && (
+              <div className="list-empty">
+                <span className="empty-icon">
+                  <SearchX size={20} strokeWidth={1.6} />
+                </span>
+                <strong>Routes could not load</strong>
+                <p>Check your connection and reload the page.</p>
+              </div>
+            )}
+            {routeStatus === 'ready' && routeList.length === 0 && (
+              <div className="list-empty">
+                <span className="empty-icon">
+                  <SearchX size={20} strokeWidth={1.6} />
+                </span>
+                <strong>No routes match</strong>
+                <p>Try a different name, activity, or region.</p>
+                <button
+                  type="button"
+                  className="empty-action"
+                  onClick={() => {
+                    onRouteQueryChange('');
+                    onRouteActivityChange('all');
+                    onRouteRegionChange('all');
+                  }}
+                >
+                  Reset route filters
+                </button>
+              </div>
+            )}
+            {routeStatus === 'ready' && routeList.length > 0 && (
+              <>
+                {shownRoutes.map((route) => (
+                  <button
+                    type="button"
+                    key={route.id}
+                    role="listitem"
+                    className="route-row"
+                    onClick={() => onSelectRoute(route)}
+                    title={`${route.name} · ${route.kind}${route.grade ? ` · ${route.grade}` : ''}${route.peakName ? ` · Near ${route.peakName}` : ''}`}
+                  >
+                    <span className="route-row-swatch" style={{ background: ROUTE_COLORS[route.activity] ?? '#d4572b' }} />
+                    <span className="route-row-main">
+                      <span className="route-row-name">{route.name}</span>
+                      <span className="route-row-meta">{routeMeta(route)}</span>
+                    </span>
+                    <ChevronRight size={14} className="route-row-chevron" aria-hidden="true" />
+                  </button>
+                ))}
+                {remainingRoutes > 0 ? (
+                  <div className="list-more">
+                    <button type="button" className="show-more" onClick={onShowMoreRoutes}>
+                      <span>Show more</span>
+                      <small>{fmtInt(remainingRoutes)} remaining</small>
+                      <ChevronDown size={14} />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="list-end">
+                    End of results · {fmtInt(routeList.length)} {routeList.length === 1 ? 'route' : 'routes'}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </>
+      )}
 
       <footer className="sidebar-foot">
         <span>Data</span>
