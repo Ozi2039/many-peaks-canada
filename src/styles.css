@@ -84,8 +84,9 @@ a {
 }
 
 .mono {
-  font-family: var(--mono);
+  font-family: var(--sans);
   font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
 }
 
 /* --------------------------------------------------------------------------
@@ -124,11 +125,10 @@ a {
 
 .boot-sub {
   color: var(--muted);
-  font-family: var(--mono);
-  font-size: 8.5px;
-  font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  font-family: var(--sans);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
 }
 
 .boot-error {
@@ -266,9 +266,10 @@ a {
 .brand-sub {
   margin-top: 5px;
   color: var(--muted);
-  font-family: var(--mono);
-  font-size: 8px;
-  letter-spacing: 0.16em;
+  font-family: var(--sans);
+  font-size: 8.5px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 
@@ -314,11 +315,10 @@ a {
   gap: 8px;
   margin: 0;
   color: var(--muted);
-  font-family: var(--mono);
-  font-size: 8.5px;
-  font-weight: 500;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-family: var(--sans);
+  font-size: 10px;
+  font-weight: 550;
+  letter-spacing: 0.01em;
 }
 
 .eyebrow-mark {
@@ -380,12 +380,11 @@ a {
 .stat-label {
   overflow: hidden;
   color: var(--muted);
-  font-family: var(--mono);
-  font-size: 7.5px;
-  font-weight: 500;
-  letter-spacing: 0.1em;
+  font-family: var(--sans);
+  font-size: 9px;
+  font-weight: 550;
+  letter-spacing: 0.01em;
   text-overflow: ellipsis;
-  text-transform: uppercase;
   white-space: nowrap;
 }
 
@@ -628,9 +627,10 @@ a {
   height: 16px;
   padding: 0 4px;
   color: var(--ink-soft);
-  font-family: var(--mono);
-  font-size: 7.5px;
+  font-family: var(--sans);
+  font-size: 8.5px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   background: rgba(var(--ink-rgb), 0.08);
   border-radius: 99px;
 }
@@ -680,11 +680,10 @@ a {
   margin-left: 5px;
   padding: 2px 5px;
   color: var(--accent-deep);
-  font-family: var(--mono);
-  font-size: 7.5px;
-  font-weight: 500;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-family: var(--sans);
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
   vertical-align: 1px;
   background: rgba(212, 87, 43, 0.07);
   border: 1px solid rgba(212, 87, 43, 0.24);
@@ -761,8 +760,9 @@ a {
 
 .toggle-count {
   color: var(--faint);
-  font-family: var(--mono);
-  font-size: 8px;
+  font-family: var(--sans);
+  font-size: 8.5px;
+  font-variant-numeric: tabular-nums;
   letter-spacing: 0.01em;
 }
 
@@ -889,11 +889,11 @@ a {
   flex: 0 0 22px;
   padding-top: 1px;
   color: var(--faint);
-  font-family: var(--mono);
-  font-size: 8.5px;
+  font-family: var(--sans);
+  font-size: 9px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
   text-align: left;
 }
 
@@ -952,11 +952,10 @@ a {
   flex-shrink: 0;
   padding: 1.5px 5px;
   color: var(--accent-deep);
-  font-family: var(--mono);
-  font-size: 7px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-family: var(--sans);
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
   background: rgba(212, 87, 43, 0.085);
   border: 1px solid rgba(212, 87, 43, 0.2);
   border-radius: 999px;
@@ -980,8 +979,8 @@ a {
 
 .peak-ele span {
   color: var(--muted);
-  font-family: var(--mono);
-  font-size: 8.5px;
+  font-family: var(--sans);
+  font-size: 9.5px;
   font-weight: 500;
 }
 
@@ -1009,10 +1008,10 @@ a {
 
 .show-more small {
   color: var(--muted);
-  font-family: var(--mono);
-  font-size: 8px;
+  font-family: var(--sans);
+  font-size: 9px;
   font-weight: 500;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.005em;
 }
 
 .show-more:hover {
@@ -1023,13 +1022,12 @@ a {
 
 .list-end {
   padding: 17px 10px 20px;
-  color: #9b9a8e;
-  font-family: var(--mono);
-  font-size: 8px;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 9.5px;
   font-weight: 500;
-  letter-spacing: 0.11em;
+  letter-spacing: 0.01em;
   text-align: center;
-  text-transform: uppercase;
 }
 
 .list-empty {
@@ -1094,13 +1092,12 @@ a {
   padding: 10px 24px 12px;
   overflow: hidden;
   color: var(--muted);
-  font-family: var(--mono);
-  font-size: 7px;
+  font-family: var(--sans);
+  font-size: 8px;
   flex-wrap: wrap;
   font-weight: 500;
-  line-height: 1.65;
-  letter-spacing: 0.055em;
-  text-transform: uppercase;
+  line-height: 1.6;
+  letter-spacing: 0.005em;
   white-space: normal;
   border-top: 1px solid var(--line);
 }
@@ -1188,11 +1185,10 @@ a {
 
 .loader-kicker {
   color: var(--muted);
-  font-family: var(--mono);
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
+  font-family: var(--sans);
+  font-size: 10px;
+  font-weight: 550;
+  letter-spacing: 0.02em;
 }
 
 .loader-title {
@@ -1433,11 +1429,10 @@ a {
 
 .legend-title {
   color: var(--muted);
-  font-family: var(--mono);
-  font-size: 7.5px;
+  font-family: var(--sans);
+  font-size: 9px;
   font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
 }
 
 .map-legend ul {
@@ -1479,10 +1474,10 @@ a {
   padding: 5px 9px;
   overflow: hidden;
   color: rgba(48, 49, 43, 0.7);
-  font-family: var(--mono);
-  font-size: 7.5px;
+  font-family: var(--sans);
+  font-size: 8px;
   font-weight: 500;
-  letter-spacing: 0.025em;
+  letter-spacing: 0.005em;
   line-height: 1.5;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1670,11 +1665,10 @@ a {
 .quality-title {
   padding: 4px 8px 6px;
   color: var(--muted);
-  font-family: var(--mono);
-  font-size: 8.5px;
+  font-family: var(--sans);
+  font-size: 9px;
   font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
 }
 
 .quality-option {
@@ -1820,11 +1814,10 @@ a {
 
 .detail-eyebrow {
   color: var(--muted);
-  font-family: var(--mono);
-  font-size: 8.5px;
+  font-family: var(--sans);
+  font-size: 10px;
   font-weight: 600;
-  letter-spacing: 0.15em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
 }
 
 .icon-close {
@@ -1908,11 +1901,10 @@ a {
   gap: 10px;
   padding: 26px 11px 9px;
   color: rgba(248, 244, 236, 0.9);
-  font-family: var(--mono);
-  font-size: 7.5px;
+  font-family: var(--sans);
+  font-size: 8px;
   font-weight: 500;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
   background: linear-gradient(to top, rgba(9, 12, 10, 0.68), rgba(9, 12, 10, 0));
 }
 
@@ -1983,10 +1975,10 @@ a {
 .detail-elev-feet {
   margin-left: 8px;
   color: var(--muted);
-  font-family: var(--mono);
-  font-size: 9.5px;
+  font-family: var(--sans);
+  font-size: 10px;
   font-weight: 500;
-  letter-spacing: 0.025em;
+  letter-spacing: 0.01em;
   white-space: nowrap;
 }
 
@@ -2000,17 +1992,16 @@ a {
   justify-content: space-between;
   margin-bottom: 8px;
   color: var(--muted);
-  font-family: var(--mono);
-  font-size: 7.5px;
-  font-weight: 500;
-  letter-spacing: 0.11em;
-  text-transform: uppercase;
+  font-family: var(--sans);
+  font-size: 9px;
+  font-weight: 550;
+  letter-spacing: 0.01em;
 }
 
 .elev-band-head .mono {
   color: var(--ink-soft);
-  font-size: 8px;
-  letter-spacing: 0.025em;
+  font-size: 9px;
+  letter-spacing: 0.01em;
 }
 
 .elev-track {
@@ -2044,9 +2035,9 @@ a {
   justify-content: space-between;
   margin-top: 7px;
   color: var(--muted);
-  font-family: var(--mono);
-  font-size: 7.5px;
-  letter-spacing: 0.02em;
+  font-family: var(--sans);
+  font-size: 8.5px;
+  letter-spacing: 0.01em;
 }
 
 .sun-strip {
@@ -2077,11 +2068,10 @@ a {
   align-items: center;
   gap: 4px;
   color: var(--muted);
-  font-family: var(--mono);
-  font-size: 7px;
-  font-weight: 500;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-family: var(--sans);
+  font-size: 8.5px;
+  font-weight: 550;
+  letter-spacing: 0.01em;
   white-space: nowrap;
 }
 
@@ -2138,11 +2128,10 @@ a {
 
 .detail-facts dt {
   color: var(--muted);
-  font-family: var(--mono);
-  font-size: 7.5px;
-  font-weight: 500;
-  letter-spacing: 0.125em;
-  text-transform: uppercase;
+  font-family: var(--sans);
+  font-size: 9px;
+  font-weight: 550;
+  letter-spacing: 0.01em;
   white-space: nowrap;
 }
 
@@ -2246,11 +2235,10 @@ a {
 .trails-head h3 {
   margin: 0;
   color: var(--muted);
-  font-family: var(--mono);
-  font-size: 7.5px;
+  font-family: var(--sans);
+  font-size: 9px;
   font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
 }
 
 .trails-actions {
@@ -2267,11 +2255,10 @@ a {
   height: 24px;
   padding: 0 8px;
   color: var(--ink-soft);
-  font-family: var(--mono);
-  font-size: 7.5px;
+  font-family: var(--sans);
+  font-size: 8.5px;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
   background: rgba(255, 255, 255, 0.42);
   border: 1px solid var(--line);
   border-radius: 7px;
@@ -2384,12 +2371,11 @@ a {
   flex-shrink: 0;
   padding: 1px 4px;
   color: var(--ink-soft);
-  font-family: var(--mono);
-  font-size: 6.5px;
+  font-family: var(--sans);
+  font-size: 7.5px;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.01em;
   line-height: 1.4;
-  text-transform: uppercase;
   background: rgba(var(--ink-rgb), 0.07);
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -2406,10 +2392,9 @@ a {
 .trails-source {
   margin: 6px 0 0;
   color: var(--muted);
-  font-family: var(--mono);
-  font-size: 7px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-family: var(--sans);
+  font-size: 8px;
+  letter-spacing: 0.005em;
 }
 
 .trail-kind {
@@ -2467,11 +2452,10 @@ a {
 
 .trail-stat-label {
   color: var(--muted);
-  font-family: var(--mono);
-  font-size: 7.5px;
-  font-weight: 500;
-  letter-spacing: 0.11em;
-  text-transform: uppercase;
+  font-family: var(--sans);
+  font-size: 8.5px;
+  font-weight: 550;
+  letter-spacing: 0.01em;
 }
 
 .fact-wide dd.fact-value-right {
@@ -2492,11 +2476,10 @@ a {
 .nearby h3 {
   margin: 0 0 5px;
   color: var(--muted);
-  font-family: var(--mono);
-  font-size: 7.5px;
+  font-family: var(--sans);
+  font-size: 9px;
   font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
 }
 
 .nearby ul {
@@ -2583,12 +2566,11 @@ a {
   gap: 4px;
   padding-bottom: 1px;
   color: var(--ink-soft);
-  font-family: var(--mono);
-  font-size: 7.5px;
-  font-weight: 500;
-  letter-spacing: 0.075em;
+  font-family: var(--sans);
+  font-size: 8.5px;
+  font-weight: 550;
+  letter-spacing: 0.01em;
   text-decoration: none;
-  text-transform: uppercase;
   border-bottom: 1px solid transparent;
   transition: color 0.15s ease, border-color 0.15s ease;
 }
