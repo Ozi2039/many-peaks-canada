@@ -1,0 +1,47 @@
+export type SummitSource = 'osm' | 'openpeaks' | 'curated';
+
+export interface Summit {
+  /** Stable id, e.g. "osm-26863114" or "op-1234". */
+  id: string;
+  name: string;
+  lat: number;
+  lon: number;
+  /** Elevation in metres. */
+  ele: number;
+  country: string;
+  countryCode: string;
+  region: string | null;
+  range: string | null;
+  prominence: number | null;
+  volcano: boolean;
+  source: SummitSource;
+  osmId: number | null;
+  wikidata: string | null;
+  wikipedia: string | null;
+}
+
+export type ElevationBand = 'all' | '1000' | '2000' | '3000' | '4000' | '5000';
+export type SortMode = 'high' | 'low' | 'az';
+export type TrailStatus = 'idle' | 'loading' | 'ready' | 'error';
+
+export interface NearbyTrail {
+  id: string;
+  name: string;
+  kind: string;
+  color: string;
+  distanceKm: number;
+  lengthKm: number;
+  count: number;
+  unnamed: boolean;
+  wayIds: string[];
+  /** Closest point on the trail to the summit, as [lon, lat]. */
+  nearest: [number, number] | null;
+  /** Bounding box as [minLon, minLat, maxLon, maxLat]. */
+  bbox: [number, number, number, number] | null;
+  surface: string | null;
+  foot: string | null;
+  bicycle: string | null;
+  horse: string | null;
+  official: boolean | null;
+  network: string | null;
+}

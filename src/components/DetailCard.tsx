@@ -1,0 +1,243 @@
+import { ChevronRight, ExternalLink, MapPin, Orbit, Route, X, ZoomIn } from 'lucide-react';
+import type { NearbyTrail, Summit, TrailStatus } from '../types';
+import {
+  elevationPct,
+  fmtCoord,
+  fmtDistance,
+  fmtInt,
+  fmtTrailDistance,
+  MAX_ELEVATION,
+  metersToFeet,
+  MIN_ELEVATION,
+  wikipediaUrl,
+} from '../lib/format';
+import { PEAK_COLORS } from '../map/mapStyle';
+
+export interface NearbySummit {
+  peak: Summit;
+  distance: number;
+}
+
+interface DetailCardProps {
+  peak: Summit;
+  rank: number;
+  total: number;
+  nearby: NearbySummit[];
+  orbit: boolean;
+  trails: NearbyTrail[];
+  trailStatus: TrailStatus;
+  trailsOn: boolean;
+  onTrailsToggle: () => void;
+  onClose: () => void;
+  onOrbitToggle: () => void;
+  onZoomCloser: () => void;
+  onChooseNearby: (peak: Summit) => void;
+  onChooseTrail: (trail: NearbyTrail) => void;
+}
+
+function colorFor(ele: number): string {
+  if (ele >= 5000) return PEAK_COLORS.elite;
+  if (ele >= 4000) return PEAK_COLORS.high;
+  if (ele >= 3000) return PEAK_COLORS.mid;
+  if (ele >= 2000) return PEAK_COLORS.low;
+  return PEAK_COLORS.foothill;
+}
+
+export function DetailCard({
+  peak,
+  rank,
+  total,
+  nearby,
+  orbit,
+  trails,
+  trailStatus,
+  trailsOn,
+  onTrailsToggle,
+  onClose,
+  onOrbitToggle,
+  onZoomCloser,
+  onChooseNearby,
+  onChooseTrail,
+}: DetailCardProps) {
+  const listedTrails = trails.slice(0, 8);
+  const moreTrails = trails.length - listedTrails.length;
+  const pct = elevationPct(peak.ele);
+  const place = peak.region ? `${peak.region}, ${peak.country}` : peak.country;
+  const wiki = wikipediaUrl(peak.wikipedia);
+  const osm = peak.osmId ? `https://www.openstreetmap.org/node/${peak.osmId}` : null;
+  const wikidata = peak.wikidata ? `https://www.wikidata.org/wiki/${encodeURIComponent(peak.wikidata)}` : null;
+  const feet = metersToFeet(peak.ele);
+  const typeLabel = peak.volcano ? 'Volcano' : 'Summit';
+
+  return (
+    <aside className="detail-card" aria-label={`Summit profile: ${peak.name}`}>
+      <header className="detail-top">
+        <span className="detail-eyebrow">Summit profile</span>
+        <button type="button" className="icon-close" onClick={onClose} aria-label="Close summit profile">
+          <X size={16} />
+        </button>
+      </header>
+
+      <p className="detail-place">
+        <MapPin size={12} strokeWidth={2} />
+        <span>{place}</span>
+      </p>
+
+      <h2 className="detail-name">{peak.name}</h2>
+
+      <div className="detail-height" aria-label={`Elevation ${fmtInt(peak.ele)} metres, ${fmtInt(feet)} feet`}>
+        <span className="detail-elev-num">{fmtInt(peak.ele)}</span>
+        <span className="detail-elev-unit">m</span>
+        <span className="detail-elev-feet">{fmtInt(feet)} ft</span>
+      </div>
+
+      <div className="elev-band">
+        <div className="elev-band-head">
+          <span>Elevation band</span>
+          <span className="mono">
+            #{fmtInt(rank)} of {fmtInt(total)}
+          </span>
+        </div>
+        <div className="elev-track" aria-hidden="true">
+          <span className="elev-fill" style={{ width: `${Math.max(3, pct * 100)}%` }} />
+          <span className="elev-marker" style={{ left: `${pct * 100}%` }} />
+        </div>
+        <div className="elev-scale" aria-hidden="true">
+          <span>{fmtInt(MIN_ELEVATION)} m</span>
+          <span>Mount Logan · {fmtInt(MAX_ELEVATION)} m</span>
+        </div>
+      </div>
+
+      <dl className="detail-facts">
+        <div>
+          <dt>Prominence</dt>
+          <dd>{peak.prominence ? `${fmtInt(peak.prominence)} m` : '—'}</dd>
+        </div>
+        <div>
+          <dt>Range</dt>
+          <dd>{peak.range ?? '—'}</dd>
+        </div>
+        <div>
+          <dt>Region</dt>
+          <dd>{peak.region ?? peak.country}</dd>
+        </div>
+        <div>
+          <dt>Type</dt>
+          <dd>{typeLabel}</dd>
+        </div>
+        <div className="fact-wide">
+          <dt>Coordinates</dt>
+          <dd className="mono">{fmtCoord(peak.lat, peak.lon)}</dd>
+        </div>
+      </dl>
+
+      <div className="detail-actions">
+        <button
+          type="button"
+          className={`detail-btn primary${orbit ? ' is-active' : ''}`}
+          onClick={onOrbitToggle}
+          aria-pressed={orbit}
+        >
+          <Orbit size={15} />
+          <span>{orbit ? 'Stop orbit' : 'Orbit summit'}</span>
+        </button>
+        <button type="button" className="detail-btn ghost" onClick={onZoomCloser}>
+          <ZoomIn size={15} />
+          <span>Zoom closer</span>
+        </button>
+      </div>
+
+      <section className="trails" aria-label="Trails nearby">
+        <div className="trails-head">
+          <h3>Trails nearby</h3>
+          <button
+            type="button"
+            className={`trails-toggle${trailsOn ? ' is-active' : ''}`}
+            onClick={onTrailsToggle}
+            aria-pressed={trailsOn}
+            title={trailsOn ? 'Hide trails on the map' : 'Show trails on the map'}
+          >
+            <Route size={12} />
+            <span>{trailsOn ? 'On map' : 'Show on map'}</span>
+          </button>
+        </div>
+        {trailStatus === 'loading' && <p className="trails-note">Finding trails near this summit…</p>}
+        {trailStatus === 'error' && <p className="trails-note">Trails could not load. Try again.</p>}
+        {trailStatus === 'ready' && trails.length === 0 && (
+          <p className="trails-note">No mapped trails within 4 km.</p>
+        )}
+        {listedTrails.length > 0 && (
+          <>
+            <ul className="trail-list">
+              {listedTrails.map((trail) => (
+                <li key={trail.id}>
+                  <button type="button" className="trail-row" onClick={() => onChooseTrail(trail)}>
+                    <span className="trail-swatch" style={{ background: trail.color }} />
+                    <span className="trail-copy">
+                      <strong>{trail.name}</strong>
+                      <span>
+                        {trail.unnamed
+                          ? `${trail.count} ${trail.count === 1 ? 'trail' : 'trails'} · nearest ${fmtTrailDistance(trail.distanceKm)} · ${fmtTrailDistance(trail.lengthKm)} total`
+                          : `${trail.kind} · ${fmtTrailDistance(trail.distanceKm)} away · ${fmtTrailDistance(trail.lengthKm)} long`}
+                      </span>
+                    </span>
+                    <ChevronRight size={14} className="trail-row-chevron" aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {moreTrails > 0 && (
+              <p className="trails-note">
+                +{moreTrails} more on the map. Select a trail line to open it.
+              </p>
+            )}
+            <p className="trails-source">Trails from OpenStreetMap · within 4 km</p>
+          </>
+        )}
+      </section>
+
+      {nearby.length > 0 && (
+        <section className="nearby" aria-label="Nearby summits">
+          <h3>Nearby summits</h3>
+          <ul>
+            {nearby.map(({ peak: other, distance }) => (
+              <li key={other.id}>
+                <button type="button" className="nearby-row" onClick={() => onChooseNearby(other)}>
+                  <span className="nearby-dot" style={{ background: colorFor(other.ele) }} />
+                  <span className="nearby-copy">
+                    <strong>{other.name}</strong>
+                    <span>
+                      {fmtDistance(distance)} away
+                      {other.region ? ` · ${other.region}` : ''}
+                    </span>
+                  </span>
+                  <span className="nearby-ele">{fmtInt(other.ele)} m</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {(osm || wiki || wikidata) && (
+        <footer className="detail-links">
+          {osm && (
+            <a href={osm} target="_blank" rel="noreferrer">
+              OpenStreetMap <ExternalLink size={11} />
+            </a>
+          )}
+          {wiki && (
+            <a href={wiki} target="_blank" rel="noreferrer">
+              Wikipedia <ExternalLink size={11} />
+            </a>
+          )}
+          {!wiki && wikidata && (
+            <a href={wikidata} target="_blank" rel="noreferrer">
+              Wikidata <ExternalLink size={11} />
+            </a>
+          )}
+        </footer>
+      )}
+    </aside>
+  );
+}

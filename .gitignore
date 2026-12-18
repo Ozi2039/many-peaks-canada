@@ -1,0 +1,5 @@
+/freebuff-sites-build/
+/node_modules/
+/dist/
+/*.zip
+/public/maplibre-gl-worker.mjs

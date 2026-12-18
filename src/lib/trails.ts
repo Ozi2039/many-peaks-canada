@@ -1,0 +1,358 @@
+import { VectorTile } from '@mapbox/vector-tile';
+import { PbfReader } from 'pbf';
+import type { Feature, FeatureCollection, LineString, MultiLineString } from 'geojson';
+import type { NearbyTrail } from '../types';
+import { haversineKm } from './format';
+import { TRAIL_CLASSES, TRAIL_COLORS, TRAIL_KIND_LABELS } from '../map/mapStyle';
+
+const TRAIL_ZOOM = 13;
+const TRAIL_RADIUS_KM = 4;
+const TILEJSON_URL = 'https://tiles.openfreemap.org/planet';
+
+export interface TrailProperties {
+  id: string;
+  trailId: string;
+  name: string;
+  kind: string;
+  color: string;
+}
+
+export interface TrailLookup {
+  trails: NearbyTrail[];
+  geojson: FeatureCollection<LineString | MultiLineString, TrailProperties>;
+}
+
+interface RawWay {
+  id: string;
+  cls: string;
+  name: string | null;
+  segments: Array<Array<[number, number]>>;
+  surface: string | null;
+  foot: string | null;
+  bicycle: string | null;
+  horse: string | null;
+  official: boolean | null;
+  network: string | null;
+}
+
+interface TrailGroup {
+  id: string;
+  name: string;
+  kind: string;
+  color: string;
+  distanceKm: number;
+  lengthKm: number;
+  count: number;
+  unnamed: boolean;
+  wayIds: Set<string>;
+  nearest: [number, number] | null;
+  bbox: [number, number, number, number] | null;
+  surface: string | null;
+  foot: string | null;
+  bicycle: string | null;
+  horse: string | null;
+  official: boolean | null;
+  network: string | null;
+}
+
+const tileCache = new Map<string, Promise<RawWay[]>>();
+const resultCache = new Map<string, TrailLookup>();
+let tileTemplatePromise: Promise<string> | null = null;
+
+function isTrailClass(cls: string): boolean {
+  return (TRAIL_CLASSES as readonly string[]).includes(cls);
+}
+
+function stringProp(props: Record<string, number | string | boolean>, key: string): string | null {
+  const value = props[key];
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+function boolProp(props: Record<string, number | string | boolean>, key: string): boolean | null {
+  const value = props[key];
+  if (value === true || value === 1) return true;
+  if (value === false || value === 0) return false;
+  return null;
+}
+
+function fetchTileTemplate(): Promise<string> {
+  if (!tileTemplatePromise) {
+    tileTemplatePromise = fetch(TILEJSON_URL)
+      .then((response) => {
+        if (!response.ok) throw new Error(`Trail tile index failed (${response.status}).`);
+        return response.json() as Promise<{ tiles?: string[] }>;
+      })
+      .then((json) => {
+        const template = json.tiles?.[0];
+        if (typeof template !== 'string') throw new Error('Trail tile index has no tile URL.');
+        return template;
+      })
+      .catch((err) => {
+        tileTemplatePromise = null;
+        throw err;
+      });
+  }
+  return tileTemplatePromise;
+}
+
+function lngLatToTile(lon: number, lat: number, z: number): [number, number] {
+  const n = 2 ** z;
+  const x = Math.floor(((lon + 180) / 360) * n);
+  const latRad = (lat * Math.PI) / 180;
+  const y = Math.floor(((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n);
+  return [Math.max(0, Math.min(n - 1, x)), Math.max(0, Math.min(n - 1, y))];
+}
+
+function parseTile(buffer: Uint8Array, x: number, y: number, z: number): RawWay[] {
+  const tile = new VectorTile(new PbfReader(buffer));
+  const names = new Map<string, string>();
+
+  const nameLayer = tile.layers.transportation_name;
+  if (nameLayer) {
+    for (let i = 0; i < nameLayer.length; i++) {
+      const feature = nameLayer.feature(i);
+      if (!isTrailClass(String(feature.properties.class ?? ''))) continue;
+      const id = feature.id != null ? String(feature.id) : '';
+      if (!id) continue;
+      const rawName = feature.properties.name_en ?? feature.properties.name;
+      const name = typeof rawName === 'string' ? rawName.trim() : '';
+      if (name) names.set(id, name);
+    }
+  }
+
+  const ways: RawWay[] = [];
+  const layer = tile.layers.transportation;
+  if (!layer) return ways;
+
+  for (let i = 0; i < layer.length; i++) {
+    const feature = layer.feature(i);
+    const cls = String(feature.properties.class ?? '');
+    if (!isTrailClass(cls)) continue;
+    const id = feature.id != null ? String(feature.id) : '';
+    if (!id) continue;
+    const props = feature.properties as Record<string, number | string | boolean>;
+    const geo = feature.toGeoJSON(x, y, z);
+    const geom = geo.geometry as { type?: string; coordinates?: unknown } | null;
+    if (!geom) continue;
+    const lines: Array<Array<[number, number]>> =
+      geom.type === 'LineString'
+        ? [geom.coordinates as Array<[number, number]>]
+        : geom.type === 'MultiLineString'
+          ? (geom.coordinates as Array<Array<[number, number]>>)
+          : [];
+    const segments = lines.filter((line) => line && line.length >= 2);
+    if (!segments.length) continue;
+    ways.push({
+      id,
+      cls,
+      name: names.get(id) ?? null,
+      segments,
+      surface: stringProp(props, 'surface'),
+      foot: stringProp(props, 'foot'),
+      bicycle: stringProp(props, 'bicycle'),
+      horse: stringProp(props, 'horse'),
+      official: boolProp(props, 'official'),
+      network: stringProp(props, 'network'),
+    });
+  }
+  return ways;
+}
+
+function loadTile(z: number, x: number, y: number): Promise<RawWay[]> {
+  const key = `${z}/${x}/${y}`;
+  let pending = tileCache.get(key);
+  if (!pending) {
+    pending = (async () => {
+      const template = await fetchTileTemplate();
+      const url = template.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y));
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`Trail tile failed (${response.status}).`);
+      const buffer = new Uint8Array(await response.arrayBuffer());
+      return parseTile(buffer, x, y, z);
+    })();
+    tileCache.set(key, pending);
+    pending.catch(() => tileCache.delete(key));
+  }
+  return pending;
+}
+
+interface WayMeasure {
+  distanceKm: number;
+  lengthKm: number;
+  nearest: [number, number] | null;
+  bbox: [number, number, number, number] | null;
+}
+
+function measureWay(peakLat: number, peakLon: number, way: RawWay): WayMeasure {
+  let distanceKm = Infinity;
+  let lengthKm = 0;
+  let nearest: [number, number] | null = null;
+  let minLon = 180;
+  let minLat = 90;
+  let maxLon = -180;
+  let maxLat = -90;
+  for (const line of way.segments) {
+    for (let i = 0; i < line.length; i++) {
+      const [lon, lat] = line[i];
+      if (lon < minLon) minLon = lon;
+      if (lon > maxLon) maxLon = lon;
+      if (lat < minLat) minLat = lat;
+      if (lat > maxLat) maxLat = lat;
+      const d = haversineKm(peakLat, peakLon, lat, lon);
+      if (d < distanceKm) {
+        distanceKm = d;
+        nearest = [lon, lat];
+      }
+      if (i > 0) {
+        const [prevLon, prevLat] = line[i - 1];
+        lengthKm += haversineKm(prevLat, prevLon, lat, lon);
+      }
+    }
+  }
+  return {
+    distanceKm,
+    lengthKm,
+    nearest,
+    bbox: minLon <= maxLon && minLat <= maxLat ? [minLon, minLat, maxLon, maxLat] : null,
+  };
+}
+
+/** Load trail lines within 4 km of a summit from OpenFreeMap vector tiles. */
+export async function fetchNearbyTrails(peak: { id: string; lat: number; lon: number }): Promise<TrailLookup> {
+  const cached = resultCache.get(peak.id);
+  if (cached) return cached;
+
+  const [centerX, centerY] = lngLatToTile(peak.lon, peak.lat, TRAIL_ZOOM);
+  const tileKm = (40075.0167 * Math.cos((peak.lat * Math.PI) / 180)) / 2 ** TRAIL_ZOOM;
+  const pad = Math.min(4, Math.max(2, Math.ceil(TRAIL_RADIUS_KM / Math.max(0.2, tileKm))));
+  const limit = 2 ** TRAIL_ZOOM;
+  const jobs: Array<Promise<RawWay[]>> = [];
+  for (let dx = -pad; dx <= pad; dx++) {
+    for (let dy = -pad; dy <= pad; dy++) {
+      const x = centerX + dx;
+      const y = centerY + dy;
+      if (x < 0 || y < 0 || x >= limit || y >= limit) continue;
+      jobs.push(loadTile(TRAIL_ZOOM, x, y));
+    }
+  }
+
+  const settled = await Promise.allSettled(jobs);
+  const loaded = settled.filter((item): item is PromiseFulfilledResult<RawWay[]> => item.status === 'fulfilled');
+  if (jobs.length > 0 && loaded.length === 0) throw new Error('Trails could not load.');
+
+  const ways = new Map<string, RawWay>();
+  const seenSegments = new Set<string>();
+  for (const item of loaded) {
+    for (const way of item.value) {
+      let merged = ways.get(way.id);
+      if (!merged) {
+        merged = { ...way, segments: [] };
+        ways.set(way.id, merged);
+      }
+      if (!merged.name && way.name) merged.name = way.name;
+      if (!merged.surface && way.surface) merged.surface = way.surface;
+      if (!merged.foot && way.foot) merged.foot = way.foot;
+      if (!merged.bicycle && way.bicycle) merged.bicycle = way.bicycle;
+      if (!merged.horse && way.horse) merged.horse = way.horse;
+      if (merged.official === null && way.official !== null) merged.official = way.official;
+      if (!merged.network && way.network) merged.network = way.network;
+      for (const line of way.segments) {
+        const first = line[0];
+        const last = line[line.length - 1];
+        const key = `${way.id}:${line.length}:${first[0].toFixed(6)},${first[1].toFixed(6)}:${last[0].toFixed(6)},${last[1].toFixed(6)}`;
+        if (seenSegments.has(key)) continue;
+        seenSegments.add(key);
+        merged.segments.push(line);
+      }
+    }
+  }
+
+  const features: Array<Feature<LineString | MultiLineString, TrailProperties>> = [];
+  const groups = new Map<string, TrailGroup>();
+
+  for (const way of ways.values()) {
+    const measured = measureWay(peak.lat, peak.lon, way);
+    if (measured.distanceKm > TRAIL_RADIUS_KM) continue;
+
+    const unnamed = !way.name;
+    const kind = TRAIL_KIND_LABELS[way.cls] ?? 'Trail';
+    const color = TRAIL_COLORS[way.cls] ?? TRAIL_COLORS.path;
+    const displayName = unnamed ? `Unnamed ${kind.toLowerCase()}` : way.name!;
+    const key = unnamed ? `unnamed:${way.cls}` : `name:${way.name!.toLowerCase()}`;
+
+    features.push({
+      type: 'Feature',
+      properties: { id: way.id, trailId: key, name: unnamed ? '' : way.name!, kind, color },
+      geometry: { type: 'MultiLineString', coordinates: way.segments },
+    });
+
+    let group = groups.get(key);
+    if (!group) {
+      group = {
+        id: key,
+        name: displayName,
+        kind,
+        color,
+        distanceKm: measured.distanceKm,
+        lengthKm: 0,
+        count: 0,
+        unnamed,
+        wayIds: new Set<string>(),
+        nearest: measured.nearest,
+        bbox: measured.bbox,
+        surface: way.surface,
+        foot: way.foot,
+        bicycle: way.bicycle,
+        horse: way.horse,
+        official: way.official,
+        network: way.network,
+      };
+      groups.set(key, group);
+    } else {
+      if (measured.distanceKm < group.distanceKm) {
+        group.distanceKm = measured.distanceKm;
+        group.nearest = measured.nearest;
+      }
+      if (measured.bbox) {
+        if (!group.bbox) group.bbox = measured.bbox;
+        else {
+          group.bbox = [
+            Math.min(group.bbox[0], measured.bbox[0]),
+            Math.min(group.bbox[1], measured.bbox[1]),
+            Math.max(group.bbox[2], measured.bbox[2]),
+            Math.max(group.bbox[3], measured.bbox[3]),
+          ];
+        }
+      }
+      if (!group.surface && way.surface) group.surface = way.surface;
+      if (!group.foot && way.foot) group.foot = way.foot;
+      if (!group.bicycle && way.bicycle) group.bicycle = way.bicycle;
+      if (!group.horse && way.horse) group.horse = way.horse;
+      if (group.official === null && way.official !== null) group.official = way.official;
+      if (!group.network && way.network) group.network = way.network;
+    }
+    group.wayIds.add(way.id);
+    group.lengthKm += measured.lengthKm;
+    group.count += 1;
+  }
+
+  const trails: NearbyTrail[] = [...groups.values()].map(({ wayIds, ...group }) => ({
+    ...group,
+    wayIds: [...wayIds],
+  }));
+  for (const trail of trails) {
+    if (trail.unnamed && trail.count > 1 && !trail.name.endsWith('s')) trail.name = `${trail.name}s`;
+  }
+  trails.sort((a, b) => Number(a.unnamed) - Number(b.unnamed) || a.distanceKm - b.distanceKm);
+
+  const result: TrailLookup = {
+    trails,
+    geojson: { type: 'FeatureCollection', features },
+  };
+  resultCache.set(peak.id, result);
+  if (resultCache.size > 60) {
+    const oldest = resultCache.keys().next().value;
+    if (oldest) resultCache.delete(oldest);
+  }
+  return result;
+}

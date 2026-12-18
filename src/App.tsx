@@ -1,0 +1,541 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ElevationBand, NearbyTrail, SortMode, Summit, TrailStatus } from './types';
+import { Sidebar, type RegionCount } from './components/Sidebar';
+import { MapView, type FlyRequest } from './components/MapView';
+import { DetailCard, type NearbySummit } from './components/DetailCard';
+import { TrailCard } from './components/TrailCard';
+import { BrandMark } from './components/BrandMark';
+import { loadAtlas } from './lib/atlas';
+import { foldText, haversineKm } from './lib/format';
+
+const PAGE_SIZE = 60;
+const UNNAMED = 'Unnamed summit';
+
+interface Atlas {
+  peaks: Summit[];
+  byId: Map<string, Summit>;
+  rank: Map<string, number>;
+  searchIndex: string[];
+  namedCount: number;
+  unnamedCount: number;
+  highest: Summit;
+  regions: RegionCount[];
+  namedPeaks: Summit[];
+}
+
+/* Pre-computed lookups and indices over the full atlas. */
+function buildAtlas(peaks: Summit[]): Atlas {
+  const byId = new Map<string, Summit>();
+  const rank = new Map<string, number>();
+  const searchIndex = new Array<string>(peaks.length);
+  const counts = new Map<string, number>();
+  let namedCount = 0;
+
+  for (let i = 0; i < peaks.length; i++) {
+    const p = peaks[i];
+    byId.set(p.id, p);
+    rank.set(p.id, i + 1);
+    searchIndex[i] = foldText(
+      [p.name, p.region ?? '', p.country, p.range ?? '', p.name === UNNAMED ? 'unnamed' : ''].join(' '),
+    );
+    if (p.name !== UNNAMED) namedCount++;
+    if (p.region) counts.set(p.region, (counts.get(p.region) ?? 0) + 1);
+  }
+
+  const regions: RegionCount[] = [...counts.entries()]
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+
+  return {
+    peaks,
+    byId,
+    rank,
+    searchIndex,
+    namedCount,
+    unnamedCount: peaks.length - namedCount,
+    highest: peaks[0],
+    regions,
+    namedPeaks: peaks.filter((p) => p.name !== UNNAMED),
+  };
+}
+
+function elevationMatches(ele: number, band: ElevationBand): boolean {
+  if (band === '1000') return ele < 2000;
+  if (band === '2000') return ele >= 2000 && ele < 3000;
+  if (band === '3000') return ele >= 3000 && ele < 4000;
+  if (band === '4000') return ele >= 4000 && ele < 5000;
+  if (band === '5000') return ele >= 5000;
+  return true;
+}
+
+/** Higher score = the summit name matches the search text more closely. */
+function nameRelevance(name: string, needle: string, tokens: string[]): number {
+  if (!tokens.length) return 0;
+  const n = foldText(name);
+  if (n === needle) return 4;
+  if (n.includes(needle)) return 2;
+  if (tokens.every((t) => n.includes(t))) return 1;
+  return 0;
+}
+
+export default function App() {
+  const [atlas, setAtlas] = useState<Atlas | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    loadAtlas()
+      .then((peaks) => {
+        if (alive) setAtlas(buildAtlas(peaks));
+      })
+      .catch((err: unknown) => {
+        if (alive) setError(err instanceof Error ? err.message : 'The atlas data could not load.');
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  if (!atlas) {
+    return (
+      <div className="boot" role="status" aria-live="polite">
+        <div className="boot-inner">
+          <BrandMark size={46} />
+          <span className="boot-name">Many Peaks Canada</span>
+          {error ? (
+            <p className="boot-error">{error} Check your connection and reload the page.</p>
+          ) : (
+            <>
+              <span className="boot-sub">Loading the summit atlas</span>
+              <span className="boot-bar" aria-hidden="true">
+                <i />
+              </span>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return <AtlasView atlas={atlas} />;
+}
+
+function AtlasView({ atlas }: { atlas: Atlas }) {
+  const {
+    peaks: ALL_PEAKS,
+    byId: PEAK_BY_ID,
+    rank: PEAK_RANK,
+    searchIndex: SEARCH_INDEX,
+    namedCount: NAMED_COUNT,
+    unnamedCount: UNNAMED_COUNT,
+    highest: HIGHEST,
+    regions: REGION_COUNTS,
+    namedPeaks: NAMED_PEAKS,
+  } = atlas;
+
+  const [query, setQuery] = useState('');
+  const [region, setRegion] = useState('all');
+  const [band, setBand] = useState<ElevationBand>('all');
+  const [sort, setSort] = useState<SortMode>('high');
+  const [includeUnnamed, setIncludeUnnamed] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedTrailId, setSelectedTrailId] = useState<string | null>(null);
+  const [flyRequest, setFlyRequest] = useState<FlyRequest | null>(null);
+  const [fitNonce, setFitNonce] = useState(0);
+  const [overviewNonce, setOverviewNonce] = useState(0);
+  const [orbit, setOrbit] = useState(false);
+  const [browseOpen, setBrowseOpen] = useState(false);
+  const [trailsOn, setTrailsOn] = useState(true);
+  const [trails, setTrails] = useState<NearbyTrail[]>([]);
+  const [trailStatus, setTrailStatus] = useState<TrailStatus>('idle');
+
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const flyNonceRef = useRef(0);
+  const selectedIdRef = useRef<string | null>(null);
+  selectedIdRef.current = selectedId;
+
+  const tokens = useMemo(() => foldText(query).split(/\s+/).filter(Boolean), [query]);
+  const hasFilters = region !== 'all' || band !== 'all' || tokens.length > 0;
+
+  const countMatching = (searchText: string, regionValue: string, bandValue: ElevationBand): number => {
+    const searchTokens = foldText(searchText).split(/\s+/).filter(Boolean);
+    let count = 0;
+    for (let i = 0; i < ALL_PEAKS.length; i++) {
+      const p = ALL_PEAKS[i];
+      if (regionValue !== 'all' && (p.region ?? '') !== regionValue) continue;
+      if (!elevationMatches(p.ele, bandValue)) continue;
+      if (searchTokens.length) {
+        const hay = SEARCH_INDEX[i];
+        let all = true;
+        for (const token of searchTokens) {
+          if (!hay.includes(token)) {
+            all = false;
+            break;
+          }
+        }
+        if (!all) continue;
+      }
+      count++;
+    }
+    return count;
+  };
+
+  const filteredSummits = useMemo(() => {
+    // No search or filter: reuse the full atlas array so the map is not rebuilt.
+    if (!hasFilters && sort === 'high') return ALL_PEAKS;
+    const needle = tokens.join(' ');
+    const out: Array<{ p: Summit; rel: number }> = [];
+    for (let i = 0; i < ALL_PEAKS.length; i++) {
+      const p = ALL_PEAKS[i];
+      if (region !== 'all' && (p.region ?? '') !== region) continue;
+      if (!elevationMatches(p.ele, band)) continue;
+      if (tokens.length) {
+        const hay = SEARCH_INDEX[i];
+        let all = true;
+        for (const token of tokens) {
+          if (!hay.includes(token)) {
+            all = false;
+            break;
+          }
+        }
+        if (!all) continue;
+      }
+      out.push({ p, rel: nameRelevance(p.name, needle, tokens) });
+    }
+    // Name matches first; the chosen sort order breaks ties.
+    out.sort((a, b) => {
+      if (b.rel !== a.rel) return b.rel - a.rel;
+      if (sort === 'low') return a.p.ele - b.p.ele || a.p.name.localeCompare(b.p.name);
+      if (sort === 'az') return a.p.name.localeCompare(b.p.name) || b.p.ele - a.p.ele;
+      return 0;
+    });
+    return out.map((entry) => entry.p);
+  }, [ALL_PEAKS, SEARCH_INDEX, region, band, tokens, sort, hasFilters]);
+
+  const filteredAllCount = filteredSummits.length;
+  const filteredNamedCount = useMemo(() => {
+    if (filteredSummits === ALL_PEAKS) return NAMED_COUNT;
+    let count = 0;
+    for (const p of filteredSummits) if (p.name !== UNNAMED) count++;
+    return count;
+  }, [filteredSummits, ALL_PEAKS, NAMED_COUNT]);
+
+  const listPeaks = useMemo(() => {
+    if (includeUnnamed) return filteredSummits;
+    if (filteredSummits === ALL_PEAKS) return NAMED_PEAKS;
+    return filteredSummits.filter((p) => p.name !== UNNAMED);
+  }, [filteredSummits, includeUnnamed, ALL_PEAKS, NAMED_PEAKS]);
+
+  const selected = selectedId ? (PEAK_BY_ID.get(selectedId) ?? null) : null;
+  const selectedRank = selected ? (PEAK_RANK.get(selected.id) ?? 0) : 0;
+  const selectedTrail = selectedTrailId ? (trails.find((trail) => trail.id === selectedTrailId) ?? null) : null;
+
+  /* Each summit starts with its trails shown and a fresh trail lookup. */
+  useEffect(() => {
+    setSelectedTrailId(null);
+    setTrails([]);
+    setTrailStatus(selectedId ? 'loading' : 'idle');
+    setTrailsOn(true);
+  }, [selectedId]);
+
+  const handleTrailsChange = useCallback((next: NearbyTrail[], status: TrailStatus) => {
+    setTrails(next);
+    setTrailStatus(status);
+  }, []);
+
+  const handleTrailsToggle = useCallback(() => setTrailsOn((on) => !on), []);
+
+  /* Reset pagination and scroll position when the result set changes. */
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+    listRef.current?.scrollTo({ top: 0 });
+  }, [query, region, band, sort, includeUnnamed]);
+
+  /* After typing a search, bring the matching summits into view. */
+  useEffect(() => {
+    if (!query.trim() || countMatching(query, region, band) === 0) return;
+    const timer = window.setTimeout(() => {
+      if (selectedIdRef.current) return;
+      setOrbit(false);
+      setFitNonce((n) => n + 1);
+    }, 650);
+    return () => window.clearTimeout(timer);
+    // Only react to the search text; country and band changes fit on their own.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query]);
+
+  const closeDetail = useCallback(() => {
+    setSelectedId(null);
+    setSelectedTrailId(null);
+    setOrbit(false);
+  }, []);
+
+  const choosePeak = useCallback((peak: Summit, zoom?: number) => {
+    const nonce = ++flyNonceRef.current;
+    setSelectedId(peak.id);
+    setSelectedTrailId(null);
+    setOrbit(false);
+    setFlyRequest({ peak, nonce, zoom });
+    setBrowseOpen(false);
+  }, []);
+
+  const handleSelectTrail = useCallback((trailId: string) => {
+    setSelectedTrailId(trailId);
+    setOrbit(false);
+  }, []);
+
+  const handleBackToSummit = useCallback(() => {
+    if (!selected) return;
+    setSelectedTrailId(null);
+    choosePeak(selected);
+  }, [selected, choosePeak]);
+
+  /* Keep the selected row in view, loading more pages if needed. */
+  useEffect(() => {
+    if (!selectedId) return;
+    const index = listPeaks.findIndex((p) => p.id === selectedId);
+    if (index === -1) return;
+    if (index >= visibleCount) {
+      setVisibleCount(Math.ceil((index + 1) / PAGE_SIZE) * PAGE_SIZE);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      const root = listRef.current;
+      if (!root) return;
+      const row = root.querySelector<HTMLElement>(`[data-peak-id="${CSS.escape(selectedId)}"]`);
+      row?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }, 90);
+    return () => window.clearTimeout(timer);
+  }, [selectedId, visibleCount, listPeaks]);
+
+  const nearby = useMemo<NearbySummit[]>(() => {
+    if (!selected) return [];
+    const found: NearbySummit[] = [];
+    for (const p of ALL_PEAKS) {
+      if (p.id === selected.id || p.name === UNNAMED) continue;
+      if (Math.abs(p.lat - selected.lat) > 3.4) continue;
+      if (Math.abs(p.lon - selected.lon) > 9) continue;
+      const distance = haversineKm(selected.lat, selected.lon, p.lat, p.lon);
+      if (distance <= 350) found.push({ peak: p, distance });
+    }
+    found.sort((a, b) => a.distance - b.distance);
+    return found.slice(0, 3);
+  }, [selected, ALL_PEAKS]);
+
+  /* ------------------------------------------------------------------ */
+  /* Handlers                                                            */
+  /* ------------------------------------------------------------------ */
+  const handleRegionChange = (value: string) => {
+    setRegion(value);
+    setSelectedId(null);
+    setOrbit(false);
+    if (countMatching(query, value, band) > 0) setFitNonce((n) => n + 1);
+  };
+
+  const handleBandChange = (value: ElevationBand) => {
+    setBand(value);
+    setSelectedId(null);
+    setOrbit(false);
+    if (countMatching(query, region, value) > 0) setFitNonce((n) => n + 1);
+  };
+
+  const handleFitMap = () => {
+    if (!filteredAllCount) return;
+    setSelectedId(null);
+    setOrbit(false);
+    setFitNonce((n) => n + 1);
+  };
+
+  const handleSearchSubmit = () => {
+    if (!filteredAllCount) return;
+    if (filteredAllCount === 1) {
+      choosePeak(filteredSummits[0]);
+      return;
+    }
+    setSelectedId(null);
+    setOrbit(false);
+    setFitNonce((n) => n + 1);
+  };
+
+  const handleResetFilters = () => {
+    setQuery('');
+    setRegion('all');
+    setBand('all');
+    setSelectedId(null);
+    setOrbit(false);
+    setFitNonce((n) => n + 1);
+  };
+
+  const handleRandom = () => {
+    if (!filteredAllCount) return;
+    const named = filteredSummits.filter((p) => p.name !== UNNAMED);
+    const pool = named.length ? named : filteredSummits;
+    if (!pool.length) return;
+    let pick = pool[Math.floor(Math.random() * pool.length)];
+    for (let attempt = 0; attempt < 4 && pick.id === selectedId && pool.length > 1; attempt++) {
+      pick = pool[Math.floor(Math.random() * pool.length)];
+    }
+    choosePeak(pick);
+  };
+
+  const handleOrbitToggle = () => {
+    if (!selected) return;
+    setOrbit((on) => !on);
+  };
+
+  const handleChooseNearby = (peak: Summit) => {
+    const inCurrentResults = filteredSummits.some((p) => p.id === peak.id);
+    if (!inCurrentResults) {
+      setQuery('');
+      setRegion('all');
+      setBand('all');
+    }
+    choosePeak(peak);
+  };
+
+  const handleOverview = () => {
+    setSelectedId(null);
+    setOrbit(false);
+    setOverviewNonce((n) => n + 1);
+  };
+
+  const handleSelectFromMap = useCallback(
+    (peak: Summit | null) => {
+      if (!peak) {
+        closeDetail();
+        return;
+      }
+      choosePeak(peak);
+    },
+    [choosePeak, closeDetail],
+  );
+
+  /* Keyboard shortcuts: "/" focuses search, Escape closes overlays. */
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const typing =
+        !!target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+      if (event.key === '/' && !typing) {
+        event.preventDefault();
+        if (window.innerWidth <= 820) {
+          setBrowseOpen(true);
+          window.setTimeout(() => searchInputRef.current?.focus(), 240);
+        } else {
+          searchInputRef.current?.focus();
+        }
+        return;
+      }
+      if (event.key === 'Escape') {
+        if (window.innerWidth <= 820 && browseOpen) {
+          setBrowseOpen(false);
+        } else if (selectedId) {
+          closeDetail();
+        } else if (query) {
+          setQuery('');
+          searchInputRef.current?.blur();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [browseOpen, selectedId, query, closeDetail]);
+
+  return (
+    <div className="app">
+      <Sidebar
+        totalCount={ALL_PEAKS.length}
+        namedCount={NAMED_COUNT}
+        unnamedCount={UNNAMED_COUNT}
+        highest={HIGHEST}
+        regions={REGION_COUNTS}
+        query={query}
+        onQueryChange={setQuery}
+        onSearchSubmit={handleSearchSubmit}
+        region={region}
+        onRegionChange={handleRegionChange}
+        band={band}
+        onBandChange={handleBandChange}
+        sort={sort}
+        onSortChange={setSort}
+        includeUnnamed={includeUnnamed}
+        onIncludeUnnamedChange={setIncludeUnnamed}
+        filteredAllCount={filteredAllCount}
+        filteredNamedCount={filteredNamedCount}
+        listPeaks={listPeaks}
+        visibleCount={visibleCount}
+        selectedId={selectedId}
+        onSelect={choosePeak}
+        onFitMap={handleFitMap}
+        onResetFilters={handleResetFilters}
+        open={browseOpen}
+        onCloseMobile={() => setBrowseOpen(false)}
+        searchInputRef={searchInputRef}
+        listRef={listRef}
+        onShowMore={() => setVisibleCount((n) => n + PAGE_SIZE)}
+      />
+
+      <main className="stage">
+        <MapView
+          peaks={filteredSummits}
+          selected={selected}
+          flyRequest={flyRequest}
+          fitNonce={fitNonce}
+          overviewNonce={overviewNonce}
+          orbit={orbit}
+          detailOpen={selected !== null}
+          isFiltered={hasFilters}
+          empty={filteredAllCount === 0}
+          peakById={PEAK_BY_ID}
+          canRandom={filteredAllCount > 0}
+          onSelect={handleSelectFromMap}
+          onRandom={handleRandom}
+          onOrbitChange={setOrbit}
+          onBrowse={() => setBrowseOpen(true)}
+          onOverview={handleOverview}
+          onResetFilters={handleResetFilters}
+          trailsOn={trailsOn}
+          selectedTrailId={selectedTrailId}
+          onSelectTrail={handleSelectTrail}
+          onTrailsChange={handleTrailsChange}
+        />
+
+        {selected && selectedTrail && (
+          <TrailCard
+            key={selectedTrail.id}
+            trail={selectedTrail}
+            peak={selected}
+            onBack={handleBackToSummit}
+            onClose={closeDetail}
+          />
+        )}
+
+        {selected && !selectedTrail && (
+          <DetailCard
+            key={selected.id}
+            peak={selected}
+            rank={selectedRank}
+            total={ALL_PEAKS.length}
+            nearby={nearby}
+            orbit={orbit}
+            trails={trails}
+            trailStatus={trailStatus}
+            trailsOn={trailsOn}
+            onTrailsToggle={handleTrailsToggle}
+            onClose={closeDetail}
+            onOrbitToggle={handleOrbitToggle}
+            onZoomCloser={() => choosePeak(selected, 14.2)}
+            onChooseNearby={handleChooseNearby}
+            onChooseTrail={(trail) => handleSelectTrail(trail.id)}
+          />
+        )}
+      </main>
+    </div>
+  );
+}

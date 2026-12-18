@@ -1,0 +1,1041 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Map as MaplibreMap,
+  setWorkerUrl,
+  type GeoJSONSource,
+  type Map as MapLibreMap,
+  type MapMouseEvent,
+} from 'maplibre-gl';
+import { Check, Dices, Gauge, Maximize2, Menu, Minus, Plus } from 'lucide-react';
+import type { Feature, FeatureCollection, Point } from 'geojson';
+import type { NearbyTrail, Summit, TrailStatus } from '../types';
+import { fetchNearbyTrails, type TrailLookup } from '../lib/trails';
+import {
+  buildMapStyle,
+  DEFAULT_EXAGGERATION,
+  DOT_TIER_MINZOOM,
+  ELEVATION_LEGEND,
+  HILLSHADE_LAYER_ID,
+  LOW_LABEL_LAYER_ID,
+  PEAK_COLORS,
+  SKY_OFF,
+  SKY_STYLE,
+  TRAIL_LAYER_IDS,
+  summitLabelFilter,
+  type SummitLabelTier,
+} from '../map/mapStyle';
+import {
+  RENDER_MODE_OPTIONS,
+  RENDER_PROFILES,
+  detectRenderProfile,
+  readRenderMode,
+  saveRenderMode,
+  type RenderMode,
+  type RenderProfileId,
+} from '../map/renderMode';
+
+export interface FlyRequest {
+  peak: Summit;
+  nonce: number;
+  zoom?: number;
+}
+
+interface MapViewProps {
+  /** Summits that pass the active filters. */
+  peaks: Summit[];
+  selected: Summit | null;
+  flyRequest: FlyRequest | null;
+  fitNonce: number;
+  overviewNonce: number;
+  orbit: boolean;
+  detailOpen: boolean;
+  /** True when a search text or filter narrows the atlas. */
+  isFiltered: boolean;
+  /** True when no summit matches the active search or filters. */
+  empty: boolean;
+  peakById: Map<string, Summit>;
+  canRandom: boolean;
+  onSelect: (peak: Summit | null) => void;
+  onRandom: () => void;
+  onOrbitChange: (on: boolean) => void;
+  onBrowse: () => void;
+  onOverview: () => void;
+  onResetFilters: () => void;
+  trailsOn: boolean;
+  selectedTrailId: string | null;
+  onSelectTrail: (trailId: string) => void;
+  onTrailsChange: (trails: NearbyTrail[], status: TrailStatus) => void;
+}
+
+type PeakProps = { id: string; name: string; ele: number; lat: number; lon: number };
+const EMPTY_FC: FeatureCollection<Point, PeakProps> = {
+  type: 'FeatureCollection',
+  features: [],
+};
+const EMPTY_TRAILS: FeatureCollection = {
+  type: 'FeatureCollection',
+  features: [],
+};
+
+function toFeature(peak: Summit): Feature<Point, PeakProps> {
+  return {
+    type: 'Feature',
+    properties: { id: peak.id, name: peak.name, ele: peak.ele, lat: peak.lat, lon: peak.lon },
+    geometry: { type: 'Point', coordinates: [peak.lon, peak.lat] },
+  };
+}
+
+function toCollection(peaks: Summit[]): FeatureCollection<Point, PeakProps> {
+  return {
+    type: 'FeatureCollection',
+    features: peaks.map(toFeature),
+  };
+}
+
+/* Reuse the GeoJSON collection for a peak list that did not change. */
+const collectionCache = new WeakMap<Summit[], FeatureCollection<Point, PeakProps>>();
+
+function collectionFor(peaks: Summit[]): FeatureCollection<Point, PeakProps> {
+  let collection = collectionCache.get(peaks);
+  if (!collection) {
+    collection = toCollection(peaks);
+    collectionCache.set(peaks, collection);
+  }
+  return collection;
+}
+
+function boundsOf(peaks: Summit[]): [[number, number], [number, number]] {
+  let w = 180;
+  let s = 90;
+  let e = -180;
+  let n = -90;
+  for (const p of peaks) {
+    if (p.lon < w) w = p.lon;
+    if (p.lon > e) e = p.lon;
+    if (p.lat < s) s = p.lat;
+    if (p.lat > n) n = p.lat;
+  }
+  if (w === e) {
+    w -= 0.02;
+    e += 0.02;
+  }
+  if (s === n) {
+    s -= 0.02;
+    n += 0.02;
+  }
+  return [
+    [w, s],
+    [e, n],
+  ];
+}
+
+function elevationColor(ele: number): string {
+  if (ele >= 5000) return PEAK_COLORS.elite;
+  if (ele >= 4000) return PEAK_COLORS.high;
+  if (ele >= 3000) return PEAK_COLORS.mid;
+  if (ele >= 2000) return PEAK_COLORS.low;
+  return PEAK_COLORS.foothill;
+}
+
+interface HoverState {
+  peak: Summit;
+  x: number;
+  y: number;
+}
+
+/* Pick the summit whose dot is closest to a click or pointer position. A padded
+   query makes small dots easy to hit, and the nearest dot wins over overlapping
+   ones. When two dots are within 3 px, the named and higher one wins. */
+function pickPeakNear(
+  map: MapLibreMap,
+  byId: Map<string, Summit>,
+  x: number,
+  y: number,
+  radius: number,
+): Summit | null {
+  const box: [[number, number], [number, number]] = [
+    [x - radius, y - radius],
+    [x + radius, y + radius],
+  ];
+  const hits = map.queryRenderedFeatures(box, { layers: DOT_LAYERS });
+  let best: Summit | null = null;
+  let bestDist = Infinity;
+  let bestUnnamed = 2;
+  let bestEle = -1;
+  for (const hit of hits) {
+    const peak = byId.get(String(hit.properties?.id ?? ''));
+    if (!peak) continue;
+    // The padded query already keeps only dots near the pointer. Rank them by
+    // the ground distance; on 3D terrain the drawn dot can sit a few pixels
+    // above its ground point, so a hard pixel cut-off would drop valid hits.
+    const pt = map.project([peak.lon, peak.lat]);
+    const dist = Math.hypot(pt.x - x, pt.y - y);
+    const unnamed = peak.name === 'Unnamed summit' ? 1 : 0;
+    const closer = dist < bestDist - 3;
+    const nearTie = Math.abs(dist - bestDist) <= 3;
+    if (!best || closer || (nearTie && (unnamed < bestUnnamed || (unnamed === bestUnnamed && peak.ele > bestEle)))) {
+      best = peak;
+      bestDist = dist;
+      bestUnnamed = unnamed;
+      bestEle = peak.ele;
+    }
+  }
+  return best;
+}
+
+/* Pick the trail line closest to a click or tap. Trails are thin, so use a
+   forgiving pixel radius and rank hits by the nearest projected vertex. */
+function pickTrailNear(map: MapLibreMap, x: number, y: number, radius: number): string | null {
+  const box: [[number, number], [number, number]] = [
+    [x - radius, y - radius],
+    [x + radius, y + radius],
+  ];
+  const hits = map.queryRenderedFeatures(box, { layers: ['selected-trails-line'] });
+  let bestId: string | null = null;
+  let bestDist = Infinity;
+  for (const hit of hits) {
+    const trailId = String(hit.properties?.trailId ?? '');
+    if (!trailId) continue;
+    const geom = hit.geometry as { type?: string; coordinates?: unknown } | null;
+    if (!geom) continue;
+    const lines: Array<Array<[number, number]>> =
+      geom.type === 'LineString'
+        ? [geom.coordinates as Array<[number, number]>]
+        : geom.type === 'MultiLineString'
+          ? (geom.coordinates as Array<Array<[number, number]>>)
+          : [];
+    for (const line of lines) {
+      for (const point of line) {
+        const projected = map.project([point[0], point[1]]);
+        const dist = Math.hypot(projected.x - x, projected.y - y);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestId = trailId;
+        }
+      }
+    }
+  }
+  return bestId;
+}
+
+// Vite's dev server wraps source files with HMR imports, which breaks module
+// workers. Point MapLibre at the untouched copy synced to /public instead.
+setWorkerUrl(`${import.meta.env.BASE_URL}maplibre-gl-worker.mjs`);
+
+const DOT_LAYERS = ['summits-dot-low', 'summits-dot-base', 'summits-dot-mid', 'summits-dot-major'];
+
+const isSmallScreen = () => typeof window !== 'undefined' && window.innerWidth <= 820;
+const isCoarsePointer = () =>
+  typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches ?? false);
+const mobileDetailBottomPad = () => Math.min(window.innerHeight * 0.68 + 18, 660);
+const CANADA_BOUNDS: [[number, number], [number, number]] = [[-141.5, 41.5], [-52, 83.5]];
+
+export function MapView({
+  peaks,
+  selected,
+  flyRequest,
+  fitNonce,
+  overviewNonce,
+  orbit,
+  detailOpen,
+  isFiltered,
+  empty,
+  peakById,
+  canRandom,
+  onSelect,
+  onRandom,
+  onOrbitChange,
+  onBrowse,
+  onOverview,
+  onResetFilters,
+  trailsOn,
+  selectedTrailId,
+  onSelectTrail,
+  onTrailsChange,
+}: MapViewProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<MapLibreMap | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [mapError, setMapError] = useState<string | null>(null);
+  const [renderMode, setRenderMode] = useState<RenderMode>(readRenderMode);
+  const [autoProfile] = useState<RenderProfileId>(detectRenderProfile);
+  const activeProfile: RenderProfileId = renderMode === 'auto' ? autoProfile : renderMode;
+  const profile = RENDER_PROFILES[activeProfile];
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
+  const [is3D, setIs3D] = useState(() => profileRef.current.terrain);
+  const [qualityOpen, setQualityOpen] = useState(false);
+  const qualityPopRef = useRef<HTMLDivElement | null>(null);
+  const qualityBtnRef = useRef<HTMLButtonElement | null>(null);
+  const needleRef = useRef<HTMLSpanElement | null>(null);
+  const [hover, setHover] = useState<HoverState | null>(null);
+  const [hintVisible, setHintVisible] = useState(true);
+
+  // Latest values available to map event handlers and async effects.
+  const peaksRef = useRef(peaks);
+  peaksRef.current = peaks;
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
+  const detailOpenRef = useRef(detailOpen);
+  detailOpenRef.current = detailOpen;
+  const is3DRef = useRef(is3D);
+  is3DRef.current = is3D;
+  const orbitRef = useRef(orbit);
+  orbitRef.current = orbit;
+  const peakByIdRef = useRef(peakById);
+  peakByIdRef.current = peakById;
+  const onSelectRef = useRef(onSelect);
+  onSelectRef.current = onSelect;
+  const onOrbitChangeRef = useRef(onOrbitChange);
+  onOrbitChangeRef.current = onOrbitChange;
+  const loadedRef = useRef(loaded);
+  loadedRef.current = loaded;
+  const onTrailsChangeRef = useRef(onTrailsChange);
+  onTrailsChangeRef.current = onTrailsChange;
+  const onSelectTrailRef = useRef(onSelectTrail);
+  onSelectTrailRef.current = onSelectTrail;
+  const trailDataRef = useRef<TrailLookup | null>(null);
+  const [trailDataVersion, setTrailDataVersion] = useState(0);
+  const lastPeaksRef = useRef<Summit[] | null>(null);
+
+  /* ------------------------------------------------------------------ */
+  /* Create the map once                                                */
+  /* ------------------------------------------------------------------ */
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    let map: MapLibreMap;
+    const startProfile = profileRef.current;
+    try {
+      const small = container.clientWidth < 700;
+      map = new MaplibreMap({
+        container,
+        style: buildMapStyle(),
+        center: small ? [-107, 55.5] : [-110, 56.5],
+        zoom: small ? 3.4 : 4.2,
+        pitch: startProfile.terrain ? (small ? 46 : 58) : 0,
+        bearing: startProfile.terrain ? (small ? -12 : -17) : 0,
+        minZoom: small ? 0.5 : 1.5,
+        maxZoom: 16.2,
+        maxPitch: 78,
+        fadeDuration: startProfile.fadeDuration,
+        attributionControl: false,
+        renderWorldCopies: false,
+        canvasContextAttributes: { antialias: false, powerPreference: 'high-performance' },
+      });
+    } catch (err) {
+      console.error('Map failed to start', err);
+      setMapError('The 3D map could not start. WebGL may be turned off in this browser.');
+      return;
+    }
+    mapRef.current = map;
+
+    // Draw at the resolution the active render quality allows. A 3x phone at
+    // 1x-2x draws a fraction of the pixels, which is the main cause of slow frames.
+    const syncPixelRatio = () => {
+      const native = window.devicePixelRatio || 1;
+      const target = Math.min(native, profileRef.current.maxPixelRatio);
+      if (Math.abs(map.getPixelRatio() - target) > 0.001) map.setPixelRatio(target);
+    };
+    syncPixelRatio();
+
+    // The compass needle follows the bearing without a React render per frame.
+    const syncNeedle = () => {
+      const needle = needleRef.current;
+      if (needle) needle.style.transform = `rotate(${-map.getBearing()}deg)`;
+    };
+    syncNeedle();
+
+    const hideHint = () => setHintVisible(false);
+
+    map.on('load', () => {
+      if (profileRef.current.terrain && is3DRef.current) {
+        try {
+          map.setTerrain({ source: 'terrain', exaggeration: DEFAULT_EXAGGERATION });
+        } catch (err) {
+          console.warn('Terrain is not available', err);
+        }
+      }
+
+      const summitsSource = map.getSource('summits') as GeoJSONSource | undefined;
+      summitsSource?.setData(collectionFor(peaksRef.current));
+      lastPeaksRef.current = peaksRef.current;
+      const selectedSource = map.getSource('selected-summit') as GeoJSONSource | undefined;
+      selectedSource?.setData(selectedRef.current ? toCollection([selectedRef.current]) : EMPTY_FC);
+
+      setLoaded(true);
+
+      // Click or tap near a dot -> pick the closest summit within a forgiving
+      // pixel radius. If no dot is near, pick a nearby trail line.
+      map.on('click', (event: MapMouseEvent) => {
+        const radius = isCoarsePointer() ? 24 : 14;
+        const peak = pickPeakNear(map, peakByIdRef.current, event.point.x, event.point.y, radius);
+        if (peak) {
+          onSelectRef.current(peak);
+          return;
+        }
+        const trailId = pickTrailNear(map, event.point.x, event.point.y, isCoarsePointer() ? 18 : 10);
+        if (trailId) {
+          onSelectTrailRef.current(trailId);
+          return;
+        }
+        if (selectedRef.current) onSelectRef.current(null);
+      });
+
+      // Hover lookup runs at most once per frame so the map stays fluid.
+      let hoverFrame = 0;
+      let hoverPoint: [number, number] | null = null;
+      let hoverId: string | null = null;
+      const runHover = () => {
+        hoverFrame = 0;
+        const point = hoverPoint;
+        hoverPoint = null;
+        if (!point) return;
+        const peak = pickPeakNear(map, peakByIdRef.current, point[0], point[1], 14);
+        if (!peak) {
+          const trailId = pickTrailNear(map, point[0], point[1], isCoarsePointer() ? 14 : 8);
+          map.getCanvas().style.cursor = trailId ? 'pointer' : '';
+          if (hoverId !== null) {
+            hoverId = null;
+            setHover(null);
+          }
+          return;
+        }
+        hoverId = peak.id;
+        map.getCanvas().style.cursor = 'pointer';
+        const cw = map.getContainer().clientWidth;
+        setHover({
+          peak,
+          x: Math.min(Math.max(point[0] + 16, 12), Math.max(12, cw - 248)),
+          y: Math.max(point[1] - 10, 92),
+        });
+      };
+      map.on('mousemove', (event: MapMouseEvent) => {
+        hoverPoint = [event.point.x, event.point.y];
+        if (!hoverFrame) hoverFrame = requestAnimationFrame(runHover);
+      });
+
+      map.on('mouseout', () => {
+        map.getCanvas().style.cursor = '';
+        setHover(null);
+      });
+
+      map.on('dragstart', () => {
+        hideHint();
+        setHover(null);
+        if (orbitRef.current) onOrbitChangeRef.current(false);
+      });
+      map.on('zoomstart', () => setHover(null));
+    });
+
+    map.on('rotate', syncNeedle);
+    map.on('error', (event) => {
+      // Tile hiccups are non-fatal; log them for debugging only.
+      console.warn('[map]', event.error?.message ?? event);
+    });
+
+    const hintTimer = window.setTimeout(() => setHintVisible(false), 11000);
+
+    return () => {
+      window.clearTimeout(hintTimer);
+      map.remove();
+      mapRef.current = null;
+    };
+  }, []);
+
+  /* ------------------------------------------------------------------ */
+  /* Sync data and selection into the map sources                       */
+  /* ------------------------------------------------------------------ */
+  useEffect(() => {
+    if (!loaded) return;
+    const source = mapRef.current?.getSource('summits') as GeoJSONSource | undefined;
+    if (!source) return;
+    if (lastPeaksRef.current === peaks) return;
+    // Coalesce quick filter changes (for example typing a search) into one update.
+    const timer = window.setTimeout(() => {
+      lastPeaksRef.current = peaks;
+      source.setData(collectionFor(peaks));
+    }, 140);
+    return () => window.clearTimeout(timer);
+  }, [peaks, loaded]);
+
+  useEffect(() => {
+    if (!loaded) return;
+    const source = mapRef.current?.getSource('selected-summit') as GeoJSONSource | undefined;
+    source?.setData(selected ? toCollection([selected]) : EMPTY_FC);
+  }, [selected, loaded]);
+
+  /* When a search or filter narrows the atlas, show every remaining summit at
+     any zoom level. The unfiltered map keeps its clean zoom tiers. */
+  useEffect(() => {
+    if (!loaded) return;
+    const map = mapRef.current;
+    if (!map) return;
+    for (const id of DOT_LAYERS) {
+      if (!map.getLayer(id)) continue;
+      const minzoom = isFiltered ? 0 : (DOT_TIER_MINZOOM[id] ?? 0);
+      map.setLayerZoomRange(id, minzoom, 24);
+    }
+  }, [isFiltered, loaded]);
+
+  /* Keep the regular labels from doubling the bold label of the selected summit. */
+  useEffect(() => {
+    if (!loaded) return;
+    const map = mapRef.current;
+    if (!map) return;
+    const tiers: SummitLabelTier[] = ['elite', 'major', 'minor', 'low'];
+    for (const tier of tiers) {
+      const layerId = `summit-labels-${tier}`;
+      if (map.getLayer(layerId)) {
+        map.setFilter(layerId, summitLabelFilter(tier, selected) as any);
+      }
+    }
+  }, [selected, loaded]);
+
+  /* Apply the render quality when the map is ready or the choice changes. */
+  const prevProfileRef = useRef(activeProfile);
+  useEffect(() => {
+    if (!loaded) return;
+    const map = mapRef.current;
+    if (!map) return;
+    const p = profile;
+
+    // Canvas resolution.
+    const native = window.devicePixelRatio || 1;
+    const target = Math.min(native, p.maxPixelRatio);
+    if (Math.abs(map.getPixelRatio() - target) > 0.001) map.setPixelRatio(target);
+
+    // Relief shading.
+    if (map.getLayer(HILLSHADE_LAYER_ID)) {
+      map.setLayoutProperty(HILLSHADE_LAYER_ID, 'visibility', p.hillshade ? 'visible' : 'none');
+    }
+
+    // Sky and horizon haze.
+    try {
+      map.setSky((p.sky ? { ...SKY_STYLE } : { ...SKY_OFF }) as any);
+    } catch (err) {
+      console.warn('Sky could not change', err);
+    }
+
+    // Extra labels for the lowest tier.
+    if (map.getLayer(LOW_LABEL_LAYER_ID)) {
+      map.setLayerZoomRange(LOW_LABEL_LAYER_ID, p.lowLabelMinzoom, 24);
+    }
+
+    const prev = prevProfileRef.current;
+    prevProfileRef.current = activeProfile;
+    if (!p.terrain) {
+      // Lite: flat map, no terrain.
+      if (orbitRef.current) onOrbitChangeRef.current(false);
+      if (is3DRef.current) {
+        is3DRef.current = false;
+        setIs3D(false);
+      }
+      map.setTerrain(null);
+      if (prev !== activeProfile) map.easeTo({ pitch: 0, bearing: 0, duration: 700, essential: true });
+    } else if (prev !== activeProfile && !RENDER_PROFILES[prev].terrain) {
+      // Coming back from Lite: bring the 3D view back.
+      is3DRef.current = true;
+      setIs3D(true);
+      map.setTerrain({ source: 'terrain', exaggeration: DEFAULT_EXAGGERATION });
+      map.easeTo({
+        pitch: 52,
+        bearing: Math.abs(map.getBearing()) < 0.5 ? -14 : map.getBearing(),
+        duration: 900,
+        essential: true,
+      });
+    }
+  }, [activeProfile, profile, loaded]);
+
+  /* Close the render quality menu on an outside click or Escape. */
+  useEffect(() => {
+    if (!qualityOpen) return;
+    const onDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (target && (qualityPopRef.current?.contains(target) || qualityBtnRef.current?.contains(target))) return;
+      setQualityOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setQualityOpen(false);
+    };
+    window.addEventListener('pointerdown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [qualityOpen]);
+
+  /* ------------------------------------------------------------------ */
+  /* Camera requests                                                     */
+  /* ------------------------------------------------------------------ */
+  const flyToPeak = useCallback((peak: Summit, zoom?: number) => {
+    const map = mapRef.current;
+    if (!map) return;
+    const small = isSmallScreen();
+    // The detail card sits on the left, so reserve left padding to keep the summit visible.
+    const leftPad = !small && detailOpenRef.current ? 396 : 26;
+    const bottomPad = small ? mobileDetailBottomPad() : 26;
+    map.flyTo({
+      center: [peak.lon, peak.lat],
+      zoom: zoom ?? (small ? 11.0 : 12.0),
+      pitch: is3DRef.current ? 62 : 0,
+      bearing: is3DRef.current ? -16 : 0,
+      padding: { top: 26, bottom: bottomPad, left: leftPad, right: 26 },
+      speed: 0.82,
+      curve: 1.36,
+      essential: true,
+    });
+  }, []);
+
+  /* Show coloured trails for the selected summit and load its nearby list. */
+  useEffect(() => {
+    if (!loaded) return;
+    const map = mapRef.current;
+    if (!map) return;
+    const visible = !!selected && trailsOn;
+    for (const id of TRAIL_LAYER_IDS) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', visible ? 'visible' : 'none');
+    }
+    const source = map.getSource('selected-trails') as GeoJSONSource | undefined;
+    const focusSource = map.getSource('focus-trail') as GeoJSONSource | undefined;
+    if (!selected) {
+      source?.setData(EMPTY_TRAILS as any);
+      focusSource?.setData(EMPTY_TRAILS as any);
+      trailDataRef.current = null;
+      onTrailsChangeRef.current([], 'idle');
+      return;
+    }
+    if (!trailsOn) {
+      focusSource?.setData(EMPTY_TRAILS as any);
+      return;
+    }
+
+    let cancelled = false;
+    source?.setData(EMPTY_TRAILS as any);
+    focusSource?.setData(EMPTY_TRAILS as any);
+    trailDataRef.current = null;
+    onTrailsChangeRef.current([], 'loading');
+    fetchNearbyTrails(selected)
+      .then((result) => {
+        if (cancelled) return;
+        trailDataRef.current = result;
+        const current = mapRef.current?.getSource('selected-trails') as GeoJSONSource | undefined;
+        current?.setData(result.geojson as any);
+        setTrailDataVersion((version) => version + 1);
+        onTrailsChangeRef.current(result.trails, 'ready');
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.warn('Trails could not load', err);
+        onTrailsChangeRef.current([], 'error');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selected, trailsOn, loaded]);
+
+  /* Highlight the selected trail and fit it in the visible part of the map. */
+  useEffect(() => {
+    if (!loaded) return;
+    const map = mapRef.current;
+    if (!map) return;
+    const focus = map.getSource('focus-trail') as GeoJSONSource | undefined;
+    if (!selectedTrailId || !trailsOn) {
+      focus?.setData(EMPTY_TRAILS as any);
+      return;
+    }
+    const lookup = trailDataRef.current;
+    const features = lookup
+      ? lookup.geojson.features.filter((feature) => feature.properties?.trailId === selectedTrailId)
+      : [];
+    focus?.setData({ type: 'FeatureCollection', features } as any);
+    if (!features.length) return;
+
+    let w = 180;
+    let s = 90;
+    let e = -180;
+    let n = -90;
+    for (const feature of features) {
+      const geom = feature.geometry;
+      const lines: Array<Array<[number, number]>> =
+        geom.type === 'LineString'
+          ? [geom.coordinates as Array<[number, number]>]
+          : geom.type === 'MultiLineString'
+            ? (geom.coordinates as Array<Array<[number, number]>>)
+            : [];
+      for (const line of lines) {
+        for (const [lon, lat] of line) {
+          if (lon < w) w = lon;
+          if (lon > e) e = lon;
+          if (lat < s) s = lat;
+          if (lat > n) n = lat;
+        }
+      }
+    }
+    if (w >= e || s >= n) return;
+    const small = isSmallScreen();
+    map.fitBounds(
+      [
+        [w, s],
+        [e, n],
+      ],
+      {
+        padding: small
+          ? { top: 40, bottom: mobileDetailBottomPad(), left: 24, right: 24 }
+          : { top: 60, bottom: 60, left: 410, right: 48 },
+        maxZoom: 13.8,
+        pitch: is3DRef.current ? 48 : 0,
+        bearing: is3DRef.current ? -12 : 0,
+        duration: 1200,
+        essential: true,
+      },
+    );
+  }, [selectedTrailId, trailsOn, loaded, trailDataVersion]);
+
+  useEffect(() => {
+    if (!loaded || !flyRequest) return;
+    setHover(null);
+    flyToPeak(flyRequest.peak, flyRequest.zoom);
+  }, [flyRequest, loaded, flyToPeak]);
+
+  useEffect(() => {
+    if (!loaded || !fitNonce) return;
+    const map = mapRef.current;
+    const pts = peaksRef.current;
+    if (!map || !pts.length) return;
+    setHover(null);
+    const small = isSmallScreen();
+    const bounds = boundsOf(pts);
+    // Country-scale result sets (for example the full atlas) would need a zoom
+    // below the minimum at 42° pitch and clamp into the Arctic. Fit the Canada
+    // frame instead so the whole atlas stays centred and legible.
+    const continental = bounds[1][0] - bounds[0][0] > 75 || bounds[1][1] - bounds[0][1] > 38;
+    const target = continental ? CANADA_BOUNDS : bounds;
+    map.fitBounds(target, {
+      padding: small
+        ? continental
+          ? { top: 74, bottom: 96, left: 16, right: 16 }
+          : { top: 76, bottom: 150, left: 28, right: 28 }
+        : { top: 56, bottom: 62, left: detailOpenRef.current ? 408 : 48, right: 48 },
+      pitch: is3DRef.current ? (continental ? 38 : 42) : 0,
+      bearing: is3DRef.current ? (continental ? -10 : -8) : 0,
+      maxZoom: 11.2,
+      duration: 1650,
+      essential: true,
+    });
+  }, [fitNonce, loaded]);
+
+  useEffect(() => {
+    if (!loaded || !overviewNonce) return;
+    const map = mapRef.current;
+    if (!map) return;
+    setHover(null);
+    const small = isSmallScreen();
+    map.fitBounds(CANADA_BOUNDS, {
+      padding: small ? 18 : 36,
+      pitch: is3DRef.current ? 46 : 0,
+      bearing: is3DRef.current ? -12 : 0,
+      duration: 1800,
+      essential: true,
+    });
+  }, [overviewNonce, loaded]);
+
+  /* ------------------------------------------------------------------ */
+  /* 3D toggle                                                          */
+  /* ------------------------------------------------------------------ */
+  const set3D = useCallback(
+    (on: boolean) => {
+      const map = mapRef.current;
+      if (!map || !loadedRef.current) return;
+      if (on && !profileRef.current.terrain) return;
+      is3DRef.current = on;
+      setIs3D(on);
+      setHintVisible(false);
+      if (on) {
+        map.setTerrain({ source: 'terrain', exaggeration: DEFAULT_EXAGGERATION });
+      } else {
+        if (orbitRef.current) onOrbitChangeRef.current(false);
+        map.setTerrain(null);
+      }
+      map.easeTo({
+        pitch: on ? 54 : 0,
+        bearing: on ? (Math.abs(map.getBearing()) < 0.5 ? -14 : map.getBearing()) : 0,
+        duration: 1200,
+        essential: true,
+      });
+    },
+    [],
+  );
+
+  /* ------------------------------------------------------------------ */
+  /* Orbit around the selected summit                                   */
+  /* ------------------------------------------------------------------ */
+  useEffect(() => {
+    if (!loaded || !orbit || !selected) return;
+    const map = mapRef.current;
+    if (!map) return;
+
+    if (!is3DRef.current && profileRef.current.terrain) {
+      is3DRef.current = true;
+      setIs3D(true);
+      map.setTerrain({ source: 'terrain', exaggeration: DEFAULT_EXAGGERATION });
+    }
+
+    const small = isSmallScreen();
+    const padding = small
+      ? { top: 26, bottom: mobileDetailBottomPad(), left: 26, right: 26 }
+      : { top: 26, bottom: 26, left: detailOpenRef.current ? 396 : 26, right: 26 };
+
+    // MapLibre wraps bearings to [-180, 180], so a single easeTo to +360deg is a
+    // no-op. Rotate the camera step by step instead for a slow, steady orbit.
+    let raf = 0;
+    let last = 0;
+    let started = false;
+    const spin = (now: number) => {
+      if (!last) last = now;
+      const dt = Math.min((now - last) / 1000, 0.08);
+      last = now;
+      map.setBearing(map.getBearing() - 6 * dt);
+      raf = requestAnimationFrame(spin);
+    };
+    const startSpin = () => {
+      if (started) return;
+      started = true;
+      map.off('moveend', startSpin);
+      raf = requestAnimationFrame(spin);
+    };
+    const fallback = window.setTimeout(startSpin, 1000);
+    map.on('moveend', startSpin);
+    map.easeTo({
+      center: [selected.lon, selected.lat],
+      zoom: Math.max(map.getZoom(), small ? 10.0 : 10.7),
+      pitch: is3DRef.current ? 64 : 0,
+      padding,
+      duration: 850,
+      essential: true,
+    });
+
+    const stopOrbit = () => onOrbitChangeRef.current(false);
+    map.on('mousedown', stopOrbit);
+    map.on('touchstart', stopOrbit);
+    map.on('wheel', stopOrbit);
+    setHintVisible(false);
+
+    return () => {
+      window.clearTimeout(fallback);
+      map.off('moveend', startSpin);
+      cancelAnimationFrame(raf);
+      map.off('mousedown', stopOrbit);
+      map.off('touchstart', stopOrbit);
+      map.off('wheel', stopOrbit);
+      map.stop();
+    };
+  }, [orbit, selected, loaded]);
+
+  const resetNorth = () => {
+    if (orbit) onOrbitChange(false);
+    mapRef.current?.easeTo({ bearing: 0, pitch: is3DRef.current ? 52 : 0, duration: 800, essential: true });
+    setHintVisible(false);
+  };
+  const chooseRenderMode = (mode: RenderMode) => {
+    setRenderMode(mode);
+    saveRenderMode(mode);
+    setQualityOpen(false);
+    setHintVisible(false);
+  };
+  const qualityTitle = renderMode === 'auto' ? `Auto (${RENDER_PROFILES[autoProfile].label} on this device)` : profile.label;
+  const zoomBy = (delta: number) => {
+    mapRef.current?.zoomTo(mapRef.current.getZoom() + delta, { duration: 380 });
+    setHintVisible(false);
+  };
+  const showOverview = () => {
+    setHintVisible(false);
+    setHover(null);
+    onOverview();
+  };
+
+  const hoverColor = hover ? elevationColor(hover.peak.ele) : PEAK_COLORS.mid;
+  const hoverMeta = useMemo(() => {
+    if (!hover) return '';
+    const parts = [hover.peak.region, hover.peak.country].filter(Boolean);
+    return parts.join(', ');
+  }, [hover]);
+
+  return (
+    <section className={`map-panel${detailOpen ? ' has-detail' : ''}`} aria-label="3D summit map">
+      <div ref={containerRef} className="map-canvas" />
+
+      {/* Loading veil */}
+      <div className={`map-loader${loaded ? ' is-done' : ''}`} aria-live="polite">
+        <div className="loader-card">
+          <span className="loader-kicker">Many Peaks Canada</span>
+          <span className="loader-title">{mapError ?? 'Raising the relief'}</span>
+          {!mapError && (
+            <span className="loader-bar">
+              <i />
+            </span>
+          )}
+        </div>
+      </div>
+
+      {!mapError && (
+        <>
+          {empty && (
+            <div className="map-empty" role="status">
+              <strong>No summits match</strong>
+              <span>Change your search or filters to see summits again.</span>
+              <button type="button" onClick={onResetFilters}>
+                Reset filters
+              </button>
+            </div>
+          )}
+
+          <button type="button" className="mobile-browse-btn" onClick={onBrowse}>
+            <Menu size={16} />
+            <span>Explore summits</span>
+          </button>
+
+          <button
+            type="button"
+            className="map-random"
+            onClick={() => {
+              setHintVisible(false);
+              onRandom();
+            }}
+            disabled={!canRandom}
+            title="Fly to a random summit in the current results"
+          >
+            <Dices size={15} />
+            <span>Random summit</span>
+          </button>
+
+          {/* Hover tooltip */}
+          {hover && (
+            <div className="map-tooltip" style={{ left: hover.x, top: hover.y }} role="status">
+              <span className="tooltip-dot" style={{ background: hoverColor }} />
+              <span className="tooltip-copy">
+                <strong>{hover.peak.name}</strong>
+                <span>
+                  {hover.peak.ele.toLocaleString('en-US')} m
+                  {hoverMeta ? ` · ${hoverMeta}` : ''}
+                </span>
+              </span>
+            </div>
+          )}
+
+          {hintVisible && !detailOpen && (
+            <div className="map-hint" aria-hidden="true">
+              Drag to orbit <span>·</span> Scroll to zoom <span>·</span> Click a summit
+            </div>
+          )}
+
+          <div className="map-legend" aria-label="Elevation colour legend">
+            <span className="legend-title">Elevation</span>
+            <ul>
+              {ELEVATION_LEGEND.map((item) => (
+                <li key={item.label}>
+                  <span className="legend-dot" style={{ background: item.color }} />
+                  {item.label}
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="map-credit">
+            © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>{' '}
+            · <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a> · Relief:{' '}
+            <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noreferrer">Mapzen</a>
+          </div>
+
+          <div className="map-controls" role="group" aria-label="Map controls">
+            <button type="button" onClick={showOverview} title="Show all of Canada" aria-label="Overview">
+              <Maximize2 size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={() => set3D(!is3D)}
+              className={is3D ? 'is-active' : ''}
+              title={
+                !profile.terrain
+                  ? '3D is off in Lite render quality'
+                  : is3D
+                    ? 'Switch to flat map'
+                    : 'Switch to 3D terrain'
+              }
+              aria-label={
+                !profile.terrain
+                  ? '3D is off in Lite render quality'
+                  : is3D
+                    ? 'Switch to flat map'
+                    : 'Switch to 3D terrain'
+              }
+              aria-pressed={is3D}
+              disabled={!profile.terrain}
+            >
+              <span className="toggle-3d">{is3D ? '3D' : '2D'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={resetNorth}
+              title="Reset north"
+              aria-label="Reset north"
+              className="compass-btn"
+            >
+              <span className="compass-needle" ref={needleRef}>
+                <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+                  <path d="M10 2.2 14.1 14.6 10 12.2 5.9 14.6 10 2.2Z" fill="currentColor" />
+                </svg>
+              </span>
+            </button>
+            <button
+              type="button"
+              ref={qualityBtnRef}
+              onClick={() => setQualityOpen((open) => !open)}
+              className={qualityOpen ? 'is-active' : ''}
+              title={`Render quality: ${qualityTitle}`}
+              aria-label={`Render quality: ${qualityTitle}`}
+              aria-expanded={qualityOpen}
+              aria-haspopup="menu"
+            >
+              <Gauge size={16} />
+            </button>
+            <span className="controls-divider" />
+            <button type="button" onClick={() => zoomBy(1)} title="Zoom in" aria-label="Zoom in">
+              <Plus size={17} />
+            </button>
+            <button type="button" onClick={() => zoomBy(-1)} title="Zoom out" aria-label="Zoom out">
+              <Minus size={17} />
+            </button>
+            {qualityOpen && (
+              <div className="quality-pop" role="menu" aria-label="Render quality" ref={qualityPopRef}>
+                <span className="quality-title">Render quality</span>
+                {RENDER_MODE_OPTIONS.map((mode) => {
+                  const option = mode === 'auto' ? RENDER_PROFILES[autoProfile] : RENDER_PROFILES[mode];
+                  const active = renderMode === mode;
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={active}
+                      className={`quality-option${active ? ' is-active' : ''}`}
+                      onClick={() => chooseRenderMode(mode)}
+                    >
+                      <span className="quality-copy">
+                        <strong>{mode === 'auto' ? `Auto · ${option.label}` : option.label}</strong>
+                        <span>{mode === 'auto' ? `For this device: ${option.hint}` : option.hint}</span>
+                      </span>
+                      <span className="quality-check">{active && <Check size={13} strokeWidth={2.6} />}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
