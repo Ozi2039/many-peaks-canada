@@ -102,7 +102,7 @@ export default function App() {
         if (alive) setAtlas(buildAtlas(peaks));
       })
       .catch((err: unknown) => {
-        if (alive) setError(err instanceof Error ? err.message : 'The atlas data could not load.');
+        if (alive) setError(err instanceof Error ? err.message : 'The summit data could not load.');
       });
     return () => {
       alive = false;
@@ -119,7 +119,7 @@ export default function App() {
             <p className="boot-error">{error} Check your connection and reload the page.</p>
           ) : (
             <>
-              <span className="boot-sub">Loading the summit atlas</span>
+              <span className="boot-sub">Loading Canadian summits</span>
               <span className="boot-bar" aria-hidden="true">
                 <i />
               </span>

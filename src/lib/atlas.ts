@@ -62,7 +62,7 @@ export function unpackAtlas(packed: PackedAtlas): Summit[] {
 export async function loadAtlas(): Promise<Summit[]> {
   const response = await fetch(`${import.meta.env.BASE_URL}data/peaks.json`);
   if (!response.ok) {
-    throw new Error(`Atlas data failed to load (${response.status}).`);
+    throw new Error(`Summit data failed to load (${response.status}).`);
   }
   const packed = (await response.json()) as PackedAtlas;
   return unpackAtlas(packed);

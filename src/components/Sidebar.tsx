@@ -94,7 +94,7 @@ export function Sidebar({
     <aside className={`sidebar${open ? ' is-open' : ''}`} aria-label="Summit browser">
       <header className="brand-row">
         <div className="brand-id">
-          <BrandMark />
+          <BrandMark size={32} />
           <div className="brand-copy">
             <span className="brand-name">Many Peaks</span>
             <span className="brand-sub">Canada</span>
@@ -116,15 +116,14 @@ export function Sidebar({
         </div>
       </header>
 
-      <section className="hero">
+      <section className="sidebar-kicker" aria-label="Coverage">
         <p className="eyebrow">
           <span className="eyebrow-mark" />
           Canada · 1,000 m and above
         </p>
-        <h1>Summit atlas</h1>
       </section>
 
-      <section className="stat-strip" aria-label="Atlas at a glance">
+      <section className="stat-strip" aria-label="Canada summits at a glance">
         <div className="stat">
           <span className="stat-num">{fmtInt(totalCount)}</span>
           <span className="stat-label">Summits</span>
