@@ -34,9 +34,10 @@ jobs:
             assets/geist-mono-symbols2-wght-normal-CO5SzqOn.woff2
             assets/geist-mono-vietnamese-wght-normal-DadHysG0.woff2
             assets/geist-vietnamese-wght-normal-6IgcOCM7.woff2
-            assets/index-Bx-h7hll.css
-            assets/index-b_GJU6vk.js
+            assets/index-Dp1KJnHC.css
+            assets/index-ClraQv2H.js
             data/peaks.json
+            data/routes.json
             index.html
             maplibre-gl-worker.mjs
           )
@@ -46,6 +47,7 @@ jobs:
           done
           test -s index.html
           test "$(wc -c < data/peaks.json)" -gt 900000
+          test "$(wc -c < data/routes.json)" -gt 500000
           echo "all files downloaded"
       - name: Commit site
         run: |
