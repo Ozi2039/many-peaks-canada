@@ -53,6 +53,17 @@ export const TERRAIN_SOURCE = {
 
 export const DEFAULT_EXAGGERATION = 1.32;
 
+/** Aerial imagery used by the satellite base-map option. */
+export const SATELLITE_SOURCE = {
+  type: 'raster' as const,
+  tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+  tileSize: 256,
+  maxzoom: 18,
+  attribution: 'Imagery: Esri, Maxar, Earthstar Geographics, and the GIS User Community',
+};
+
+export const SATELLITE_LAYER_ID = 'satellite-imagery';
+
 export const HILLSHADE_LAYER_ID = 'relief-hillshade';
 export const LOW_LABEL_LAYER_ID = 'summit-labels-low';
 export const LOW_LABEL_MINZOOM = 10.4;
@@ -173,6 +184,7 @@ export function buildMapStyle(): StyleSpecification {
 
   // Extra sources used by the summit atlas.
   style.sources.terrain = TERRAIN_SOURCE;
+  style.sources.satellite = SATELLITE_SOURCE;
   style.sources.summits = {
     type: 'geojson',
     data: EMPTY_FC,
@@ -335,6 +347,23 @@ export function buildMapStyle(): StyleSpecification {
         break;
     }
   }
+
+  // Satellite imagery covers the vector fills and roads but stays below the
+  // place labels, trails and summit markers. It is off until the user asks for it.
+  const satelliteLayer: Record<string, any> = {
+    id: SATELLITE_LAYER_ID,
+    type: 'raster',
+    source: 'satellite',
+    layout: { visibility: 'none' },
+    paint: {
+      'raster-opacity': 1,
+      'raster-fade-duration': 180,
+      'raster-resampling': 'linear',
+    },
+  };
+  const firstLabelIndex = style.layers.findIndex((l) => l.id === 'waterway_line_label');
+  if (firstLabelIndex >= 0) style.layers.splice(firstLabelIndex, 0, satelliteLayer);
+  else style.layers.push(satelliteLayer);
 
   // Coloured trails sit above roads and below labels. The GeoJSON source is
   // filled from nearby OpenFreeMap vector tiles when a summit is selected.

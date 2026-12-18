@@ -1140,17 +1140,23 @@ a {
   display: none;
 }
 
-/* Top-right floating action */
-.map-random {
+/* Top-right floating actions */
+.map-top-actions {
   position: absolute;
   top: 20px;
   right: 20px;
   z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.map-layer-toggle,
+.map-random {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   height: 40px;
-  padding: 0 16px 0 14px;
   color: var(--ink);
   font-size: 11.5px;
   font-weight: 600;
@@ -1162,21 +1168,46 @@ a {
   box-shadow: var(--shadow-float);
   -webkit-backdrop-filter: blur(16px) saturate(1.15);
   backdrop-filter: blur(16px) saturate(1.15);
-  transition: transform 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+  transition: transform 0.2s ease, background 0.2s ease, box-shadow 0.2s ease, color 0.2s ease;
 }
 
+.map-layer-toggle {
+  padding: 0 15px 0 13px;
+}
+
+.map-random {
+  padding: 0 16px 0 14px;
+}
+
+.map-layer-toggle svg,
 .map-random svg {
   color: var(--accent-deep);
 }
 
+.map-layer-toggle:hover,
 .map-random:hover:not(:disabled) {
   background: rgba(252, 250, 245, 0.97);
   box-shadow: 0 22px 40px -24px rgba(25, 22, 17, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.6);
   transform: translateY(-1px);
 }
 
+.map-layer-toggle:active,
 .map-random:active:not(:disabled) {
   transform: translateY(0);
+}
+
+.map-layer-toggle.is-active {
+  color: #f8f4ec;
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.map-layer-toggle.is-active svg {
+  color: #f8f4ec;
+}
+
+.map-layer-toggle.is-active:hover {
+  background: #303832;
 }
 
 .map-random:disabled {
@@ -2355,7 +2386,7 @@ a {
     max-height: calc(100% - 32px);
   }
 
-  .map-random {
+  .map-top-actions {
     top: 16px;
     right: 16px;
   }
@@ -2513,7 +2544,7 @@ a {
     padding-bottom: 4px;
   }
 
-  .map-random {
+  .map-top-actions {
     top: 14px;
   }
 }
@@ -2612,7 +2643,7 @@ a {
     font-size: 21px;
   }
 
-  .map-random {
+  .map-top-actions {
     top: 12px;
     right: 12px;
   }
@@ -2802,9 +2833,24 @@ a {
     display: none;
   }
 
-  .map-random {
+  .map-top-actions {
     top: max(16px, env(safe-area-inset-top));
     right: 14px;
+    gap: 6px;
+  }
+
+  .map-layer-toggle {
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+  }
+
+  .map-layer-toggle span {
+    display: none;
+  }
+
+  .map-random {
     height: 44px;
     padding: 0 15px 0 13px;
     font-size: 11.5px;
@@ -2994,6 +3040,7 @@ a {
 /* Touch devices: skip the backdrop blur over the moving map. The panels are
    almost opaque already, and the blur reads back the map on every frame. */
 @media (hover: none) and (pointer: coarse) {
+  .map-layer-toggle,
   .map-random,
   .map-tooltip,
   .map-hint,

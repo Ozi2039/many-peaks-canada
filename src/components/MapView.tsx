@@ -6,7 +6,7 @@ import {
   type Map as MapLibreMap,
   type MapMouseEvent,
 } from 'maplibre-gl';
-import { Check, Dices, Gauge, Maximize2, Menu, Minus, Plus } from 'lucide-react';
+import { Check, Dices, Gauge, Maximize2, Menu, Minus, Plus, Satellite } from 'lucide-react';
 import type { Feature, FeatureCollection, Point } from 'geojson';
 import type { NearbyTrail, Summit, TrailStatus } from '../types';
 import { fetchNearbyTrails, type TrailLookup } from '../lib/trails';
@@ -18,6 +18,7 @@ import {
   HILLSHADE_LAYER_ID,
   LOW_LABEL_LAYER_ID,
   PEAK_COLORS,
+  SATELLITE_LAYER_ID,
   SKY_OFF,
   SKY_STYLE,
   TRAIL_LAYER_IDS,
@@ -264,6 +265,7 @@ export function MapView({
   const profileRef = useRef(profile);
   profileRef.current = profile;
   const [is3D, setIs3D] = useState(() => profileRef.current.terrain);
+  const [satellite, setSatellite] = useState(false);
   const [qualityOpen, setQualityOpen] = useState(false);
   const qualityPopRef = useRef<HTMLDivElement | null>(null);
   const qualityBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -547,6 +549,14 @@ export function MapView({
       });
     }
   }, [activeProfile, profile, loaded]);
+
+  /* Switch the base map between the paper atlas and aerial imagery. */
+  useEffect(() => {
+    if (!loaded) return;
+    const map = mapRef.current;
+    if (!map || !map.getLayer(SATELLITE_LAYER_ID)) return;
+    map.setLayoutProperty(SATELLITE_LAYER_ID, 'visibility', satellite ? 'visible' : 'none');
+  }, [satellite, loaded]);
 
   /* Close the render quality menu on an outside click or Escape. */
   useEffect(() => {
@@ -897,19 +907,36 @@ export function MapView({
             <span>Explore summits</span>
           </button>
 
-          <button
-            type="button"
-            className="map-random"
-            onClick={() => {
-              setHintVisible(false);
-              onRandom();
-            }}
-            disabled={!canRandom}
-            title="Fly to a random summit in the current results"
-          >
-            <Dices size={15} />
-            <span>Random summit</span>
-          </button>
+          <div className="map-top-actions">
+            <button
+              type="button"
+              className={`map-layer-toggle${satellite ? ' is-active' : ''}`}
+              onClick={() => {
+                setSatellite((on) => !on);
+                setHintVisible(false);
+                setHover(null);
+              }}
+              aria-pressed={satellite}
+              title={satellite ? 'Switch to map view' : 'Switch to satellite view'}
+              aria-label={satellite ? 'Switch to map view' : 'Switch to satellite view'}
+            >
+              <Satellite size={15} />
+              <span>Satellite</span>
+            </button>
+            <button
+              type="button"
+              className="map-random"
+              onClick={() => {
+                setHintVisible(false);
+                onRandom();
+              }}
+              disabled={!canRandom}
+              title="Fly to a random summit in the current results"
+            >
+              <Dices size={15} />
+              <span>Random summit</span>
+            </button>
+          </div>
 
           {/* Hover tooltip */}
           {hover && (
@@ -945,7 +972,17 @@ export function MapView({
 
           <div className="map-credit">
             © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>{' '}
-            · <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a> · Relief:{' '}
+            · <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a> ·{' '}
+            {satellite && (
+              <>
+                Imagery:{' '}
+                <a href="https://www.esri.com/" target="_blank" rel="noreferrer">
+                  Esri, Maxar, Earthstar Geographics, GIS User Community
+                </a>{' '}
+                ·{' '}
+              </>
+            )}
+            Relief:{' '}
             <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noreferrer">Mapzen</a>
           </div>
 

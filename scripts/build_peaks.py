@@ -31,6 +31,10 @@ MIN_ELE = 1000.0
 MAX_ELE = 6300.0  # Mount Logan is 5,959 m; anything higher is a data error
 TARGET_COUNTRY = "Canada"
 
+# Some OSM summits in the Rockies carry only the French range name instead of
+# their own name. Replace those generic labels with numbered placeholder names.
+GENERIC_RANGE_NAMES = {"montagnes rocheuses", "rocky mountains"}
+
 # Summits that are missing or mislabeled in OpenStreetMap. Each one is a
 # well-known high point verified against Wikipedia / Wikidata.
 CURATED = [
@@ -251,6 +255,15 @@ def write_atlas(peaks):
     os.makedirs(os.path.dirname(OUT_PATH), exist_ok=True)
     with open(OUT_PATH, "w", encoding="utf-8") as f:
         json.dump(packed, f, ensure_ascii=False, separators=(",", ":"))
+
+
+def number_generic_range_peaks(peaks):
+    """Give summits named only after a mountain range a unique placeholder name."""
+    targets = [p for p in peaks if (p.get("name") or "").strip().casefold() in GENERIC_RANGE_NAMES]
+    targets.sort(key=lambda p: (-p["ele"], p["lat"], p["lon"], p["id"]))
+    for i, p in enumerate(targets, 1):
+        p["name"] = f"Unnamed peak {i}"
+    return len(targets)
 
 
 def haversine_km(lat1, lon1, lat2, lon2):
@@ -655,6 +668,7 @@ def main():
 
     # Final filter after rounding and dedupe safety. Only Canadian summits are kept.
     peaks = [p for p in peaks if p["ele"] >= MIN_ELE and p["ele"] <= MAX_ELE and p["country"] == TARGET_COUNTRY]
+    renamed_generic = number_generic_range_peaks(peaks)
     peaks.sort(key=lambda p: (-p["ele"], p["name"].lower(), p["lat"], p["lon"]))
     ids = Counter(p["id"] for p in peaks)
     assert all(v == 1 for v in ids.values()), "duplicate ids"
@@ -669,7 +683,7 @@ def main():
     ranges = sum(1 for p in peaks if p["range"])
     print(f"\nTOTAL peaks: {len(peaks)} | bytes={os.path.getsize(OUT_PATH):,}")
     print("countries:", dict(by_country.most_common()))
-    print("bands:", dict(by_band), "| unnamed:", unnamed, "| volcanoes:", volcanoes, "| with range:", ranges)
+    print("bands:", dict(by_band), "| unnamed:", unnamed, "| numbered placeholders:", renamed_generic, "| volcanoes:", volcanoes, "| with range:", ranges)
     print("\nTop 20:")
     for i, p in enumerate(peaks[:20], 1):
         print(f" {i:2d}. {p['name']} — {p['ele']} m — {p['region']}, {p['country']} [{p['source']}] range={p['range']}")
