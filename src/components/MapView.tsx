@@ -225,6 +225,19 @@ setWorkerUrl(`${import.meta.env.BASE_URL}maplibre-gl-worker.mjs`);
 
 const DOT_LAYERS = ['summits-dot-low', 'summits-dot-base', 'summits-dot-mid', 'summits-dot-major'];
 
+/* Close to a selected summit, show only local neighbours so the tilted view
+   keeps its horizon clear. Zoom out again to see the full atlas. */
+const FOCUS_MIN_ZOOM = 10;
+const FOCUS_RADIUS_KM = 8;
+
+function distanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const toRad = Math.PI / 180;
+  const dLat = (lat2 - lat1) * toRad;
+  const dLon = (lon2 - lon1) * toRad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * toRad) * Math.cos(lat2 * toRad) * Math.sin(dLon / 2) ** 2;
+  return 12742 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
 const isSmallScreen = () => typeof window !== 'undefined' && window.innerWidth <= 820;
 const isCoarsePointer = () =>
   typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches ?? false);
@@ -280,6 +293,8 @@ export function MapView({
   const hoverPosRef = useRef({ x: 0, y: 0 });
   const [hoverPeak, setHoverPeak] = useState<Summit | null>(null);
   const [hintVisible, setHintVisible] = useState(true);
+  const [focusLocal, setFocusLocal] = useState(false);
+  const focusLocalRef = useRef(false);
 
   // Latest values available to map event handlers and async effects.
   const peaksRef = useRef(peaks);
@@ -561,18 +576,44 @@ export function MapView({
   /* ------------------------------------------------------------------ */
   /* Sync data and selection into the map sources                       */
   /* ------------------------------------------------------------------ */
+  const visiblePeaks = useMemo(() => {
+    if (!selected || !focusLocal) return peaks;
+    return peaks.filter(
+      (p) =>
+        p.id !== selected.id &&
+        distanceKm(p.lat, p.lon, selected.lat, selected.lon) <= FOCUS_RADIUS_KM,
+    );
+  }, [peaks, selected, focusLocal]);
+
+  useEffect(() => {
+    if (!loaded) return;
+    const map = mapRef.current;
+    if (!map) return;
+    const syncFocus = () => {
+      const next = !!selectedRef.current && map.getZoom() >= FOCUS_MIN_ZOOM;
+      if (next === focusLocalRef.current) return;
+      focusLocalRef.current = next;
+      setFocusLocal(next);
+    };
+    syncFocus();
+    map.on('zoom', syncFocus);
+    return () => {
+      map.off('zoom', syncFocus);
+    };
+  }, [selected, loaded]);
+
   useEffect(() => {
     if (!loaded) return;
     const source = mapRef.current?.getSource('summits') as GeoJSONSource | undefined;
     if (!source) return;
-    if (lastPeaksRef.current === peaks) return;
+    if (lastPeaksRef.current === visiblePeaks) return;
     // Coalesce quick filter changes (for example typing a search) into one update.
     const timer = window.setTimeout(() => {
-      lastPeaksRef.current = peaks;
-      source.setData(collectionFor(peaks));
+      lastPeaksRef.current = visiblePeaks;
+      source.setData(collectionFor(visiblePeaks));
     }, 140);
     return () => window.clearTimeout(timer);
-  }, [peaks, loaded]);
+  }, [visiblePeaks, loaded]);
 
   useEffect(() => {
     if (!loaded) return;
