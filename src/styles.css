@@ -2422,7 +2422,7 @@ a {
 
 .trail-stats {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr 1fr;
   margin-top: 14px;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
@@ -2432,22 +2432,24 @@ a {
   display: flex;
   flex-direction: column;
   gap: 3px;
+  min-width: 0;
   padding: 11px 0 10px;
 }
 
 .trail-stat + .trail-stat {
-  padding-left: 12px;
+  padding-left: 10px;
   border-left: 1px solid var(--line);
 }
 
 .trail-stat-num {
   color: var(--ink);
   font-family: var(--sans);
-  font-size: 26px;
+  font-size: 23px;
   font-weight: 350;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.035em;
   line-height: 1;
+  white-space: nowrap;
 }
 
 .trail-stat-label {

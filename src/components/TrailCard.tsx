@@ -1,6 +1,7 @@
 import { ArrowLeft, ExternalLink, MapPin, Play, Square, X } from 'lucide-react';
 import type { NearbyTrail, Summit } from '../types';
 import { fmtCoord, fmtTrailDistance } from '../lib/format';
+import { estimateTrailMinutes, fmtTrailTime, trailLevel } from '../lib/trailInfo';
 
 interface TrailCardProps {
   trail: NearbyTrail;
@@ -39,6 +40,8 @@ export function TrailCard({ trail, peak, walking, onWalkToggle, onBack, onClose 
   const waysLabel = `${trail.count} mapped ${trail.count === 1 ? 'way' : 'ways'}`;
   const nearestLabel = trail.unnamed ? 'Nearest point' : 'From summit';
   const lengthLabel = trail.unnamed ? 'Total length' : 'Trail length';
+  const level = trailLevel(trail);
+  const timeLabel = fmtTrailTime(estimateTrailMinutes(trail));
 
   return (
     <aside className="detail-card trail-card" aria-label={`Trail profile: ${trail.name}`}>
@@ -69,7 +72,10 @@ export function TrailCard({ trail, peak, walking, onWalkToggle, onBack, onClose 
         )}
       </p>
 
-      <div className="trail-stats" aria-label={`${fmtTrailDistance(trail.distanceKm)} from summit, ${fmtTrailDistance(trail.lengthKm)} long`}>
+      <div
+        className="trail-stats"
+        aria-label={`${fmtTrailDistance(trail.distanceKm)} from summit, ${fmtTrailDistance(trail.lengthKm)} long, about ${timeLabel} one way, ${level} difficulty`}
+      >
         <div className="trail-stat">
           <span className="trail-stat-num">{fmtTrailDistance(trail.distanceKm)}</span>
           <span className="trail-stat-label">{nearestLabel}</span>
@@ -77,6 +83,10 @@ export function TrailCard({ trail, peak, walking, onWalkToggle, onBack, onClose 
         <div className="trail-stat">
           <span className="trail-stat-num">{fmtTrailDistance(trail.lengthKm)}</span>
           <span className="trail-stat-label">{lengthLabel}</span>
+        </div>
+        <div className="trail-stat">
+          <span className="trail-stat-num">{timeLabel}</span>
+          <span className="trail-stat-label">Est. time · one way</span>
         </div>
       </div>
 
@@ -105,9 +115,13 @@ export function TrailCard({ trail, peak, walking, onWalkToggle, onBack, onClose 
           <dt>Official route</dt>
           <dd>{official}</dd>
         </div>
+        <div>
+          <dt>Difficulty</dt>
+          <dd>{level}</dd>
+        </div>
         {trail.difficulty && (
           <div>
-            <dt>Difficulty</dt>
+            <dt>Trail grade</dt>
             <dd>{trail.difficulty}</dd>
           </div>
         )}

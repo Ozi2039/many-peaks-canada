@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { loadPeakPhoto, type PeakPhoto } from '../lib/photo';
 import { fmtDaylight, fmtSunTime, getSunTimes } from '../lib/sun';
+import { estimateTrailMinutes, fmtTrailTime, trailLevel } from '../lib/trailInfo';
 import type { NearbyTrail, Summit, TrailStatus } from '../types';
 import {
   elevationPct,
@@ -353,25 +354,29 @@ export function DetailCard({
         {listedTrails.length > 0 && (
           <>
             <ul className="trail-list">
-              {listedTrails.map((trail) => (
-                <li key={trail.id}>
-                  <button type="button" className="trail-row" onClick={() => onChooseTrail(trail)}>
-                    <span className="trail-swatch" style={{ background: trail.color }} />
-                    <span className="trail-copy">
-                      <span className="trail-name-row">
-                        <strong>{trail.name}</strong>
-                        {trail.reachesSummit && <span className="trail-summit-tag">Summit</span>}
+              {listedTrails.map((trail) => {
+                const level = trailLevel(trail);
+                const time = fmtTrailTime(estimateTrailMinutes(trail));
+                return (
+                  <li key={trail.id}>
+                    <button type="button" className="trail-row" onClick={() => onChooseTrail(trail)}>
+                      <span className="trail-swatch" style={{ background: trail.color }} />
+                      <span className="trail-copy">
+                        <span className="trail-name-row">
+                          <strong>{trail.name}</strong>
+                          {trail.reachesSummit && <span className="trail-summit-tag">Summit</span>}
+                        </span>
+                        <span>
+                          {trail.unnamed
+                            ? `${trail.count} ${trail.count === 1 ? 'way' : 'ways'} · ${level} · ${time} · nearest ${fmtTrailDistance(trail.distanceKm)}`
+                            : `${trail.kind} · ${level} · ${time} · ${fmtTrailDistance(trail.distanceKm)} away · ${fmtTrailDistance(trail.lengthKm)}`}
+                        </span>
                       </span>
-                      <span>
-                        {trail.unnamed
-                          ? `${trail.count} ${trail.count === 1 ? 'way' : 'ways'} · nearest ${fmtTrailDistance(trail.distanceKm)} · ${fmtTrailDistance(trail.lengthKm)} total`
-                          : `${trail.kind}${trail.difficulty ? ` · ${trail.difficulty}` : ''} · ${fmtTrailDistance(trail.distanceKm)} away · ${fmtTrailDistance(trail.lengthKm)} long`}
-                      </span>
-                    </span>
-                    <ChevronRight size={14} className="trail-row-chevron" aria-hidden="true" />
-                  </button>
-                </li>
-              ))}
+                      <ChevronRight size={14} className="trail-row-chevron" aria-hidden="true" />
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
             {moreTrails > 0 && (
               <p className="trails-note">
