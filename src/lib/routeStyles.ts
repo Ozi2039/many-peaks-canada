@@ -15,6 +15,16 @@ export const ROUTE_STYLE_DEFINITIONS = [
   { value: 'snow', key: 'snow', token: 'Snow' },
   { value: 'ice', key: 'ice', token: 'Ice' },
   { value: 'mixed', key: 'mixed', token: 'Mixed' },
+  { value: 'cross-country', key: 'crossCountry', token: 'Cross-country' },
+  { value: 'all-mountain', key: 'allMountain', token: 'All-mountain' },
+  { value: 'enduro', key: 'enduro', token: 'Enduro' },
+  { value: 'downhill', key: 'downhill', token: 'Downhill' },
+  { value: 'freeride', key: 'freeride', token: 'Freeride' },
+  { value: 'northshore', key: 'northshore', token: 'Northshore' },
+  { value: 'trail', key: 'trail', token: 'Trail' },
+  { value: 'uphill', key: 'uphill', token: 'Uphill' },
+  { value: 'dirt-jump', key: 'dirtJump', token: 'Dirt jump' },
+  { value: 'trials', key: 'trials', token: 'Trials' },
 ] as const;
 
 const TOKEN_VALUES: Record<string, string[]> = {};

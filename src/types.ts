@@ -23,7 +23,7 @@ export interface Summit {
 export type ElevationBand = 'all' | 'under1000' | '1000' | '2000' | '3000' | '4000' | '5000';
 export type SortMode = 'high' | 'low' | 'az' | 'near';
 export type TrailStatus = 'idle' | 'loading' | 'ready' | 'error';
-export type RouteActivity = 'hike' | 'rock' | 'ice' | 'mixed' | 'ski' | 'mountaineering';
+export type RouteActivity = 'hike' | 'rock' | 'ice' | 'mixed' | 'ski' | 'mountaineering' | 'mtb';
 export type RouteSource = 'osm' | 'openbeta' | 'mountainproject' | 'fqme' | 'escaladequebec';
 
 export interface NearbyTrail {
@@ -31,7 +31,7 @@ export interface NearbyTrail {
   name: string;
   kind: string;
   color: string;
-  /** Route type: hiking trail, rock/ice climb, ski tour, or mountaineering route. */
+  /** Route type: hiking trail, rock/ice climb, ski tour, mountain bike route, or mountaineering route. */
   activity: RouteActivity;
   /** Where the route data came from. */
   source: RouteSource;

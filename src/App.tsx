@@ -31,9 +31,11 @@ const ROUTE_GRADE_GROUP: Record<string, string> = {
   mixed: 'Mixed',
   ski: 'Ski',
   mountaineering: 'Alpine',
+  mtb: 'MTB',
 };
-const ROUTE_GRADE_ORDER: Record<string, number> = { rock: 0, ice: 1, mixed: 2, ski: 3, mountaineering: 4 };
+const ROUTE_GRADE_ORDER: Record<string, number> = { rock: 0, ice: 1, mixed: 2, ski: 3, mountaineering: 4, mtb: 5 };
 const SKI_GRADE_ORDER = ['Novice', 'Easy', 'Intermediate', 'Advanced', 'Expert', 'Freeride'];
+const MTB_GRADE_ORDER = ['White', 'Green', 'Blue', 'Black', 'Double black'];
 
 function gradeLabel(grade: string): string {
   const first = grade.split(';').map((part) => part.trim()).filter(Boolean)[0] ?? grade;
@@ -46,6 +48,9 @@ function gradeSort(activity: string, a: string, b: string): number {
   if (b === '__none__') return -1;
   if (activity === 'ski') {
     return SKI_GRADE_ORDER.indexOf(a) - SKI_GRADE_ORDER.indexOf(b) || a.localeCompare(b);
+  }
+  if (activity === 'mtb') {
+    return MTB_GRADE_ORDER.indexOf(a) - MTB_GRADE_ORDER.indexOf(b) || a.localeCompare(b);
   }
   if (activity === 'rock') {
     const num = (grade: string) => {
@@ -249,7 +254,8 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
       routeActivityParam === 'ice' ||
       routeActivityParam === 'mixed' ||
       routeActivityParam === 'ski' ||
-      routeActivityParam === 'mountaineering'
+      routeActivityParam === 'mountaineering' ||
+      routeActivityParam === 'mtb'
         ? routeActivityParam
         : 'all';
     const routeRegionValue = params.get('rregion') ?? 'all';
@@ -523,6 +529,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
       mixed: 0,
       ski: 0,
       mountaineering: 0,
+      mtb: 0,
     };
     for (const route of routeScoped) counts[route.activity]++;
     return counts;

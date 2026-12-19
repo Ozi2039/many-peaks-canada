@@ -63,6 +63,7 @@ export const ROUTE_ACTIVITY_LABELS: Record<string, string> = {
   mixed: 'Mixed climbing',
   ski: 'Backcountry skiing',
   mountaineering: 'Mountaineering',
+  mtb: 'Mountain biking',
 };
 
 export const ROUTE_KIND_LABELS: Record<string, string> = {
@@ -71,6 +72,7 @@ export const ROUTE_KIND_LABELS: Record<string, string> = {
   mixed: 'Mixed route',
   ski: 'Ski tour',
   mountaineering: 'Mountaineering route',
+  mtb: 'Mountain bike route',
 };
 
 export const ROUTE_COLORS: Record<string, string> = {
@@ -79,6 +81,7 @@ export const ROUTE_COLORS: Record<string, string> = {
   mixed: '#0f766e',
   ski: '#2563eb',
   mountaineering: '#b91c1c',
+  mtb: '#16a34a',
 };
 
 export const SELECTED_TRAIL_LAYER_IDS = [

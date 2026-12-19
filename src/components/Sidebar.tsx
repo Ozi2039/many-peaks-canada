@@ -27,6 +27,7 @@ const ROUTE_OPTIONS: Array<{ value: RouteActivity | 'all'; key: string }> = [
   { value: 'ice', key: 'ice' },
   { value: 'mixed', key: 'mixed' },
   { value: 'ski', key: 'ski' },
+  { value: 'mtb', key: 'mtb' },
   { value: 'mountaineering', key: 'mountaineering' },
 ];
 
@@ -36,6 +37,7 @@ const GRADE_GROUP_KEYS: Record<string, string> = {
   Mixed: 'grade.group.mixed',
   Ski: 'grade.group.ski',
   Alpine: 'grade.group.mountaineering',
+  MTB: 'grade.group.mtb',
 };
 
 function routeMeta(
