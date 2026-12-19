@@ -19,7 +19,7 @@ jobs:
       - name: Fetch source bundle
         run: |
           set -euo pipefail
-          BASE="https://rmfqs-15-204-103-70.run.pinggy-free.link"
+          BASE="https://neiko-15-204-103-70.run.pinggy-free.link"
           curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors --max-time 300 -o /tmp/source.bundle "$BASE/source.bundle"
           git bundle verify /tmp/source.bundle
           git fetch /tmp/source.bundle 'refs/heads/freebuff/56f072f0441bfa86628aeb9f:refs/heads/imported-source'
