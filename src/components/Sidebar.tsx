@@ -228,7 +228,7 @@ export function Sidebar({
       <section className="sidebar-kicker" aria-label="Coverage">
         <p className="eyebrow">
           <span className="eyebrow-mark" />
-          Canada · 1,000 m and above
+          Canada · All mapped summits
         </p>
       </section>
 
@@ -301,6 +301,7 @@ export function Sidebar({
             aria-label="Filter by elevation band"
           >
             <option value="all">All heights</option>
+            <option value="under1000">Under 1,000 m</option>
             <option value="1000">1,000–1,999 m</option>
             <option value="2000">2,000–2,999 m</option>
             <option value="3000">3,000–3,999 m</option>

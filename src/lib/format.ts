@@ -1,4 +1,4 @@
-export const MIN_ELEVATION = 1000;
+export const MIN_ELEVATION = 0;
 
 /** Placeholder summit names such as "Unnamed peak 52" count as unnamed. */
 export function isUnnamedPeak(name: string): boolean {

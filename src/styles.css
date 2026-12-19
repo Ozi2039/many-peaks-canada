@@ -2417,10 +2417,6 @@ a {
   border-color: rgba(var(--ink-rgb), 0.3);
 }
 
-.detail-btn-earth {
-  flex: 1 0 100%;
-}
-
 .trails {
   margin-top: 13px;
   padding-top: 11px;

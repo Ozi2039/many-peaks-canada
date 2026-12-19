@@ -5,7 +5,7 @@ import { MapView, type FlyRequest } from './components/MapView';
 import { DetailCard, type NearbySummit } from './components/DetailCard';
 import { TrailCard } from './components/TrailCard';
 import { BrandMark } from './components/BrandMark';
-import { loadAtlas } from './lib/atlas';
+import { loadAtlas, loadLowAtlas } from './lib/atlas';
 import { indexedRouteToTrail, loadRouteIndex, type IndexedRoute } from './lib/routesIndex';
 import { foldText, haversineKm, isUnnamedPeak } from './lib/format';
 import {
@@ -73,6 +73,7 @@ function buildAtlas(peaks: Summit[]): Atlas {
 }
 
 function elevationMatches(ele: number, band: ElevationBand): boolean {
+  if (band === 'under1000') return ele < 1000;
   if (band === '1000') return ele < 2000;
   if (band === '2000') return ele >= 2000 && ele < 3000;
   if (band === '3000') return ele >= 3000 && ele < 4000;
@@ -109,9 +110,33 @@ export default function App() {
 
   useEffect(() => {
     let alive = true;
+    const lowPromise = loadLowAtlas().catch((err: unknown) => {
+      console.warn('Lower summit tier failed to load', err);
+      return [] as Summit[];
+    });
     loadAtlas()
-      .then((peaks) => {
-        if (alive) setAtlas(buildAtlas(peaks));
+      .then((high) => {
+        if (!alive) return;
+        // The main tier paints first. The lower tier arrives in the background,
+        // unless the shared link already points to a lower-tier summit or region.
+        const params = new URLSearchParams(window.location.search);
+        const peakParam = params.get('peak');
+        const regionParam = params.get('region');
+        const highRegions = new Set(high.map((p) => p.region).filter(Boolean));
+        const needsLow =
+          params.get('band') === 'under1000' ||
+          (!!regionParam && !highRegions.has(regionParam)) ||
+          (!!peakParam && !high.some((p) => p.id === peakParam));
+        if (!needsLow) setAtlas(buildAtlas(high));
+        lowPromise.then((low) => {
+          if (!alive) return;
+          if (!low.length) {
+            if (needsLow) setAtlas(buildAtlas(high));
+            return;
+          }
+          const merged = [...high, ...low].sort((a, b) => b.ele - a.ele || a.name.localeCompare(b.name));
+          setAtlas(buildAtlas(merged));
+        });
       })
       .catch((err: unknown) => {
         if (alive) setError(err instanceof Error ? err.message : 'The summit data could not load.');
@@ -168,7 +193,12 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     const regionValue = regionParam && REGION_COUNTS.some((item) => item.name === regionParam) ? regionParam : 'all';
     const bandParam = params.get('band');
     const bandValue: ElevationBand =
-      bandParam === '1000' || bandParam === '2000' || bandParam === '3000' || bandParam === '4000' || bandParam === '5000'
+      bandParam === 'under1000' ||
+      bandParam === '1000' ||
+      bandParam === '2000' ||
+      bandParam === '3000' ||
+      bandParam === '4000' ||
+      bandParam === '5000'
         ? bandParam
         : 'all';
     const sortParam = params.get('sort');
@@ -622,7 +652,11 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     const index = listPeaks.findIndex((p) => p.id === selectedId);
     if (index === -1) return;
     if (index >= visibleCount) {
-      setVisibleCount(Math.ceil((index + 1) / PAGE_SIZE) * PAGE_SIZE);
+      // Do not render thousands of rows just to reach one selected summit.
+      // Deep links and map picks still open the detail card; the list keeps
+      // its small first pages so the DOM stays light.
+      const next = Math.ceil((index + 1) / PAGE_SIZE) * PAGE_SIZE;
+      if (next <= PAGE_SIZE * 4) setVisibleCount(next);
       return;
     }
     const timer = window.setTimeout(() => {

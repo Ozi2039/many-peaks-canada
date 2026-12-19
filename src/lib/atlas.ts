@@ -59,11 +59,21 @@ export function unpackAtlas(packed: PackedAtlas): Summit[] {
   return peaks;
 }
 
-export async function loadAtlas(): Promise<Summit[]> {
-  const response = await fetch(`${import.meta.env.BASE_URL}data/peaks.json`);
+async function fetchTier(path: string, label: string): Promise<Summit[]> {
+  const response = await fetch(`${import.meta.env.BASE_URL}${path}`);
   if (!response.ok) {
-    throw new Error(`Summit data failed to load (${response.status}).`);
+    throw new Error(`${label} failed to load (${response.status}).`);
   }
   const packed = (await response.json()) as PackedAtlas;
   return unpackAtlas(packed);
+}
+
+/** Main tier: every mapped summit at or above 1,000 m. */
+export async function loadAtlas(): Promise<Summit[]> {
+  return fetchTier('data/peaks.json', 'Summit data');
+}
+
+/** Lower tier: mapped summits below 1,000 m, loaded after first paint. */
+export async function loadLowAtlas(): Promise<Summit[]> {
+  return fetchTier('data/peaks-low.json', 'Lower summit data');
 }

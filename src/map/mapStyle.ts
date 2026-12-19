@@ -3,6 +3,7 @@ import type { Theme } from '../lib/theme';
 import baseStyle from './baseStyle.json';
 
 export const PEAK_COLORS = {
+  lowland: '#9aa985', // under 1,000 m
   foothill: '#d2a273', // 1,000–1,999 m
   low: '#c07a4f', // 2,000–2,999 m
   mid: '#d4572b', // 3,000–3,999 m
@@ -13,6 +14,7 @@ export const PEAK_COLORS = {
 /* On the dark map the highest band becomes the lightest ember so it stays
    visible against the charcoal land. */
 export const PEAK_COLORS_DARK = {
+  lowland: '#a8bd9d',
   foothill: '#d9b38c',
   low: '#d98b5c',
   mid: '#e86a3d',
@@ -27,6 +29,7 @@ export function peakColors(theme: Theme) {
 export function elevationLegend(theme: Theme) {
   const colors = peakColors(theme);
   return [
+    { label: 'Under 1,000 m', color: colors.lowland },
     { label: '1,000–1,999 m', color: colors.foothill },
     { label: '2,000–2,999 m', color: colors.low },
     { label: '3,000–3,999 m', color: colors.mid },
@@ -337,6 +340,8 @@ function eleColorExpr(theme: Theme) {
   return [
     'step',
     ['get', 'ele'],
+    colors.lowland,
+    1000,
     colors.foothill,
     2000,
     colors.low,
@@ -468,7 +473,7 @@ const LABEL_BASE_FILTERS: Record<SummitLabelTier, any[]> = {
   elite: ['all', ['!=', ['get', 'unnamed'], true], ['>=', ['get', 'ele'], 5000]],
   major: ['all', ['!=', ['get', 'unnamed'], true], ['>=', ['get', 'ele'], 3900], ['<', ['get', 'ele'], 5000]],
   minor: ['all', ['!=', ['get', 'unnamed'], true], ['>=', ['get', 'ele'], 2600], ['<', ['get', 'ele'], 3900]],
-  low: ['all', ['!=', ['get', 'unnamed'], true], ['>=', ['get', 'ele'], 1000], ['<', ['get', 'ele'], 2600]],
+  low: ['all', ['!=', ['get', 'unnamed'], true], ['<', ['get', 'ele'], 2600]],
 };
 
 /**
@@ -868,7 +873,7 @@ export function buildMapStyle(theme: Theme = 'light'): StyleSpecification {
 
   // Summit dots appear in four cartographic tiers so the continent view stays
   // legible: 4,000 m+ always, 3,000 m+ from zoom 3.9, 2,000 m+ from zoom 6.2,
-  // and 1,000 m+ from zoom 9.2 (slightly smaller).
+  // and lower summits from zoom 9.2 (slightly smaller).
   const dot = dotPaint(theme);
   const peakLayers: Array<Record<string, any>> = [
     peakCircle('summits-dot-low', {
@@ -957,7 +962,7 @@ export function buildMapStyle(theme: Theme = 'light'): StyleSpecification {
       },
       paint: labelPaint('minor', theme),
     },
-    // 1,000–2,599 m summits get names when zoomed in.
+    // Summits below 2,600 m get names when zoomed in.
     {
       id: LOW_LABEL_LAYER_ID,
       type: 'symbol',

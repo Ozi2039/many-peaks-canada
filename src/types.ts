@@ -20,7 +20,7 @@ export interface Summit {
   wikipedia: string | null;
 }
 
-export type ElevationBand = 'all' | '1000' | '2000' | '3000' | '4000' | '5000';
+export type ElevationBand = 'all' | 'under1000' | '1000' | '2000' | '3000' | '4000' | '5000';
 export type SortMode = 'high' | 'low' | 'az' | 'near';
 export type TrailStatus = 'idle' | 'loading' | 'ready' | 'error';
 export type RouteActivity = 'hike' | 'rock' | 'ice' | 'ski' | 'mountaineering';

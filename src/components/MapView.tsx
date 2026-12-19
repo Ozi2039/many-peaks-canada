@@ -77,6 +77,15 @@ interface MapViewProps {
 }
 
 type PeakProps = { id: string; name: string; ele: number; lat: number; lon: number; unnamed: boolean };
+interface Viewport {
+  west: number;
+  south: number;
+  east: number;
+  north: number;
+  zoom: number;
+}
+const EMPTY_PEAKS: Summit[] = [];
+const MAP_PEAK_LIMIT = 6500;
 const EMPTY_FC: FeatureCollection<Point, PeakProps> = {
   type: 'FeatureCollection',
   features: [],
@@ -154,7 +163,8 @@ function elevationColor(ele: number, theme: Theme): string {
   if (ele >= 4000) return colors.high;
   if (ele >= 3000) return colors.mid;
   if (ele >= 2000) return colors.low;
-  return colors.foothill;
+  if (ele >= 1000) return colors.foothill;
+  return colors.lowland;
 }
 
 /* Pick the summit whose dot is closest to a click or pointer position. A padded
@@ -338,6 +348,7 @@ function MapViewComponent({
   const [hintVisible, setHintVisible] = useState(true);
   const [focusLocal, setFocusLocal] = useState(false);
   const focusLocalRef = useRef(false);
+  const [viewport, setViewport] = useState<Viewport | null>(null);
 
   // Latest values available to map event handlers and async effects.
   const peaksRef = useRef(peaks);
@@ -491,8 +502,8 @@ function MapViewComponent({
       }
 
       const summitsSource = map.getSource('summits') as GeoJSONSource | undefined;
-      summitsSource?.setData(collectionFor(peaksRef.current));
-      lastPeaksRef.current = peaksRef.current;
+      summitsSource?.setData(EMPTY_FC);
+      lastPeaksRef.current = EMPTY_PEAKS;
       const selectedSource = map.getSource('selected-summit') as GeoJSONSource | undefined;
       selectedSource?.setData(selectedRef.current ? toCollection([selectedRef.current]) : EMPTY_FC);
 
@@ -629,14 +640,83 @@ function MapViewComponent({
   /* ------------------------------------------------------------------ */
   /* Sync data and selection into the map sources                       */
   /* ------------------------------------------------------------------ */
+  /* Keep only the summits that can appear in the current view and zoom tier.
+     This is the main defence against a large atlas slowing the map down: the
+     GeoJSON source holds a few thousand points at most instead of every peak. */
   const visiblePeaks = useMemo(() => {
-    if (!selected || !focusLocal) return peaks;
-    return peaks.filter(
-      (p) =>
-        p.id !== selected.id &&
-        distanceKm(p.lat, p.lon, selected.lat, selected.lon) <= FOCUS_RADIUS_KM,
-    );
-  }, [peaks, selected, focusLocal]);
+    if (!viewport) return EMPTY_PEAKS;
+    let list = peaks;
+    if (selected && focusLocal) {
+      list = list.filter(
+        (p) =>
+          p.id !== selected.id &&
+          distanceKm(p.lat, p.lon, selected.lat, selected.lon) <= FOCUS_RADIUS_KM,
+      );
+    }
+    const padLon = Math.max(0.4, (viewport.east - viewport.west) * 0.15);
+    const padLat = Math.max(0.4, (viewport.north - viewport.south) * 0.15);
+    const west = viewport.west - padLon;
+    const east = viewport.east + padLon;
+    const south = viewport.south - padLat;
+    const north = viewport.north + padLat;
+    const selectedId = selected?.id;
+    const showAll = isFiltered;
+    const out: Summit[] = [];
+    for (const p of list) {
+      if (p.lon < west || p.lon > east || p.lat < south || p.lat > north) continue;
+      if (!showAll && p.id !== selectedId) {
+        if (p.ele >= 4000) {
+          // always visible
+        } else if (p.ele >= 3000) {
+          if (viewport.zoom < DOT_TIER_MINZOOM['summits-dot-mid']) continue;
+        } else if (p.ele >= 2000) {
+          if (viewport.zoom < DOT_TIER_MINZOOM['summits-dot-base']) continue;
+        } else if (viewport.zoom < DOT_TIER_MINZOOM['summits-dot-low']) {
+          continue;
+        }
+      }
+      out.push(p);
+    }
+    if (out.length > MAP_PEAK_LIMIT) {
+      out.sort(
+        (a, b) =>
+          Number(b.id === selectedId) - Number(a.id === selectedId) ||
+          Number(!isUnnamedPeak(a.name)) - Number(!isUnnamedPeak(b.name)) ||
+          b.ele - a.ele,
+      );
+      out.length = MAP_PEAK_LIMIT;
+    }
+    return out;
+  }, [peaks, selected, focusLocal, viewport, isFiltered]);
+
+  useEffect(() => {
+    if (!loaded) return;
+    const map = mapRef.current;
+    if (!map) return;
+    let raf = 0;
+    const sync = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const bounds = map.getBounds();
+        setViewport({
+          west: bounds.getWest(),
+          south: bounds.getSouth(),
+          east: bounds.getEast(),
+          north: bounds.getNorth(),
+          zoom: map.getZoom(),
+        });
+      });
+    };
+    sync();
+    map.on('moveend', sync);
+    map.on('resize', sync);
+    return () => {
+      cancelAnimationFrame(raf);
+      map.off('moveend', sync);
+      map.off('resize', sync);
+    };
+  }, [loaded]);
 
   useEffect(() => {
     if (!loaded) return;
@@ -656,17 +736,23 @@ function MapViewComponent({
   }, [selected, loaded]);
 
   useEffect(() => {
-    if (!loaded) return;
+    if (!loaded || !viewport) return;
     const source = mapRef.current?.getSource('summits') as GeoJSONSource | undefined;
     if (!source) return;
     if (lastPeaksRef.current === visiblePeaks) return;
-    // Coalesce quick filter changes (for example typing a search) into one update.
+    // Coalesce quick filter and pan changes into one update. The first paint
+    // after load goes in straight away so the map does not look empty.
+    if (!lastPeaksRef.current?.length) {
+      lastPeaksRef.current = visiblePeaks;
+      source.setData(collectionFor(visiblePeaks));
+      return;
+    }
     const timer = window.setTimeout(() => {
       lastPeaksRef.current = visiblePeaks;
       source.setData(collectionFor(visiblePeaks));
     }, 140);
     return () => window.clearTimeout(timer);
-  }, [visiblePeaks, loaded]);
+  }, [visiblePeaks, loaded, viewport]);
 
   useEffect(() => {
     if (!loaded) return;
