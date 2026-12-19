@@ -109,13 +109,28 @@ export function TrailCard({ trail, peak, routeDetail, walking, saved, onToggleSa
       ? 'OpenBeta'
       : trail.source === 'mountainproject'
         ? 'Mountain Project'
-        : 'OpenStreetMap';
+        : trail.source === 'fqme'
+          ? 'FQME'
+          : trail.source === 'escaladequebec'
+            ? 'Escalade Québec'
+            : 'OpenStreetMap';
   const linkLabel = sourceLabel;
   const osmUrl = trail.url ?? (trail.wayIds[0] ? `https://www.openstreetmap.org/way/${trail.wayIds[0]}` : null);
   const mpUrl =
     [trail.mountainProjectUrl, trail.gradeSourceUrl, trail.imageSourceUrl].find((url) =>
       /^https?:\/\/(www\.)?mountainproject\.com\/route\/\d+/i.test(url ?? ''),
     ) ?? null;
+  const fqmeUrl = trail.fqmeUrl ?? null;
+  const escaladeQuebecUrl = trail.escaladeQuebecUrl ?? null;
+  const sourceLinks: Array<{ key: string; href: string; label: string }> = [];
+  if (mpUrl) sourceLinks.push({ key: 'mp', href: mpUrl, label: t('trail.mountainProject') });
+  if (fqmeUrl) sourceLinks.push({ key: 'fqme', href: fqmeUrl, label: t('trail.fqme') });
+  if (escaladeQuebecUrl) {
+    sourceLinks.push({ key: 'eq', href: escaladeQuebecUrl, label: t('trail.escaladeQuebec') });
+  }
+  if (!sourceLinks.length && osmUrl) {
+    sourceLinks.push({ key: 'osm', href: osmUrl, label: t('trail.openStreetMap') });
+  }
   const rating = typeof trail.rating === 'number' && trail.rating > 0 ? Math.min(5, trail.rating) : null;
   const ratingText = rating != null
     ? rating.toLocaleString(lang === 'fr' ? 'fr-CA' : 'en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
@@ -256,11 +271,21 @@ export function TrailCard({ trail, peak, routeDetail, walking, saved, onToggleSa
         </div>
       )}
 
-      {mpUrl && (
-        <a className="mp-pill" href={mpUrl} target="_blank" rel="noreferrer">
-          <ExternalLink size={13} />
-          <span>{t('trail.mountainProject')}</span>
-        </a>
+      {sourceLinks.length > 0 && (
+        <div className="source-pills">
+          {sourceLinks.map((link, index) => (
+            <a
+              key={link.key}
+              className={`mp-pill${index > 0 ? ' source-pill-secondary' : ''}`}
+              href={link.href}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <ExternalLink size={13} />
+              <span>{link.label}</span>
+            </a>
+          ))}
+        </div>
       )}
 
       {isHikeLike ? (

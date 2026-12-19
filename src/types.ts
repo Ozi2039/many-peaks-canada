@@ -24,7 +24,7 @@ export type ElevationBand = 'all' | 'under1000' | '1000' | '2000' | '3000' | '40
 export type SortMode = 'high' | 'low' | 'az' | 'near';
 export type TrailStatus = 'idle' | 'loading' | 'ready' | 'error';
 export type RouteActivity = 'hike' | 'rock' | 'ice' | 'mixed' | 'ski' | 'mountaineering';
-export type RouteSource = 'osm' | 'openbeta' | 'mountainproject';
+export type RouteSource = 'osm' | 'openbeta' | 'mountainproject' | 'fqme' | 'escaladequebec';
 
 export interface NearbyTrail {
   id: string;
@@ -87,6 +87,10 @@ export interface NearbyTrail {
   mountainProjectUrl?: string | null;
   /** Mountain Project star rating on a 5-star scale, when rated. */
   rating?: number | null;
+  /** FQME site page for this route, when linked. */
+  fqmeUrl?: string | null;
+  /** Escalade Québec topo file for this route, when linked. */
+  escaladeQuebecUrl?: string | null;
   /** Route line segments as [lon, lat] pairs, used for elevation gain. */
   lines?: Array<Array<[number, number]>>;
 }

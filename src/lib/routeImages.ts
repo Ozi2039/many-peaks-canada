@@ -11,6 +11,10 @@ export interface RouteImageEntry {
   mp?: string | null;
   /** Mountain Project star rating on a 5-star scale. */
   r?: number | null;
+  /** FQME site page. */
+  fq?: string | null;
+  /** Escalade Québec topo page or file. */
+  eq?: string | null;
 }
 
 interface PackedRouteImages {
@@ -20,10 +24,10 @@ interface PackedRouteImages {
 
 let routeImagePromise: Promise<Record<string, RouteImageEntry>> | null = null;
 
-/** Load pictures and ratings for OpenStreetMap routes so summit route cards can use them too. */
+/** Load pictures, ratings and source links for OpenStreetMap routes so summit route cards can use them too. */
 export function loadRouteImageIndex(): Promise<Record<string, RouteImageEntry>> {
   if (!routeImagePromise) {
-    routeImagePromise = fetch(`${import.meta.env.BASE_URL}data/route-images.json?v=2`)
+    routeImagePromise = fetch(`${import.meta.env.BASE_URL}data/route-images.json?v=3`)
       .then((response) => {
         if (!response.ok) throw new Error(`Route image data failed to load (${response.status}).`);
         return response.json() as Promise<PackedRouteImages>;
@@ -44,14 +48,13 @@ function routeIndexKey(trail: NearbyTrail, wayId: string): string {
   return trail.hasGeometry || trail.lines?.length ? `osm-way-${wayId}` : `osm-node-${wayId}`;
 }
 
-/** Fill a local route card with the matching indexed picture, Mountain Project link and star rating. */
+/** Fill a local route card with the matching indexed picture, rating and source links. */
 export function enrichTrailWithRouteImage(
   trail: NearbyTrail,
   images: Record<string, RouteImageEntry> | null,
 ): NearbyTrail {
   if (!images) return trail;
   const trailHasRating = typeof trail.rating === 'number' && trail.rating > 0;
-  if (trail.imageUrl && trailHasRating && trail.mountainProjectUrl) return trail;
   for (const wayId of trail.wayIds) {
     const entry = images[routeIndexKey(trail, wayId)];
     if (!entry) continue;
@@ -62,7 +65,18 @@ export function enrichTrailWithRouteImage(
         ? entry.r
         : trail.rating ?? null;
     const mpUrl = trail.mountainProjectUrl ?? entry.mp ?? null;
-    if (!imageUrl && rating == null && !mpUrl) continue;
+    const fqmeUrl = trail.fqmeUrl ?? entry.fq ?? null;
+    const eqUrl = trail.escaladeQuebecUrl ?? entry.eq ?? null;
+    if (!imageUrl && rating == null && !mpUrl && !fqmeUrl && !eqUrl) continue;
+    if (
+      imageUrl === trail.imageUrl &&
+      rating === (trail.rating ?? null) &&
+      mpUrl === (trail.mountainProjectUrl ?? null) &&
+      fqmeUrl === (trail.fqmeUrl ?? null) &&
+      eqUrl === (trail.escaladeQuebecUrl ?? null)
+    ) {
+      return trail;
+    }
     return {
       ...trail,
       imageUrl,
@@ -70,6 +84,8 @@ export function enrichTrailWithRouteImage(
       imageSourceUrl: trail.imageSourceUrl ?? (entry.u ? entry.s ?? null : null),
       mountainProjectUrl: mpUrl,
       rating,
+      fqmeUrl,
+      escaladeQuebecUrl: eqUrl,
     };
   }
   return trail;

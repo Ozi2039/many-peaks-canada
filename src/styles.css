@@ -4011,6 +4011,42 @@ body {
   border-color: #e2683c;
 }
 
+.source-pills {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.source-pills .mp-pill {
+  margin-top: 0;
+}
+
+.mp-pill.source-pill-secondary {
+  color: var(--ink);
+  background: transparent;
+  border-color: var(--line);
+  box-shadow: none;
+}
+
+.mp-pill.source-pill-secondary:hover {
+  color: var(--ink);
+  background: rgba(var(--ink-rgb), 0.06);
+  border-color: rgba(var(--ink-rgb), 0.28);
+}
+
+[data-theme="dark"] .mp-pill.source-pill-secondary {
+  color: #ece8dd;
+  background: transparent;
+  border-color: rgba(236, 232, 221, 0.28);
+}
+
+[data-theme="dark"] .mp-pill.source-pill-secondary:hover {
+  color: #ece8dd;
+  background: rgba(236, 232, 221, 0.1);
+  border-color: rgba(236, 232, 221, 0.45);
+}
+
 /* --------------------------------------------------------------------------
    Responsive: compact desktop
    -------------------------------------------------------------------------- */

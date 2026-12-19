@@ -197,7 +197,7 @@ for (const route of routes) {
   const mp = ROUTE_URL.test(route.mountainProjectUrl ?? '') ? route.mountainProjectUrl : null;
   const rating = typeof route.rating === 'number' && route.rating > 0 ? route.rating : null;
   const hasImage = Boolean(route.imageUrl);
-  if (!hasImage && !mp && !rating) continue;
+  if (!hasImage && !mp && rating == null && !route.fqmeUrl && !route.escaladeQuebecUrl) continue;
   const entry = {};
   if (hasImage) {
     entry.u = route.imageUrl;
@@ -206,6 +206,8 @@ for (const route of routes) {
   }
   if (mp) entry.mp = mp;
   if (rating != null) entry.r = rating;
+  if (route.fqmeUrl) entry.fq = route.fqmeUrl;
+  if (route.escaladeQuebecUrl) entry.eq = route.escaladeQuebecUrl;
   if (Object.keys(entry).length) routeImages[route.id] = entry;
 }
 
@@ -213,7 +215,7 @@ const routesTmp = `${ROUTES_PATH}.tmp`;
 fs.writeFileSync(routesTmp, JSON.stringify(packed));
 fs.renameSync(routesTmp, ROUTES_PATH);
 const imagesTmp = `${ROUTE_IMAGES_PATH}.tmp`;
-fs.writeFileSync(imagesTmp, JSON.stringify({ v: 2, images: routeImages }));
+fs.writeFileSync(imagesTmp, JSON.stringify({ v: 3, images: routeImages }));
 fs.renameSync(imagesTmp, ROUTE_IMAGES_PATH);
 
 const unresolved = ids.filter((id) => !Object.prototype.hasOwnProperty.call(cache.ratings, id));
