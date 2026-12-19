@@ -13,6 +13,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { cleanDuplicateRouteImages } from './clean_duplicate_route_images.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const ROUTES_PATH = path.join(ROOT, 'public/data/routes.json');
@@ -304,11 +305,14 @@ async function worker() {
 await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
 saveCache(true);
 
+const duplicateCleanup = cleanDuplicateRouteImages(routes);
 const finalWithImage = routes.filter((route) => route.imageUrl).length;
 const summary = {
   ...stats,
   initialWithImage,
   finalWithImage,
+  duplicatePhotoGroups: duplicateCleanup.duplicatePhotoGroups,
+  routesWithDuplicateImagesCleared: duplicateCleanup.routesWithImageCleared,
   routes: routes.length,
   routesWithMountainProjectUrl: routes.filter((route) => ROUTE_URL.test(route.mountainProjectUrl ?? '')).length,
   skiRoutesWithoutLink: routes.filter(
@@ -341,7 +345,7 @@ if (WRITE_ROUTES && isFullRun) {
   fs.writeFileSync(tmp, JSON.stringify(packed));
   fs.renameSync(tmp, ROUTES_PATH);
   const imagesTmp = `${ROUTE_IMAGES_PATH}.tmp`;
-  fs.writeFileSync(imagesTmp, JSON.stringify({ v: 3, images: routeImages }));
+  fs.writeFileSync(imagesTmp, JSON.stringify({ v: 4, images: routeImages }));
   fs.renameSync(imagesTmp, ROUTE_IMAGES_PATH);
 }
 console.log('Done:', JSON.stringify({ ...summary, localImageIndex: Object.keys(routeImages).length }));

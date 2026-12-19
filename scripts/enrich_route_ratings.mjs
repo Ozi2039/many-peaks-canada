@@ -215,7 +215,7 @@ const routesTmp = `${ROUTES_PATH}.tmp`;
 fs.writeFileSync(routesTmp, JSON.stringify(packed));
 fs.renameSync(routesTmp, ROUTES_PATH);
 const imagesTmp = `${ROUTE_IMAGES_PATH}.tmp`;
-fs.writeFileSync(imagesTmp, JSON.stringify({ v: 3, images: routeImages }));
+fs.writeFileSync(imagesTmp, JSON.stringify({ v: 4, images: routeImages }));
 fs.renameSync(imagesTmp, ROUTE_IMAGES_PATH);
 
 const unresolved = ids.filter((id) => !Object.prototype.hasOwnProperty.call(cache.ratings, id));

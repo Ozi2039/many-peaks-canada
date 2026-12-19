@@ -27,7 +27,7 @@ let routeImagePromise: Promise<Record<string, RouteImageEntry>> | null = null;
 /** Load pictures, ratings and source links for OpenStreetMap routes so summit route cards can use them too. */
 export function loadRouteImageIndex(): Promise<Record<string, RouteImageEntry>> {
   if (!routeImagePromise) {
-    routeImagePromise = fetch(`${import.meta.env.BASE_URL}data/route-images.json?v=3`)
+    routeImagePromise = fetch(`${import.meta.env.BASE_URL}data/route-images.json?v=4`)
       .then((response) => {
         if (!response.ok) throw new Error(`Route image data failed to load (${response.status}).`);
         return response.json() as Promise<PackedRouteImages>;

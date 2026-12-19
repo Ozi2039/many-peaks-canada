@@ -460,7 +460,7 @@ for (const route of allRoutes) {
   if (route.escaladeQuebecUrl) entry.eq = route.escaladeQuebecUrl;
   if (Object.keys(entry).length) routeImages[route.id] = entry;
 }
-fs.writeFileSync(ROUTE_IMAGES_PATH, JSON.stringify({ v: 3, images: routeImages }));
+fs.writeFileSync(ROUTE_IMAGES_PATH, JSON.stringify({ v: 4, images: routeImages }));
 
 // Verification: no route is left without a source page.
 const noButton = allRoutes.filter((route) => {
