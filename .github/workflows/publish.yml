@@ -35,7 +35,7 @@ jobs:
             assets/geist-mono-vietnamese-wght-normal-DadHysG0.woff2
             assets/geist-vietnamese-wght-normal-6IgcOCM7.woff2
             assets/index-Dp1KJnHC.css
-            assets/index-C5TshGzC.js
+            assets/index-BEBl_5W_.js
             data/peaks.json
             data/routes.json
             index.html
@@ -62,7 +62,7 @@ jobs:
           for attempt in 1 2 3 4; do
             git fetch origin main
             git rebase origin/main
-            if git push origin HEAD:main; then
+            if timeout 60 git push origin HEAD:main; then
               echo "pushed site build"
               exit 0
             fi
