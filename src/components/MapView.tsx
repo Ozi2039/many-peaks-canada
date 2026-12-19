@@ -441,6 +441,11 @@ function MapViewComponent({
   selectedRef.current = selected;
   const selectedRouteRef = useRef(selectedRoute);
   selectedRouteRef.current = selectedRoute;
+  /* A selected route must not highlight its nearest summit. Keep the summit
+     in the route card, but draw it as an ordinary map dot. */
+  const mapSelected = selectedRoute ? null : selected;
+  const mapSelectedRef = useRef(mapSelected);
+  mapSelectedRef.current = mapSelected;
   const detailOpenRef = useRef(detailOpen);
   detailOpenRef.current = detailOpen;
   const is3DRef = useRef(is3D);
@@ -606,7 +611,9 @@ function MapViewComponent({
       summitsSource?.setData(EMPTY_FC);
       lastPeaksRef.current = EMPTY_PEAKS;
       const selectedSource = map.getSource('selected-summit') as GeoJSONSource | undefined;
-      selectedSource?.setData(selectedRef.current ? toCollection([selectedRef.current]) : EMPTY_FC);
+      selectedSource?.setData(
+        selectedRouteRef.current ? EMPTY_FC : selectedRef.current ? toCollection([selectedRef.current]) : EMPTY_FC,
+      );
 
       // Remember the layers under the satellite image so they can be hidden
       // while imagery is on. They are fully covered then, so hiding them saves
@@ -799,11 +806,11 @@ function MapViewComponent({
   const visiblePeaks = useMemo(() => {
     if (!viewport) return EMPTY_PEAKS;
     let list = peaks;
-    if (selected && focusLocal) {
+    if (mapSelected && focusLocal) {
       list = list.filter(
         (p) =>
-          p.id !== selected.id &&
-          distanceKm(p.lat, p.lon, selected.lat, selected.lon) <= FOCUS_RADIUS_KM,
+          p.id !== mapSelected.id &&
+          distanceKm(p.lat, p.lon, mapSelected.lat, mapSelected.lon) <= FOCUS_RADIUS_KM,
       );
     }
     const padLon = Math.max(0.4, (viewport.east - viewport.west) * 0.15);
@@ -812,7 +819,7 @@ function MapViewComponent({
     const east = viewport.east + padLon;
     const south = viewport.south - padLat;
     const north = viewport.north + padLat;
-    const selectedId = selected?.id;
+    const selectedId = mapSelected?.id;
     const showAll = isFiltered;
     const out: Summit[] = [];
     for (const p of list) {
@@ -840,7 +847,7 @@ function MapViewComponent({
       out.length = MAP_PEAK_LIMIT;
     }
     return out;
-  }, [peaks, selected, focusLocal, viewport, isFiltered]);
+  }, [peaks, mapSelected, focusLocal, viewport, isFiltered]);
 
   useEffect(() => {
     if (!loaded) return;
@@ -876,7 +883,7 @@ function MapViewComponent({
     const map = mapRef.current;
     if (!map) return;
     const syncFocus = () => {
-      const next = !!selectedRef.current && map.getZoom() >= FOCUS_MIN_ZOOM;
+      const next = !!mapSelectedRef.current && map.getZoom() >= FOCUS_MIN_ZOOM;
       if (next === focusLocalRef.current) return;
       focusLocalRef.current = next;
       setFocusLocal(next);
@@ -886,7 +893,7 @@ function MapViewComponent({
     return () => {
       map.off('zoom', syncFocus);
     };
-  }, [selected, loaded]);
+  }, [mapSelected, loaded]);
 
   useEffect(() => {
     if (!loaded || !viewport) return;
@@ -910,8 +917,8 @@ function MapViewComponent({
   useEffect(() => {
     if (!loaded) return;
     const source = mapRef.current?.getSource('selected-summit') as GeoJSONSource | undefined;
-    source?.setData(selected ? toCollection([selected]) : EMPTY_FC);
-  }, [selected, loaded]);
+    source?.setData(mapSelected ? toCollection([mapSelected]) : EMPTY_FC);
+  }, [mapSelected, loaded]);
 
   /* Draw every indexed route as a coloured point, independent of selection. */
   useEffect(() => {
@@ -942,10 +949,10 @@ function MapViewComponent({
     for (const tier of tiers) {
       const layerId = `summit-labels-${tier}`;
       if (map.getLayer(layerId)) {
-        map.setFilter(layerId, summitLabelFilter(tier, selected) as any);
+        map.setFilter(layerId, summitLabelFilter(tier, mapSelected) as any);
       }
     }
-  }, [selected, loaded]);
+  }, [mapSelected, loaded]);
 
   /* Apply the render quality when the map is ready or the choice changes. */
   const prevProfileRef = useRef(activeProfile);
