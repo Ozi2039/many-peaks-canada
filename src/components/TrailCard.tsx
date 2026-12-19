@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, ExternalLink, MapPin, Play, Square, X } from 'lucide-react';
+import { ArrowLeft, Bookmark, ExternalLink, MapPin, Play, Square, X } from 'lucide-react';
 import type { NearbyTrail, Summit } from '../types';
 import { fmtCoord, fmtTrailDistance } from '../lib/format';
 import { loadRoutePhoto, type PeakPhoto } from '../lib/photo';
@@ -10,6 +10,8 @@ interface TrailCardProps {
   trail: NearbyTrail;
   peak: Summit;
   walking: boolean;
+  saved: boolean;
+  onToggleSaved: () => void;
   onWalkToggle: () => void;
   onBack: () => void;
   onClose: () => void;
@@ -37,7 +39,7 @@ function roadAccessLabel(km: number | null): string {
   return `Yes · ${metres} m from a road`;
 }
 
-export function TrailCard({ trail, peak, walking, onWalkToggle, onBack, onClose }: TrailCardProps) {
+export function TrailCard({ trail, peak, walking, saved, onToggleSaved, onWalkToggle, onBack, onClose }: TrailCardProps) {
   const [photo, setPhoto] = useState<PeakPhoto | null>(null);
   const [photoFailed, setPhotoFailed] = useState(false);
 
@@ -74,6 +76,7 @@ export function TrailCard({ trail, peak, walking, onWalkToggle, onBack, onClose 
   const eyebrow = trail.activity === 'hike' ? 'Trail profile' : 'Route profile';
   const lengthLabel = trail.unnamed ? 'Total length' : trail.activity === 'hike' ? 'Trail length' : 'Route length';
   const statGrade = trail.grade ?? (isSki && hasLength ? level : '—');
+  const gradeIsWord = /[A-Za-z]/.test(statGrade);
   const statsLabel = isHikeLike
     ? hasLength
       ? `${fmtTrailDistance(trail.distanceKm)} from summit, ${fmtTrailDistance(trail.lengthKm)} long, about ${timeLabel} one way, ${level} difficulty`
@@ -86,9 +89,21 @@ export function TrailCard({ trail, peak, walking, onWalkToggle, onBack, onClose 
     <aside className="detail-card trail-card" aria-label={`${eyebrow}: ${trail.name}`}>
       <header className="detail-top">
         <span className="detail-eyebrow">{eyebrow}</span>
-        <button type="button" className="icon-close" onClick={onClose} aria-label="Close route profile">
-          <X size={16} />
-        </button>
+        <div className="detail-top-actions">
+          <button
+            type="button"
+            className={`icon-action${saved ? ' is-saved' : ''}`}
+            onClick={onToggleSaved}
+            aria-pressed={saved}
+            aria-label={saved ? `Remove ${trail.name} from saved trails` : `Save ${trail.name}`}
+            title={saved ? 'Remove from saved' : 'Save trail'}
+          >
+            <Bookmark size={15} fill={saved ? 'currentColor' : 'none'} />
+          </button>
+          <button type="button" className="icon-close" onClick={onClose} aria-label="Close route profile">
+            <X size={16} />
+          </button>
+        </div>
       </header>
 
       {photo && !photoFailed && (
@@ -163,7 +178,7 @@ export function TrailCard({ trail, peak, walking, onWalkToggle, onBack, onClose 
             <span className="trail-stat-label">{nearestLabel}</span>
           </div>
           <div className="trail-stat">
-            <span className="trail-stat-num">{statGrade}</span>
+            <span className={`trail-stat-num${gradeIsWord ? ' is-word' : ''}`}>{statGrade}</span>
             <span className="trail-stat-label">Grade</span>
           </div>
           <div className="trail-stat">

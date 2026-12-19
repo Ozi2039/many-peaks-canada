@@ -74,6 +74,7 @@ interface DetailCardProps {
   trailStatus: TrailStatus;
   trailsOn: boolean;
   summitTrailsOnly: boolean;
+  savedTrailIds: Set<string>;
   saved: boolean;
   onToggleSaved: () => void;
   onTrailsToggle: () => void;
@@ -116,6 +117,7 @@ export function DetailCard({
   trailStatus,
   trailsOn,
   summitTrailsOnly,
+  savedTrailIds,
   saved,
   onToggleSaved,
   onTrailsToggle,
@@ -130,6 +132,7 @@ export function DetailCard({
   const [photoFailed, setPhotoFailed] = useState(false);
   const [copied, setCopied] = useState(false);
   const [activityFilter, setActivityFilter] = useState<RouteActivity | 'all'>('all');
+  const [savedOnly, setSavedOnly] = useState(false);
   const copyTimer = useRef<number | null>(null);
 
   useEffect(() => {
@@ -168,14 +171,16 @@ export function DetailCard({
     };
   }, [peak]);
 
-  const activityTrails = activityFilter === 'all' ? trails : trails.filter((trail) => trail.activity === activityFilter);
+  const savedNearby = trails.filter((trail) => savedTrailIds.has(trail.id));
+  const scopedTrails = savedOnly ? savedNearby : trails;
+  const activityTrails = activityFilter === 'all' ? scopedTrails : scopedTrails.filter((trail) => trail.activity === activityFilter);
   const directTrails = activityTrails.filter((trail) => trail.reachesSummit);
   const shownTrails = summitTrailsOnly ? directTrails : activityTrails;
   const listedTrails = shownTrails.slice(0, 8);
   const moreTrails = shownTrails.length - listedTrails.length;
   const activityCounts = new Map<RouteActivity | 'all', number>();
-  activityCounts.set('all', trails.length);
-  for (const trail of trails) {
+  activityCounts.set('all', scopedTrails.length);
+  for (const trail of scopedTrails) {
     activityCounts.set(trail.activity, (activityCounts.get(trail.activity) ?? 0) + 1);
   }
   const activityCount = (value: RouteActivity | 'all') => activityCounts.get(value) ?? 0;
@@ -350,28 +355,6 @@ export function DetailCard({
       <section className="trails" aria-label="Routes nearby">
         <div className="trails-head">
           <h3>Routes nearby</h3>
-          <div className="trails-actions">
-            <button
-              type="button"
-              className={`trails-toggle${summitTrailsOnly ? ' is-active' : ''}`}
-              onClick={onSummitTrailsToggle}
-              aria-pressed={summitTrailsOnly}
-              title={summitTrailsOnly ? 'Show all nearby trails' : 'Show only trails that reach the summit'}
-            >
-              <Mountain size={11} />
-              <span>Summit only</span>
-            </button>
-            <button
-              type="button"
-              className={`trails-toggle${trailsOn ? ' is-active' : ''}`}
-              onClick={onTrailsToggle}
-              aria-pressed={trailsOn}
-              title={trailsOn ? 'Hide trails on the map' : 'Show trails on the map'}
-            >
-              <Route size={12} />
-              <span>{trailsOn ? 'On map' : 'Show on map'}</span>
-            </button>
-          </div>
         </div>
         {trailStatus === 'loading' && <p className="trails-note">Finding trails and routes near this summit…</p>}
         {trailStatus === 'error' && <p className="trails-note">Trails and routes could not load. Try again.</p>}
@@ -379,34 +362,77 @@ export function DetailCard({
           <p className="trails-note">No mapped trails or routes within 15 km.</p>
         )}
         {trailStatus === 'ready' && trails.length > 0 && (
-          <div className="route-filters" role="group" aria-label="Filter routes by activity">
-            {ACTIVITY_OPTIONS.map((option) => {
-              const count = activityCount(option.value);
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  className={`route-chip${activityFilter === option.value ? ' is-active' : ''}`}
-                  onClick={() => setActivityFilter(option.value)}
-                  aria-pressed={activityFilter === option.value}
-                  title={
-                    option.value === 'all'
-                      ? 'Show all routes'
-                      : `Show ${ROUTE_ACTIVITY_LABELS[option.value].toLowerCase()} routes`
-                  }
-                >
-                  <span>{option.label}</span>
-                  {count > 0 && <span className="route-chip-count">{count}</span>}
-                </button>
-              );
-            })}
-          </div>
+          <>
+            <div className="route-filter-grid" role="group" aria-label="Filter routes by activity">
+              {ACTIVITY_OPTIONS.map((option) => {
+                const count = activityCount(option.value);
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    className={`route-filter-btn${activityFilter === option.value ? ' is-active' : ''}`}
+                    onClick={() => setActivityFilter(option.value)}
+                    aria-pressed={activityFilter === option.value}
+                    title={
+                      option.value === 'all'
+                        ? 'Show all routes'
+                        : `Show ${ROUTE_ACTIVITY_LABELS[option.value].toLowerCase()} routes`
+                    }
+                  >
+                    <span className="route-filter-label">{option.label}</span>
+                    <span className="route-filter-count">{count}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="trails-tools" role="group" aria-label="Route display options">
+              <button
+                type="button"
+                className={`trails-tool${summitTrailsOnly ? ' is-active' : ''}`}
+                onClick={onSummitTrailsToggle}
+                aria-pressed={summitTrailsOnly}
+                title={summitTrailsOnly ? 'Show all nearby trails' : 'Show only trails that reach the summit'}
+              >
+                <Mountain size={11} />
+                <span>Summit only</span>
+              </button>
+              <button
+                type="button"
+                className={`trails-tool${savedOnly ? ' is-active' : ''}`}
+                onClick={() => setSavedOnly((value) => !value)}
+                aria-pressed={savedOnly}
+                title={savedOnly ? 'Show all nearby routes' : 'Show only saved routes'}
+              >
+                <Bookmark size={11} fill={savedOnly ? 'currentColor' : 'none'} />
+                <span>Saved</span>
+                {savedNearby.length > 0 && <span className="trails-tool-count">{savedNearby.length}</span>}
+              </button>
+              <button
+                type="button"
+                className={`trails-tool${trailsOn ? ' is-active' : ''}`}
+                onClick={onTrailsToggle}
+                aria-pressed={trailsOn}
+                title={trailsOn ? 'Hide trails on the map' : 'Show trails on the map'}
+              >
+                <Route size={12} />
+                <span>{trailsOn ? 'On map' : 'Show map'}</span>
+              </button>
+            </div>
+          </>
         )}
-        {trailStatus === 'ready' && trails.length > 0 && activityFilter !== 'all' && activityTrails.length === 0 && (
-          <p className="trails-note">
-            No {ROUTE_ACTIVITY_LABELS[activityFilter].toLowerCase()} routes within 15 km.
-          </p>
+        {trailStatus === 'ready' && trails.length > 0 && savedOnly && savedNearby.length === 0 && (
+          <p className="trails-note">No saved routes within 15 km. Tap the bookmark on a route to save it.</p>
         )}
+        {trailStatus === 'ready' &&
+          trails.length > 0 &&
+          activityFilter !== 'all' &&
+          activityTrails.length === 0 &&
+          !(savedOnly && savedNearby.length === 0) && (
+            <p className="trails-note">
+              No {savedOnly ? 'saved ' : ''}
+              {ROUTE_ACTIVITY_LABELS[activityFilter].toLowerCase()} routes within 15 km.
+            </p>
+          )}
         {trailStatus === 'ready' && activityTrails.length > 0 && summitTrailsOnly && directTrails.length === 0 && (
           <p className="trails-note">No mapped trail or route reaches this summit. Turn off Summit only to see nearby routes.</p>
         )}
@@ -416,21 +442,27 @@ export function DetailCard({
         {listedTrails.length > 0 && (
           <>
             <ul className="trail-list">
-              {listedTrails.map((trail) => (
-                <li key={trail.id}>
-                  <button type="button" className="trail-row" onClick={() => onChooseTrail(trail)}>
-                    <span className="trail-swatch" style={{ background: trail.color }} />
-                    <span className="trail-copy">
-                      <span className="trail-name-row">
-                        <strong>{trail.name}</strong>
-                        {trail.reachesSummit && <span className="trail-summit-tag">Summit</span>}
+              {listedTrails.map((trail) => {
+                const isSaved = savedTrailIds.has(trail.id);
+                return (
+                  <li key={trail.id}>
+                    <button type="button" className="trail-row" onClick={() => onChooseTrail(trail)}>
+                      <span className="trail-swatch" style={{ background: trail.color }} />
+                      <span className="trail-copy">
+                        <span className="trail-name-row">
+                          <strong>{trail.name}</strong>
+                          {trail.reachesSummit && <span className="trail-summit-tag">Summit</span>}
+                          {isSaved && (
+                            <Bookmark size={10} className="trail-saved" fill="currentColor" aria-label="Saved route" />
+                          )}
+                        </span>
+                        <span>{routeRowMeta(trail)}</span>
                       </span>
-                      <span>{routeRowMeta(trail)}</span>
-                    </span>
-                    <ChevronRight size={14} className="trail-row-chevron" aria-hidden="true" />
-                  </button>
-                </li>
-              ))}
+                      <ChevronRight size={14} className="trail-row-chevron" aria-hidden="true" />
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
             {moreTrails > 0 && (
               <p className="trails-note">

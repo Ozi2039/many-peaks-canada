@@ -8,7 +8,14 @@ import { BrandMark } from './components/BrandMark';
 import { loadAtlas } from './lib/atlas';
 import { indexedRouteToTrail, loadRouteIndex, type IndexedRoute } from './lib/routesIndex';
 import { foldText, haversineKm, isUnnamedPeak } from './lib/format';
-import { readSavedIds, saveSavedIds } from './lib/saved';
+import {
+  readSavedIds,
+  readSavedTrails,
+  saveSavedIds,
+  saveSavedTrails,
+  trailSaveKey,
+  type SavedTrailEntry,
+} from './lib/saved';
 import { applyTheme, readTheme, saveTheme, type Theme } from './lib/theme';
 
 const PAGE_SIZE = 60;
@@ -219,6 +226,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   const [trails, setTrails] = useState<NearbyTrail[]>([]);
   const [trailStatus, setTrailStatus] = useState<TrailStatus>('idle');
   const [savedIds, setSavedIds] = useState<string[]>(readSavedIds);
+  const [savedTrails, setSavedTrails] = useState<Record<string, SavedTrailEntry>>(readSavedTrails);
   const [savedOnly, setSavedOnly] = useState(false);
   const [nearMe, setNearMe] = useState(false);
   const [nearMeStatus, setNearMeStatus] = useState<'idle' | 'loading'>('idle');
@@ -234,6 +242,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   const tokens = useMemo(() => foldText(query).split(/\s+/).filter(Boolean), [query]);
   const routeTokens = useMemo(() => foldText(routeQuery).split(/\s+/).filter(Boolean), [routeQuery]);
   const savedSet = useMemo(() => new Set(savedIds), [savedIds]);
+  const savedTrailKeys = useMemo(() => new Set(Object.keys(savedTrails)), [savedTrails]);
   const hasFilters = region !== 'all' || band !== 'all' || tokens.length > 0 || savedOnly;
 
   const countMatching = (searchText: string, regionValue: string, bandValue: ElevationBand): number => {
@@ -315,6 +324,15 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   const selectedIndexedTrail = useMemo(
     () => (selectedIndexedRoute ? indexedRouteToTrail(selectedIndexedRoute) : null),
     [selectedIndexedRoute],
+  );
+  const savedTrailIdsForPeak = useMemo(
+    () =>
+      new Set(
+        Object.values(savedTrails)
+          .filter((entry) => entry.peakId === selected?.id)
+          .map((entry) => entry.trail.id),
+      ),
+    [savedTrails, selected],
   );
 
   const routeRegions = useMemo(() => {
@@ -431,6 +449,17 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     setSavedIds((current) => {
       const next = current.includes(id) ? current.filter((item) => item !== id) : [...current, id];
       saveSavedIds(next);
+      return next;
+    });
+  }, []);
+
+  const handleToggleTrailSaved = useCallback((trail: NearbyTrail, peak: Summit) => {
+    const key = trailSaveKey(peak.id, trail.id);
+    setSavedTrails((current) => {
+      const next = { ...current };
+      if (next[key]) delete next[key];
+      else next[key] = { trail, peakId: peak.id, peakName: peak.name };
+      saveSavedTrails(next);
       return next;
     });
   }, []);
@@ -850,6 +879,8 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
             trail={selectedIndexedTrail}
             peak={selected}
             walking={false}
+            saved={savedTrailKeys.has(trailSaveKey(selected.id, selectedIndexedTrail.id))}
+            onToggleSaved={() => handleToggleTrailSaved(selectedIndexedTrail, selected)}
             onWalkToggle={() => {}}
             onBack={handleBackToSummit}
             onClose={closeDetail}
@@ -862,6 +893,8 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
             trail={selectedTrail}
             peak={selected}
             walking={walkTrailId === selectedTrail.id}
+            saved={savedTrailKeys.has(trailSaveKey(selected.id, selectedTrail.id))}
+            onToggleSaved={() => handleToggleTrailSaved(selectedTrail, selected)}
             onWalkToggle={() => handleWalkToggle(selectedTrail.id)}
             onBack={handleBackToSummit}
             onClose={closeDetail}
@@ -881,6 +914,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
             trailStatus={trailStatus}
             trailsOn={trailsOn}
             summitTrailsOnly={summitTrailsOnly}
+            savedTrailIds={savedTrailIdsForPeak}
             onTrailsToggle={handleTrailsToggle}
             onSummitTrailsToggle={handleSummitTrailsToggle}
             saved={savedSet.has(selected.id)}
