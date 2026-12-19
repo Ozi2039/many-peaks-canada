@@ -304,6 +304,9 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   const [nearMe, setNearMe] = useState(false);
   const [nearMeStatus, setNearMeStatus] = useState<'idle' | 'loading'>('idle');
   const [nearMeError, setNearMeError] = useState<string | null>(null);
+  const [routeNearMe, setRouteNearMe] = useState(false);
+  const [routeNearMeStatus, setRouteNearMeStatus] = useState<'idle' | 'loading'>('idle');
+  const [routeNearMeError, setRouteNearMeError] = useState<string | null>(null);
   const [userLocation, setUserLocation] = useState<{ lat: number; lon: number } | null>(null);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -540,10 +543,21 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   }, [routeActivityScoped, routeActivity]);
 
   const filteredRoutes = useMemo(() => {
-    if (routeGrade === 'all') return routeActivityScoped;
-    if (routeGrade === '__none__') return routeActivityScoped.filter((route) => !route.grade);
-    return routeActivityScoped.filter((route) => route.grade === routeGrade);
-  }, [routeActivityScoped, routeGrade]);
+    const base =
+      routeGrade === 'all'
+        ? routeActivityScoped
+        : routeGrade === '__none__'
+          ? routeActivityScoped.filter((route) => !route.grade)
+          : routeActivityScoped.filter((route) => route.grade === routeGrade);
+    if (!routeNearMe || !userLocation) return base;
+    return [...base]
+      .map((route) => ({
+        route,
+        distance: haversineKm(userLocation.lat, userLocation.lon, route.lat, route.lon),
+      }))
+      .sort((a, b) => a.distance - b.distance || a.route.name.localeCompare(b.route.name))
+      .map((entry) => entry.route);
+  }, [routeActivityScoped, routeGrade, routeNearMe, userLocation]);
 
   useEffect(() => {
     if (tab !== 'routes' || routeIndex) return;
@@ -576,7 +590,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   useEffect(() => {
     setRouteVisibleCount(PAGE_SIZE);
     if (tab === 'routes') listRef.current?.scrollTo({ top: 0 });
-  }, [routeQuery, routeActivity, routeRegion, routeGrade, routeRoadAccess, tab]);
+  }, [routeQuery, routeActivity, routeRegion, routeGrade, routeRoadAccess, routeNearMe, tab]);
 
   useEffect(() => {
     if (!selectedId) setSelectedIndexedRoute(null);
@@ -654,6 +668,32 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
       { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 },
     );
   }, [nearMe, sort, t]);
+
+  const handleRouteNearMeToggle = useCallback(() => {
+    if (routeNearMe) {
+      setRouteNearMe(false);
+      setRouteNearMeError(null);
+      return;
+    }
+    if (!('geolocation' in navigator)) {
+      setRouteNearMeError(t('near.error.unavailable'));
+      return;
+    }
+    setRouteNearMeStatus('loading');
+    setRouteNearMeError(null);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setUserLocation({ lat: position.coords.latitude, lon: position.coords.longitude });
+        setRouteNearMe(true);
+        setRouteNearMeStatus('idle');
+      },
+      (error) => {
+        setRouteNearMeStatus('idle');
+        setRouteNearMeError(error.code === 1 ? t('near.error.denied') : t('near.error.failed'));
+      },
+      { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 },
+    );
+  }, [routeNearMe, t]);
 
   const handleSortChange = useCallback((value: SortMode) => {
     setSort(value);
@@ -971,6 +1011,11 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
         routeRoadAccess={routeRoadAccess}
         onRouteRoadAccessChange={setRouteRoadAccess}
         routeRoadCount={routeRoadCount}
+        routeNearMe={routeNearMe}
+        routeNearMeStatus={routeNearMeStatus}
+        routeNearMeError={routeNearMeError}
+        onRouteNearMeToggle={handleRouteNearMeToggle}
+        routeUserLocation={routeNearMe ? userLocation : null}
         routeList={filteredRoutes}
         routeStatus={routeStatus}
         routeVisibleCount={routeVisibleCount}

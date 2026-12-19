@@ -37,8 +37,15 @@ const GRADE_GROUP_KEYS: Record<string, string> = {
   Alpine: 'grade.group.mountaineering',
 };
 
-function routeMeta(route: IndexedRoute, lang: 'en' | 'fr', t: (key: string, vars?: Record<string, string | number>) => string): string {
-  const parts = [kindLabel(route.kind, lang)];
+function routeMeta(
+  route: IndexedRoute,
+  lang: 'en' | 'fr',
+  t: (key: string, vars?: Record<string, string | number>) => string,
+  distanceKm?: number | null,
+): string {
+  const parts: string[] = [];
+  if (distanceKm != null) parts.push(`${fmtDistance(distanceKm)} ${t('common.away')}`);
+  parts.push(kindLabel(route.kind, lang));
   if (route.grade) parts.push(route.grade);
   if (route.peakName) parts.push(t('routes.near', { name: route.peakName }));
   if (route.region) parts.push(route.region);
@@ -63,6 +70,11 @@ interface SidebarProps {
   routeRoadAccess: boolean;
   onRouteRoadAccessChange: (value: boolean) => void;
   routeRoadCount: number;
+  routeNearMe: boolean;
+  routeNearMeStatus: 'idle' | 'loading';
+  routeNearMeError: string | null;
+  onRouteNearMeToggle: () => void;
+  routeUserLocation: { lat: number; lon: number } | null;
   routeList: IndexedRoute[];
   routeStatus: TrailStatus;
   routeVisibleCount: number;
@@ -131,6 +143,11 @@ function SidebarComponent({
   routeRoadAccess,
   onRouteRoadAccessChange,
   routeRoadCount,
+  routeNearMe,
+  routeNearMeStatus,
+  routeNearMeError,
+  onRouteNearMeToggle,
+  routeUserLocation,
   routeList,
   routeStatus,
   routeVisibleCount,
@@ -632,6 +649,27 @@ function SidebarComponent({
           <div className="quick-row">
             <button
               type="button"
+              className={`quick-btn${routeNearMe ? ' is-active' : ''}`}
+              onClick={onRouteNearMeToggle}
+              disabled={routeNearMeStatus === 'loading'}
+              aria-pressed={routeNearMe}
+              title={
+                routeNearMe
+                  ? t('routes.nearMe.title.on')
+                  : t('routes.nearMe.title.off')
+              }
+            >
+              <LocateFixed size={13} />
+              <span>
+                {routeNearMeStatus === 'loading'
+                  ? t('near.loading')
+                  : routeNearMe
+                    ? t('near.active')
+                    : t('near.idle')}
+              </span>
+            </button>
+            <button
+              type="button"
               className={`quick-btn${routeRoadAccess ? ' is-active' : ''}`}
               onClick={() => onRouteRoadAccessChange(!routeRoadAccess)}
               aria-pressed={routeRoadAccess}
@@ -645,6 +683,11 @@ function SidebarComponent({
               <span>{t('routes.road.label')}</span>
               <span className="quick-count">{fmtInt(routeRoadCount)}</span>
             </button>
+            {routeNearMeError && (
+              <span className="quick-note is-error" role="status">
+                {routeNearMeError}
+              </span>
+            )}
           </div>
 
           <div className="list-toolbar">
@@ -689,6 +732,7 @@ function SidebarComponent({
                     onRouteRegionChange('all');
                     onRouteGradeChange('all');
                     onRouteRoadAccessChange(false);
+                    if (routeNearMe) onRouteNearMeToggle();
                   }}
                 >
                   {t('routes.reset')}
@@ -697,23 +741,29 @@ function SidebarComponent({
             )}
             {routeStatus === 'ready' && routeList.length > 0 && (
               <>
-                {shownRoutes.map((route) => (
-                  <button
-                    type="button"
-                    key={route.id}
-                    role="listitem"
-                    className="route-row"
-                    onClick={() => onSelectRoute(route)}
-                    title={`${route.name} · ${kindLabel(route.kind, lang)}${route.grade ? ` · ${route.grade}` : ''}${route.peakName ? ` · ${t('routes.near', { name: route.peakName })}` : ''}`}
-                  >
-                    <span className="route-row-swatch" style={{ background: ROUTE_COLORS[route.activity] ?? '#d4572b' }} />
-                    <span className="route-row-main">
-                      <span className="route-row-name">{route.name}</span>
-                      <span className="route-row-meta">{routeMeta(route, lang, t)}</span>
-                    </span>
-                    <ChevronRight size={14} className="route-row-chevron" aria-hidden="true" />
-                  </button>
-                ))}
+                {shownRoutes.map((route) => {
+                  const distance = routeUserLocation
+                    ? haversineKm(routeUserLocation.lat, routeUserLocation.lon, route.lat, route.lon)
+                    : null;
+                  const meta = routeMeta(route, lang, t, distance);
+                  return (
+                    <button
+                      type="button"
+                      key={route.id}
+                      role="listitem"
+                      className="route-row"
+                      onClick={() => onSelectRoute(route)}
+                      title={`${route.name} · ${meta}`}
+                    >
+                      <span className="route-row-swatch" style={{ background: ROUTE_COLORS[route.activity] ?? '#d4572b' }} />
+                      <span className="route-row-main">
+                        <span className="route-row-name">{route.name}</span>
+                        <span className="route-row-meta">{meta}</span>
+                      </span>
+                      <ChevronRight size={14} className="route-row-chevron" aria-hidden="true" />
+                    </button>
+                  );
+                })}
                 {remainingRoutes > 0 ? (
                   <div className="list-more">
                     <button type="button" className="show-more" onClick={onShowMoreRoutes}>
