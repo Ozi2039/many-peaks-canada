@@ -28,14 +28,20 @@ function normalizeWord(value: string | undefined): string | null {
 function climbingStyle(tags: Record<string, string>): string | null {
   const parts: string[] = [];
   if (tags['climbing:boulder'] === 'yes') parts.push('Bouldering');
-  else if (tags['climbing:ice'] && tags['climbing:ice'] !== 'no') parts.push('Ice');
-  else if (tags['climbing:mixed'] && tags['climbing:mixed'] !== 'no') parts.push('Mixed');
-  else if (tags['climbing:sport'] === 'yes' && tags['climbing:trad'] === 'yes') parts.push('Sport and trad');
+  if (tags['climbing:ice'] && tags['climbing:ice'] !== 'no') parts.push('Ice');
+  if (tags['climbing:mixed'] && tags['climbing:mixed'] !== 'no') parts.push('Mixed');
+  if (tags['climbing:sport'] === 'yes' && tags['climbing:trad'] === 'yes') parts.push('Sport and trad');
   else if (tags['climbing:sport'] === 'yes') parts.push('Sport');
   else if (tags['climbing:trad'] === 'yes') parts.push('Trad');
-  else if (tags['climbing:toprope'] === 'yes') parts.push('Top rope');
+  if (tags['climbing:toprope'] === 'yes' && !parts.includes('Bouldering')) parts.push('Top rope');
   if (tags['climbing:multipitch'] === 'yes') parts.push('Multi-pitch');
-  else if (tags['climbing:bolted'] === 'yes' && !parts.includes('Sport')) parts.push('Bolted');
+  else if (
+    tags['climbing:bolted'] === 'yes' &&
+    !parts.includes('Sport') &&
+    !parts.includes('Sport and trad')
+  ) {
+    parts.push('Bolted');
+  }
   return parts.length ? parts.join(' · ') : null;
 }
 

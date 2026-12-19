@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Bookmark, ExternalLink, MapPin, Play, Square, X } from 'lucide-react';
+import { ArrowLeft, Bookmark, ChevronDown, ExternalLink, MapPin, Play, Square, X } from 'lucide-react';
 import type { NearbyTrail, Summit } from '../types';
 import { fmtCoord, fmtInt, fmtTrailDistance } from '../lib/format';
 import { loadRoutePhoto, type PeakPhoto } from '../lib/photo';
@@ -29,6 +29,7 @@ interface TrailCardProps {
   onWalkToggle: () => void;
   onBack: () => void;
   onClose: () => void;
+  onHide: () => void;
 }
 
 function sentence(value: string): string {
@@ -54,7 +55,7 @@ function gradeSourceLabel(source: string, lang: 'en' | 'fr'): string {
   return labels[source] ?? source;
 }
 
-export function TrailCard({ trail, peak, routeDetail, walking, saved, onToggleSaved, onWalkToggle, onBack, onClose }: TrailCardProps) {
+export function TrailCard({ trail, peak, routeDetail, walking, saved, onToggleSaved, onWalkToggle, onBack, onClose, onHide }: TrailCardProps) {
   const { t, lang } = useI18n();
   const [photo, setPhoto] = useState<PeakPhoto | null>(null);
   const [photoFailed, setPhotoFailed] = useState(false);
@@ -165,6 +166,15 @@ export function TrailCard({ trail, peak, routeDetail, walking, saved, onToggleSa
             title={saved ? t('detail.removeSaved') : t('detail.saveTrail')}
           >
             <Bookmark size={15} fill={saved ? 'currentColor' : 'none'} />
+          </button>
+          <button
+            type="button"
+            className="icon-action detail-hide-mobile"
+            onClick={onHide}
+            aria-label={t('detail.hidePanel')}
+            title={t('detail.hidePanelTitle')}
+          >
+            <ChevronDown size={16} />
           </button>
           <button type="button" className="icon-close" onClick={onClose} aria-label={t('detail.closeRoute')}>
             <X size={16} />

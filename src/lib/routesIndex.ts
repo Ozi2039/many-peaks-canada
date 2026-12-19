@@ -43,7 +43,7 @@ let routeIndexPromise: Promise<IndexedRoute[]> | null = null;
 /** Load the searchable route index built from OpenStreetMap. */
 export function loadRouteIndex(): Promise<IndexedRoute[]> {
   if (!routeIndexPromise) {
-    routeIndexPromise = fetch(`${import.meta.env.BASE_URL}data/routes.json?v=11`)
+    routeIndexPromise = fetch(`${import.meta.env.BASE_URL}data/routes.json?v=12`)
       .then((response) => {
         if (!response.ok) throw new Error(`Route data failed to load (${response.status}).`);
         return response.json() as Promise<PackedRoutes>;

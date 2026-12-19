@@ -5,7 +5,8 @@ import type { IndexedRoute } from '../lib/routesIndex';
 import { fmtDistance, fmtInt, haversineKm, isUnnamedPeak } from '../lib/format';
 import { ROUTE_COLORS } from '../map/mapStyle';
 import type { Theme } from '../lib/theme';
-import { kindLabel, levelLabel, useI18n } from '../lib/i18n';
+import { routeStyleLead, type RouteStyleFilterOption } from '../lib/routeStyles';
+import { kindLabel, levelLabel, styleLabel, useI18n } from '../lib/i18n';
 import { BrandMark } from './BrandMark';
 
 export interface RegionCount {
@@ -46,6 +47,8 @@ function routeMeta(
   const parts: string[] = [];
   if (distanceKm != null) parts.push(`${fmtDistance(distanceKm)} ${t('common.away')}`);
   parts.push(kindLabel(route.kind, lang));
+  const styleLead = routeStyleLead(route.style);
+  if (styleLead) parts.push(styleLabel(styleLead, lang));
   if (route.grade) parts.push(route.grade);
   if (route.peakName) parts.push(t('routes.near', { name: route.peakName }));
   if (route.region) parts.push(route.region);
@@ -61,6 +64,9 @@ interface SidebarProps {
   onRouteQueryChange: (value: string) => void;
   routeActivity: RouteActivity | 'all';
   onRouteActivityChange: (value: RouteActivity | 'all') => void;
+  routeStyle: string;
+  onRouteStyleChange: (value: string) => void;
+  routeStyleOptions: RouteStyleFilterOption[];
   routeRegion: string;
   onRouteRegionChange: (value: string) => void;
   routeRegions: string[];
@@ -134,6 +140,9 @@ function SidebarComponent({
   onRouteQueryChange,
   routeActivity,
   onRouteActivityChange,
+  routeStyle,
+  onRouteStyleChange,
+  routeStyleOptions,
   routeRegion,
   onRouteRegionChange,
   routeRegions,
@@ -217,6 +226,7 @@ function SidebarComponent({
   const routeFiltersActive =
     routeQuery.trim() !== '' ||
     routeActivity !== 'all' ||
+    routeStyle !== 'all' ||
     routeRegion !== 'all' ||
     routeGrade !== 'all' ||
     routeRoadAccess;
@@ -590,7 +600,7 @@ function SidebarComponent({
             ))}
           </div>
 
-          {(routeRegions.length > 0 || routeGradeOptions.length > 0) && (
+          {(routeRegions.length > 0 || routeGradeOptions.length > 0 || routeStyleOptions.length > 0) && (
             <div className="filters">
               {routeRegions.length > 0 && (
                 <label className="select-wrap country-select" title={t('routes.region.title')}>
@@ -639,6 +649,23 @@ function SidebarComponent({
                         ))
                       ),
                     )}
+                  </select>
+                  <ChevronDown size={12} className="select-chevron" aria-hidden="true" />
+                </label>
+              )}
+              {routeStyleOptions.length > 0 && (
+                <label className="select-wrap style-select" title={t('routes.style.title')}>
+                  <select
+                    value={routeStyle}
+                    onChange={(event) => onRouteStyleChange(event.target.value)}
+                    aria-label={t('routes.style.title')}
+                  >
+                    <option value="all">{t('routes.style.all')}</option>
+                    {routeStyleOptions.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {t(`routes.style.${option.key}`)} ({fmtInt(option.count)})
+                      </option>
+                    ))}
                   </select>
                   <ChevronDown size={12} className="select-chevron" aria-hidden="true" />
                 </label>
@@ -730,6 +757,7 @@ function SidebarComponent({
                     onRouteQueryChange('');
                     onRouteActivityChange('all');
                     onRouteRegionChange('all');
+                    onRouteStyleChange('all');
                     onRouteGradeChange('all');
                     onRouteRoadAccessChange(false);
                     if (routeNearMe) onRouteNearMeToggle();

@@ -31,7 +31,8 @@ import {
 } from '../lib/format';
 import { peakColors } from '../map/mapStyle';
 import type { Theme } from '../lib/theme';
-import { kindLabel, levelLabel, useI18n } from '../lib/i18n';
+import { buildRouteStyleOptions, routeHasStyle, routeStyleLead } from '../lib/routeStyles';
+import { kindLabel, levelLabel, styleLabel, useI18n } from '../lib/i18n';
 
 export interface NearbySummit {
   peak: Summit;
@@ -55,6 +56,8 @@ function routeRowMeta(
 ): string {
   if (trail.activity === 'rock' || trail.activity === 'ice' || trail.activity === 'mixed' || trail.activity === 'ski') {
     const parts = [kindLabel(trail.kind, lang)];
+    const styleLead = routeStyleLead(trail.style);
+    if (styleLead) parts.push(styleLabel(styleLead, lang));
     if (trail.grade) parts.push(trail.grade);
     parts.push(`${fmtTrailDistance(trail.distanceKm)} ${t('detail.away')}`);
     if (trail.lengthKm > 0) parts.push(fmtTrailDistance(trail.lengthKm));
@@ -83,6 +86,7 @@ interface DetailCardProps {
   onTrailsToggle: () => void;
   onSummitTrailsToggle: () => void;
   onClose: () => void;
+  onHide: () => void;
   onOrbitToggle: () => void;
   onZoomCloser: () => void;
   onChooseNearby: (peak: Summit) => void;
@@ -114,6 +118,7 @@ export function DetailCard({
   onTrailsToggle,
   onSummitTrailsToggle,
   onClose,
+  onHide,
   onOrbitToggle,
   onZoomCloser,
   onChooseNearby,
@@ -125,6 +130,7 @@ export function DetailCard({
   const [info, setInfo] = useState<PeakInfo | null>(null);
   const [copied, setCopied] = useState(false);
   const [activityFilter, setActivityFilter] = useState<RouteActivity | 'all'>('all');
+  const [styleFilter, setStyleFilter] = useState('all');
   const [gradeFilter, setGradeFilter] = useState('all');
   const [savedOnly, setSavedOnly] = useState(false);
   const copyTimer = useRef<number | null>(null);
@@ -172,20 +178,23 @@ export function DetailCard({
   const savedNearby = trails.filter((trail) => savedTrailIds.has(trail.id));
   const scopedTrails = savedOnly ? savedNearby : trails;
   const activityTrails = activityFilter === 'all' ? scopedTrails : scopedTrails.filter((trail) => trail.activity === activityFilter);
+  const styleOptions = buildRouteStyleOptions(activityTrails);
+  const styleScopedTrails =
+    styleFilter === 'all' ? activityTrails : activityTrails.filter((trail) => routeHasStyle(trail.style, styleFilter));
   const gradeOptions = [
     ...new Set(
-      activityTrails
+      styleScopedTrails
         .map((trail) => trail.grade)
         .filter((grade): grade is string => !!grade),
     ),
   ].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-  const hasUngraded = activityTrails.some((trail) => !trail.grade);
+  const hasUngraded = styleScopedTrails.some((trail) => !trail.grade);
   const gradeScopedTrails =
     gradeFilter === 'all'
-      ? activityTrails
+      ? styleScopedTrails
       : gradeFilter === '__none__'
-        ? activityTrails.filter((trail) => !trail.grade)
-        : activityTrails.filter((trail) => trail.grade === gradeFilter);
+        ? styleScopedTrails.filter((trail) => !trail.grade)
+        : styleScopedTrails.filter((trail) => trail.grade === gradeFilter);
   const directTrails = gradeScopedTrails.filter((trail) => trail.reachesSummit);
   const shownTrails = summitTrailsOnly ? directTrails : gradeScopedTrails;
   const listedTrails = shownTrails.slice(0, 8);
@@ -228,6 +237,15 @@ export function DetailCard({
             title={copied ? t('detail.copied') : t('detail.copy')}
           >
             {copied ? <Check size={15} /> : <Link2 size={15} />}
+          </button>
+          <button
+            type="button"
+            className="icon-action detail-hide-mobile"
+            onClick={onHide}
+            aria-label={t('detail.hidePanel')}
+            title={t('detail.hidePanelTitle')}
+          >
+            <ChevronDown size={16} />
           </button>
           <button type="button" className="icon-close" onClick={onClose} aria-label={t('detail.closeSummit')}>
             <X size={16} />
@@ -365,6 +383,7 @@ export function DetailCard({
                     className={`route-filter-btn${activityFilter === option.value ? ' is-active' : ''}`}
                     onClick={() => {
                       setActivityFilter(option.value);
+                      setStyleFilter('all');
                       setGradeFilter('all');
                     }}
                     aria-pressed={activityFilter === option.value}
@@ -380,6 +399,29 @@ export function DetailCard({
                 );
               })}
             </div>
+            {styleOptions.length > 0 && (
+              <label className="nearby-grade" title={t('routes.style.title')}>
+                <span>{t('detail.style')}</span>
+                <span className="select-wrap nearby-grade-select">
+                  <select
+                    value={styleFilter}
+                    onChange={(event) => {
+                      setStyleFilter(event.target.value);
+                      setGradeFilter('all');
+                    }}
+                    aria-label={t('routes.style.title')}
+                  >
+                    <option value="all">{t('detail.allStyles')}</option>
+                    {styleOptions.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {t(`routes.style.${option.key}`)} ({option.count})
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown size={11} className="select-chevron" aria-hidden="true" />
+                </span>
+              </label>
+            )}
             {(gradeOptions.length > 0 || hasUngraded) && (
               <label className="nearby-grade" title={t('routes.grade.title')}>
                 <span>{t('detail.grade')}</span>
@@ -448,6 +490,11 @@ export function DetailCard({
               {t('detail.noActivity', { saved: savedOnly ? (lang === 'fr' ? 'enregistré ' : 'saved ') : '' })}
             </p>
           )}
+        {trailStatus === 'ready' && trails.length > 0 && styleFilter !== 'all' && styleScopedTrails.length === 0 && !(savedOnly && savedNearby.length === 0) && (
+          <p className="trails-note">
+            {t('detail.noStyleMatch', { saved: savedOnly ? (lang === 'fr' ? 'enregistré ' : 'saved ') : '' })}
+          </p>
+        )}
         {trailStatus === 'ready' && trails.length > 0 && gradeFilter !== 'all' && gradeScopedTrails.length === 0 && (
           <p className="trails-note">
             {t('detail.noGradeMatch', { saved: savedOnly ? (lang === 'fr' ? 'enregistré ' : 'saved ') : '' })}

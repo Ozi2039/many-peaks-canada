@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronUp } from 'lucide-react';
 import type { ElevationBand, NearbyTrail, RouteActivity, SortMode, Summit, TrailStatus } from './types';
 import { Sidebar, type RegionCount, type RouteGradeOption } from './components/Sidebar';
 import { MapView, type FlyRequest } from './components/MapView';
@@ -10,6 +11,7 @@ import { indexedRouteToTrail, loadRouteIndex, type IndexedRoute } from './lib/ro
 import { enrichTrailWithRouteImage, loadRouteImageIndex, type RouteImageEntry } from './lib/routeImages';
 import { loadRouteDetail, type RouteDetail } from './lib/routeDetail';
 import { routeFieldsFromTags } from './lib/routeInfo';
+import { buildRouteStyleOptions, routeHasStyle } from './lib/routeStyles';
 import { foldText, haversineKm, isUnnamedPeak } from './lib/format';
 import {
   readSavedIds,
@@ -251,6 +253,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
         ? routeActivityParam
         : 'all';
     const routeRegionValue = params.get('rregion') ?? 'all';
+    const routeStyleValue = params.get('rstyle') ?? 'all';
     const routeGradeValue = params.get('rgrade') ?? 'all';
     const routeRoadAccessValue = params.get('rroad') === '1';
     return {
@@ -263,6 +266,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
       routeQ,
       routeActivityValue,
       routeRegionValue,
+      routeStyleValue,
       routeGradeValue,
       routeRoadAccessValue,
     };
@@ -273,6 +277,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   const [routeQuery, setRouteQuery] = useState(initial.routeQ);
   const [routeActivity, setRouteActivity] = useState<RouteActivity | 'all'>(initial.routeActivityValue);
   const [routeRegion, setRouteRegion] = useState(initial.routeRegionValue);
+  const [routeStyle, setRouteStyle] = useState(initial.routeStyleValue);
   const [routeGrade, setRouteGrade] = useState(initial.routeGradeValue);
   const [routeRoadAccess, setRouteRoadAccess] = useState(initial.routeRoadAccessValue);
   const [routeIndex, setRouteIndex] = useState<IndexedRoute[] | null>(null);
@@ -296,6 +301,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   const [overviewNonce, setOverviewNonce] = useState(0);
   const [orbit, setOrbit] = useState(false);
   const [browseOpen, setBrowseOpen] = useState(false);
+  const [panelHidden, setPanelHidden] = useState(false);
   const [trailsOn, setTrailsOn] = useState(true);
   const [summitTrailsOnly, setSummitTrailsOnly] = useState(false);
   const [trails, setTrails] = useState<NearbyTrail[]>([]);
@@ -478,6 +484,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
                 route.peakName ?? '',
                 route.region ?? '',
                 route.activity,
+                route.style ?? '',
                 route.roadAccessKm != null ? 'road access accès routier' : '',
               ].join(' '),
             ),
@@ -526,9 +533,16 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     [routeScoped, routeActivity],
   );
 
+  const routeStyleOptions = useMemo(() => buildRouteStyleOptions(routeActivityScoped), [routeActivityScoped]);
+
+  const routeStyleScoped = useMemo(
+    () => (routeStyle === 'all' ? routeActivityScoped : routeActivityScoped.filter((route) => routeHasStyle(route.style, routeStyle))),
+    [routeActivityScoped, routeStyle],
+  );
+
   const routeGradeOptions = useMemo<RouteGradeOption[]>(() => {
     const counts = new Map<string, number>();
-    for (const route of routeActivityScoped) {
+    for (const route of routeStyleScoped) {
       const key = route.grade ?? '__none__';
       counts.set(key, (counts.get(key) ?? 0) + 1);
     }
@@ -539,7 +553,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
           ? routeActivity === 'all'
             ? 'ski'
             : routeActivity
-          : routeActivityScoped.find((route) => (route.grade ?? '__none__') === grade)?.activity ?? 'ski';
+          : routeStyleScoped.find((route) => (route.grade ?? '__none__') === grade)?.activity ?? 'ski';
       const list = groups.get(activity) ?? [];
       list.push(grade);
       groups.set(activity, list);
@@ -560,15 +574,15 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
       }
     }
     return options;
-  }, [routeActivityScoped, routeActivity]);
+  }, [routeStyleScoped, routeActivity]);
 
   const filteredRoutes = useMemo(() => {
     const base =
       routeGrade === 'all'
-        ? routeActivityScoped
+        ? routeStyleScoped
         : routeGrade === '__none__'
-          ? routeActivityScoped.filter((route) => !route.grade)
-          : routeActivityScoped.filter((route) => route.grade === routeGrade);
+          ? routeStyleScoped.filter((route) => !route.grade)
+          : routeStyleScoped.filter((route) => route.grade === routeGrade);
     if (!routeNearMe || !userLocation) return base;
     return [...base]
       .map((route) => ({
@@ -577,7 +591,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
       }))
       .sort((a, b) => a.distance - b.distance || a.route.name.localeCompare(b.route.name))
       .map((entry) => entry.route);
-  }, [routeActivityScoped, routeGrade, routeNearMe, userLocation]);
+  }, [routeStyleScoped, routeGrade, routeNearMe, userLocation]);
 
   useEffect(() => {
     if (tab !== 'routes' || routeIndex) return;
@@ -602,6 +616,12 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   }, [routeIndex, routeRegion, routeRegions]);
 
   useEffect(() => {
+    if (routeStyle === 'all' || !routeIndex) return;
+    const exists = routeStyleOptions.some((option) => option.value === routeStyle);
+    if (!exists) setRouteStyle('all');
+  }, [routeIndex, routeStyle, routeStyleOptions]);
+
+  useEffect(() => {
     if (routeGrade === 'all' || !routeIndex) return;
     const exists = routeGradeOptions.some((option) => option.value === routeGrade);
     if (!exists) setRouteGrade('all');
@@ -610,7 +630,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   useEffect(() => {
     setRouteVisibleCount(PAGE_SIZE);
     if (tab === 'routes') listRef.current?.scrollTo({ top: 0 });
-  }, [routeQuery, routeActivity, routeRegion, routeGrade, routeRoadAccess, routeNearMe, tab]);
+  }, [routeQuery, routeActivity, routeStyle, routeRegion, routeGrade, routeRoadAccess, routeNearMe, tab]);
 
   useEffect(() => {
     if (!selectedId) setSelectedIndexedRoute(null);
@@ -629,13 +649,14 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
       if (routeQuery.trim()) params.set('rq', routeQuery.trim());
       if (routeActivity !== 'all') params.set('ract', routeActivity);
       if (routeRegion !== 'all') params.set('rregion', routeRegion);
+      if (routeStyle !== 'all') params.set('rstyle', routeStyle);
       if (routeGrade !== 'all') params.set('rgrade', routeGrade);
       if (routeRoadAccess) params.set('rroad', '1');
     }
     const search = params.toString();
     const next = `${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`;
     window.history.replaceState(null, '', next);
-  }, [selectedId, query, region, band, sort, tab, routeQuery, routeActivity, routeRegion, routeGrade, routeRoadAccess]);
+  }, [selectedId, query, region, band, sort, tab, routeQuery, routeActivity, routeRegion, routeStyle, routeGrade, routeRoadAccess]);
 
   const handleToggleSaved = useCallback((id: string) => {
     setSavedIds((current) => {
@@ -795,6 +816,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     setWalkTrailId(null);
     setSelectedIndexedRoute(null);
     setOrbit(false);
+    setPanelHidden(false);
   }, []);
 
   const choosePeak = useCallback((peak: Summit, zoom?: number) => {
@@ -804,6 +826,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     setWalkTrailId(null);
     setSelectedIndexedRoute(null);
     setOrbit(false);
+    setPanelHidden(false);
     setFlyRequest({ peak, nonce, zoom });
     setBrowseOpen(false);
   }, []);
@@ -813,6 +836,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     setWalkTrailId(null);
     setSelectedIndexedRoute(null);
     setOrbit(false);
+    setPanelHidden(false);
   }, []);
 
   const handleSelectIndexedRoute = useCallback(
@@ -824,11 +848,14 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
       setWalkTrailId(null);
       setSelectedIndexedRoute(route);
       setOrbit(false);
+      setPanelHidden(false);
       setFlyRequest(null);
       setBrowseOpen(false);
     },
     [PEAK_BY_ID],
   );
+
+  const handleHidePanel = useCallback(() => setPanelHidden(true), []);
 
   const handleBackToSummit = useCallback(() => {
     if (!selected) return;
@@ -1022,6 +1049,9 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
         onRouteQueryChange={setRouteQuery}
         routeActivity={routeActivity}
         onRouteActivityChange={setRouteActivity}
+        routeStyle={routeStyle}
+        onRouteStyleChange={setRouteStyle}
+        routeStyleOptions={routeStyleOptions}
         routeRegion={routeRegion}
         onRouteRegionChange={setRouteRegion}
         routeRegions={routeRegions}
@@ -1093,7 +1123,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
           fitNonce={fitNonce}
           overviewNonce={overviewNonce}
           orbit={orbit}
-          detailOpen={selected !== null}
+          detailOpen={selected !== null && !panelHidden}
           isFiltered={hasFilters}
           empty={filteredAllCount === 0}
           peakById={PEAK_BY_ID}
@@ -1113,7 +1143,22 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
           onWalkFinish={handleWalkFinish}
         />
 
-        {selected && selectedIndexedTrail && (
+        {selected && panelHidden && (
+          <button
+            type="button"
+            className="mobile-detail-reopen"
+            onClick={() => setPanelHidden(false)}
+            aria-label={t('detail.showPanelFor', {
+              name: selectedIndexedTrail?.name ?? selectedTrail?.name ?? selected.name,
+            })}
+            title={t('detail.showPanel')}
+          >
+            <ChevronUp size={15} />
+            <span>{selectedIndexedTrail?.name ?? selectedTrail?.name ?? selected.name}</span>
+          </button>
+        )}
+
+        {selected && !panelHidden && selectedIndexedTrail && (
           <TrailCard
             key={selectedIndexedTrail.id}
             trail={selectedIndexedTrail}
@@ -1125,10 +1170,11 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
             onWalkToggle={() => {}}
             onBack={handleBackToSummit}
             onClose={closeDetail}
+            onHide={handleHidePanel}
           />
         )}
 
-        {selected && !selectedIndexedTrail && selectedTrail && (
+        {selected && !panelHidden && !selectedIndexedTrail && selectedTrail && (
           <TrailCard
             key={selectedTrail.id}
             trail={selectedTrail}
@@ -1139,10 +1185,11 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
             onWalkToggle={() => handleWalkToggle(selectedTrail.id)}
             onBack={handleBackToSummit}
             onClose={closeDetail}
+            onHide={handleHidePanel}
           />
         )}
 
-        {selected && !selectedIndexedTrail && !selectedTrail && (
+        {selected && !panelHidden && !selectedIndexedTrail && !selectedTrail && (
           <DetailCard
             key={selected.id}
             theme={theme}
@@ -1159,6 +1206,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
             saved={savedSet.has(selected.id)}
             onToggleSaved={() => handleToggleSaved(selected.id)}
             onClose={closeDetail}
+            onHide={handleHidePanel}
             onOrbitToggle={handleOrbitToggle}
             onZoomCloser={() => choosePeak(selected, 14.2)}
             onChooseNearby={handleChooseNearby}

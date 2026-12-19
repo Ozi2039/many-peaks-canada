@@ -993,9 +993,26 @@ async function openBetaQuery<T>(query: string): Promise<T | null> {
 function openBetaActivity(type: OpenBetaClimb['type']): RouteActivity {
   if (!type) return 'rock';
   if (type.mixed) return 'mixed';
-  if (type.ice || type.snow) return 'ice';
+  if (type.ice) return 'ice';
+  if (type.sport || type.trad || type.bouldering || type.tr) return 'rock';
+  if (type.snow) return 'ice';
   if (type.alpine) return 'mountaineering';
   return 'rock';
+}
+
+function openBetaStyle(type: OpenBetaClimb['type']): string | null {
+  if (!type) return null;
+  const parts: string[] = [];
+  if (type.bouldering) parts.push('Bouldering');
+  if (type.ice) parts.push('Ice');
+  if (type.mixed) parts.push('Mixed');
+  if (type.sport && type.trad) parts.push('Sport and trad');
+  else if (type.sport) parts.push('Sport');
+  else if (type.trad) parts.push('Trad');
+  if (type.tr) parts.push('Top rope');
+  if (type.alpine) parts.push('Alpine');
+  if (type.snow) parts.push('Snow');
+  return parts.length ? parts.join(' · ') : null;
 }
 
 function openBetaGrade(climb: OpenBetaClimb, activity: RouteActivity): string | null {
@@ -1087,6 +1104,7 @@ async function fetchOpenBetaRoutes(peak: { lat: number; lon: number }): Promise<
         network: null,
         ref: null,
         difficulty: null,
+        style: openBetaStyle(climb.type),
       });
     }
   }

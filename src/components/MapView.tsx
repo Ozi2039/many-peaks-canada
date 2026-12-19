@@ -990,7 +990,7 @@ function MapViewComponent({
     const small = isSmallScreen();
     // The detail card sits on the left, so reserve left padding to keep the summit visible.
     const leftPad = !small && detailOpenRef.current ? 396 : 26;
-    const bottomPad = small ? mobileDetailBottomPad() : 26;
+    const bottomPad = small ? (detailOpenRef.current ? mobileDetailBottomPad() : 26) : 26;
     map.stop();
     map.easeTo({
       center: [peak.lon, peak.lat],
@@ -1164,7 +1164,7 @@ function MapViewComponent({
     }
     const small = isSmallScreen();
     const padding = small
-      ? { top: 40, bottom: mobileDetailBottomPad(), left: 24, right: 24 }
+      ? { top: 40, bottom: detailOpenRef.current ? mobileDetailBottomPad() : 26, left: 24, right: 24 }
       : { top: 60, bottom: 60, left: 410, right: 48 };
     // Let the trail card paint first, then fit the map to the trail or route.
     const raf = requestAnimationFrame(() => {
@@ -1197,7 +1197,7 @@ function MapViewComponent({
       }
     });
     return () => cancelAnimationFrame(raf);
-  }, [selectedTrailId, trailsOn, loaded, trailDataVersion]);
+  }, [selectedTrailId, trailsOn, loaded, trailDataVersion, detailOpen]);
 
   /* Show the indexed route from the Routes browser. The point marker is set at
      once so the route never disappears while its OSM line, ski bowl and
@@ -1238,7 +1238,7 @@ function MapViewComponent({
     const hasLine = points > 1;
     const small = isSmallScreen();
     const padding = small
-      ? { top: 40, bottom: mobileDetailBottomPad(), left: 24, right: 24 }
+      ? { top: 40, bottom: detailOpenRef.current ? mobileDetailBottomPad() : 26, left: 24, right: 24 }
       : { top: 60, bottom: 60, left: 410, right: 48 };
     const raf = requestAnimationFrame(() => {
       if (mapRef.current !== map) return;
@@ -1271,7 +1271,7 @@ function MapViewComponent({
       }
     });
     return () => cancelAnimationFrame(raf);
-  }, [selectedRoute, routeDetail, loaded]);
+  }, [selectedRoute, routeDetail, loaded, detailOpen]);
 
   /* Walk the selected trail from start to end in satellite view. The path is
      joined into one continuous line, then a marker and the walked part of the
@@ -1342,7 +1342,7 @@ function MapViewComponent({
     const small = isSmallScreen();
     const walkZoom = Math.max(small ? 13.2 : 13.7, Math.min(map.getZoom(), 14.6));
     const walkPadding = small
-      ? { top: 26, bottom: mobileDetailBottomPad(), left: 26, right: 26 }
+      ? { top: 26, bottom: detailOpenRef.current ? mobileDetailBottomPad() : 26, left: 26, right: 26 }
       : { top: 26, bottom: 26, left: detailOpenRef.current ? 396 : 26, right: 26 };
     const prevPadding = map.getPadding();
     const lookAheadKm = Math.min(0.12, Math.max(0.04, lengthKm * 0.04));
@@ -1543,7 +1543,7 @@ function MapViewComponent({
 
     const small = isSmallScreen();
     const padding = small
-      ? { top: 26, bottom: mobileDetailBottomPad(), left: 26, right: 26 }
+      ? { top: 26, bottom: detailOpenRef.current ? mobileDetailBottomPad() : 26, left: 26, right: 26 }
       : { top: 26, bottom: 26, left: detailOpenRef.current ? 396 : 26, right: 26 };
 
     // MapLibre wraps bearings to [-180, 180], so a single easeTo to +360deg is a
