@@ -12,6 +12,13 @@ export interface RegionCount {
   count: number;
 }
 
+export interface RouteGradeOption {
+  value: string;
+  label: string;
+  count: number;
+  group: string;
+}
+
 const ROUTE_OPTIONS: Array<{ value: RouteActivity | 'all'; label: string; title: string }> = [
   { value: 'all', label: 'All routes', title: 'Show all route types' },
   { value: 'rock', label: 'Rock', title: 'Rock climbing' },
@@ -40,6 +47,9 @@ interface SidebarProps {
   routeRegion: string;
   onRouteRegionChange: (value: string) => void;
   routeRegions: string[];
+  routeGrade: string;
+  onRouteGradeChange: (value: string) => void;
+  routeGradeOptions: RouteGradeOption[];
   routeRoadAccess: boolean;
   onRouteRoadAccessChange: (value: boolean) => void;
   routeRoadCount: number;
@@ -105,6 +115,9 @@ export function Sidebar({
   routeRegion,
   onRouteRegionChange,
   routeRegions,
+  routeGrade,
+  onRouteGradeChange,
+  routeGradeOptions,
   routeRoadAccess,
   onRouteRoadAccessChange,
   routeRoadCount,
@@ -174,7 +187,17 @@ export function Sidebar({
   const shownRoutes = routeList.slice(0, routeVisibleCount);
   const remainingRoutes = routeList.length - shownRoutes.length;
   const routeFiltersActive =
-    routeQuery.trim() !== '' || routeActivity !== 'all' || routeRegion !== 'all' || routeRoadAccess;
+    routeQuery.trim() !== '' ||
+    routeActivity !== 'all' ||
+    routeRegion !== 'all' ||
+    routeGrade !== 'all' ||
+    routeRoadAccess;
+  const gradeGroups: Array<{ label: string; options: RouteGradeOption[] }> = [];
+  for (const option of routeGradeOptions) {
+    const last = gradeGroups[gradeGroups.length - 1];
+    if (last && last.label === option.group) last.options.push(option);
+    else gradeGroups.push({ label: option.group, options: [option] });
+  }
 
   return (
     <aside className={`sidebar${open ? ' is-open' : ''}`} aria-label="Summit browser">
@@ -530,23 +553,54 @@ export function Sidebar({
             ))}
           </div>
 
-          {routeRegions.length > 0 && (
+          {(routeRegions.length > 0 || routeGradeOptions.length > 0) && (
             <div className="filters">
-              <label className="select-wrap country-select" title="Filter routes by province or territory">
-                <select
-                  value={routeRegion}
-                  onChange={(event) => onRouteRegionChange(event.target.value)}
-                  aria-label="Filter routes by province or territory"
-                >
-                  <option value="all">All provinces &amp; territories</option>
-                  {routeRegions.map((name) => (
-                    <option key={name} value={name}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown size={12} className="select-chevron" aria-hidden="true" />
-              </label>
+              {routeRegions.length > 0 && (
+                <label className="select-wrap country-select" title="Filter routes by province or territory">
+                  <select
+                    value={routeRegion}
+                    onChange={(event) => onRouteRegionChange(event.target.value)}
+                    aria-label="Filter routes by province or territory"
+                  >
+                    <option value="all">All provinces &amp; territories</option>
+                    {routeRegions.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown size={12} className="select-chevron" aria-hidden="true" />
+                </label>
+              )}
+              {routeGradeOptions.length > 0 && (
+                <label className="select-wrap country-select" title="Filter routes by grade">
+                  <select
+                    value={routeGrade}
+                    onChange={(event) => onRouteGradeChange(event.target.value)}
+                    aria-label="Filter routes by grade"
+                  >
+                    <option value="all">All grades</option>
+                    {gradeGroups.map((group) =>
+                      routeActivity === 'all' ? (
+                        <optgroup key={group.label} label={group.label}>
+                          {group.options.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label} ({option.count})
+                            </option>
+                          ))}
+                        </optgroup>
+                      ) : (
+                        group.options.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label} ({option.count})
+                          </option>
+                        ))
+                      ),
+                    )}
+                  </select>
+                  <ChevronDown size={12} className="select-chevron" aria-hidden="true" />
+                </label>
+              )}
             </div>
           )}
 
@@ -600,7 +654,7 @@ export function Sidebar({
                   <SearchX size={20} strokeWidth={1.6} />
                 </span>
                 <strong>No routes match</strong>
-                <p>Try a different name, activity, or region.</p>
+                <p>Try a different name, activity, grade, or region.</p>
                 <button
                   type="button"
                   className="empty-action"
@@ -608,6 +662,7 @@ export function Sidebar({
                     onRouteQueryChange('');
                     onRouteActivityChange('all');
                     onRouteRegionChange('all');
+                    onRouteGradeChange('all');
                     onRouteRoadAccessChange(false);
                   }}
                 >

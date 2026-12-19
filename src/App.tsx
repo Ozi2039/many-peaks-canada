@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ElevationBand, NearbyTrail, RouteActivity, SortMode, Summit, TrailStatus } from './types';
-import { Sidebar, type RegionCount } from './components/Sidebar';
+import { Sidebar, type RegionCount, type RouteGradeOption } from './components/Sidebar';
 import { MapView, type FlyRequest } from './components/MapView';
 import { DetailCard, type NearbySummit } from './components/DetailCard';
 import { TrailCard } from './components/TrailCard';
 import { BrandMark } from './components/BrandMark';
 import { loadAtlas, loadLowAtlas } from './lib/atlas';
 import { indexedRouteToTrail, loadRouteIndex, type IndexedRoute } from './lib/routesIndex';
+import { loadRouteDetail, type RouteDetail } from './lib/routeDetail';
 import { foldText, haversineKm, isUnnamedPeak } from './lib/format';
 import {
   readSavedIds,
@@ -19,6 +20,36 @@ import {
 import { applyTheme, readTheme, saveTheme, type Theme } from './lib/theme';
 
 const PAGE_SIZE = 60;
+const ROUTE_GRADE_GROUP: Record<string, string> = {
+  rock: 'Rock',
+  ice: 'Ice',
+  ski: 'Ski',
+  mountaineering: 'Alpine',
+};
+const ROUTE_GRADE_ORDER: Record<string, number> = { rock: 0, ice: 1, ski: 2, mountaineering: 3 };
+const SKI_GRADE_ORDER = ['Novice', 'Easy', 'Intermediate', 'Advanced', 'Expert', 'Freeride'];
+
+function gradeLabel(grade: string): string {
+  const first = grade.split(';').map((part) => part.trim()).filter(Boolean)[0] ?? grade;
+  return first.charAt(0).toUpperCase() + first.slice(1);
+}
+
+function gradeSort(activity: string, a: string, b: string): number {
+  if (a === b) return 0;
+  if (a === '__none__') return 1;
+  if (b === '__none__') return -1;
+  if (activity === 'ski') {
+    return SKI_GRADE_ORDER.indexOf(a) - SKI_GRADE_ORDER.indexOf(b) || a.localeCompare(b);
+  }
+  if (activity === 'rock') {
+    const num = (grade: string) => {
+      const match = /^5\.(\d+)/.exec(grade);
+      return match ? Number(match[1]) : 99;
+    };
+    return num(a) - num(b) || a.localeCompare(b, undefined, { numeric: true });
+  }
+  return a.localeCompare(b, undefined, { numeric: true });
+}
 
 interface Atlas {
   peaks: Summit[];
@@ -206,6 +237,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
         ? routeActivityParam
         : 'all';
     const routeRegionValue = params.get('rregion') ?? 'all';
+    const routeGradeValue = params.get('rgrade') ?? 'all';
     const routeRoadAccessValue = params.get('rroad') === '1';
     return {
       peak,
@@ -217,6 +249,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
       routeQ,
       routeActivityValue,
       routeRegionValue,
+      routeGradeValue,
       routeRoadAccessValue,
     };
   }, [PEAK_BY_ID, REGION_COUNTS]);
@@ -226,11 +259,13 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   const [routeQuery, setRouteQuery] = useState(initial.routeQ);
   const [routeActivity, setRouteActivity] = useState<RouteActivity | 'all'>(initial.routeActivityValue);
   const [routeRegion, setRouteRegion] = useState(initial.routeRegionValue);
+  const [routeGrade, setRouteGrade] = useState(initial.routeGradeValue);
   const [routeRoadAccess, setRouteRoadAccess] = useState(initial.routeRoadAccessValue);
   const [routeIndex, setRouteIndex] = useState<IndexedRoute[] | null>(null);
   const [routeStatus, setRouteStatus] = useState<TrailStatus>('idle');
   const [routeVisibleCount, setRouteVisibleCount] = useState(PAGE_SIZE);
   const [selectedIndexedRoute, setSelectedIndexedRoute] = useState<IndexedRoute | null>(null);
+  const [selectedRouteDetail, setSelectedRouteDetail] = useState<RouteDetail | null>(null);
   const [region, setRegion] = useState(initial.regionValue);
   const [band, setBand] = useState<ElevationBand>(initial.bandValue);
   const [sort, setSort] = useState<SortMode>(initial.sortValue);
@@ -345,10 +380,31 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
 
   const selected = selectedId ? (PEAK_BY_ID.get(selectedId) ?? null) : null;
   const selectedTrail = selectedTrailId ? (trails.find((trail) => trail.id === selectedTrailId) ?? null) : null;
-  const selectedIndexedTrail = useMemo(
-    () => (selectedIndexedRoute ? indexedRouteToTrail(selectedIndexedRoute) : null),
-    [selectedIndexedRoute],
-  );
+  const selectedIndexedTrail = useMemo(() => {
+    if (!selectedIndexedRoute) return null;
+    const base = indexedRouteToTrail(selectedIndexedRoute);
+    if (!selectedRouteDetail) return base;
+    return {
+      ...base,
+      lengthKm: selectedRouteDetail.lengthKm || base.lengthKm,
+      surface: selectedRouteDetail.tags.surface ?? base.surface,
+    };
+  }, [selectedIndexedRoute, selectedRouteDetail]);
+
+  useEffect(() => {
+    let alive = true;
+    if (!selectedIndexedRoute) {
+      setSelectedRouteDetail(null);
+      return;
+    }
+    setSelectedRouteDetail(null);
+    loadRouteDetail(selectedIndexedRoute).then((detail) => {
+      if (alive) setSelectedRouteDetail(detail);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [selectedIndexedRoute]);
   const savedTrailIdsForPeak = useMemo(
     () =>
       new Set(
@@ -413,10 +469,52 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     return counts;
   }, [routeScoped]);
 
-  const filteredRoutes = useMemo(
+  const routeActivityScoped = useMemo(
     () => (routeActivity === 'all' ? routeScoped : routeScoped.filter((route) => route.activity === routeActivity)),
     [routeScoped, routeActivity],
   );
+
+  const routeGradeOptions = useMemo<RouteGradeOption[]>(() => {
+    const counts = new Map<string, number>();
+    for (const route of routeActivityScoped) {
+      const key = route.grade ?? '__none__';
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    const groups = new Map<string, string[]>();
+    for (const grade of counts.keys()) {
+      const activity =
+        grade === '__none__'
+          ? routeActivity === 'all'
+            ? 'ski'
+            : routeActivity
+          : routeActivityScoped.find((route) => (route.grade ?? '__none__') === grade)?.activity ?? 'ski';
+      const list = groups.get(activity) ?? [];
+      list.push(grade);
+      groups.set(activity, list);
+    }
+    const options: RouteGradeOption[] = [];
+    const activities = [...groups.keys()].sort(
+      (a, b) => (ROUTE_GRADE_ORDER[a] ?? 99) - (ROUTE_GRADE_ORDER[b] ?? 99),
+    );
+    for (const activity of activities) {
+      const list = groups.get(activity)!.sort((a, b) => gradeSort(activity, a, b));
+      for (const grade of list) {
+        options.push({
+          value: grade,
+          label: grade === '__none__' ? 'No grade listed' : gradeLabel(grade),
+          count: counts.get(grade) ?? 0,
+          group: ROUTE_GRADE_GROUP[activity] ?? activity,
+        });
+      }
+    }
+    return options;
+  }, [routeActivityScoped, routeActivity]);
+
+  const filteredRoutes = useMemo(() => {
+    if (routeGrade === 'all') return routeActivityScoped;
+    if (routeGrade === '__none__') return routeActivityScoped.filter((route) => !route.grade);
+    return routeActivityScoped.filter((route) => route.grade === routeGrade);
+  }, [routeActivityScoped, routeGrade]);
 
   useEffect(() => {
     if (tab !== 'routes' || routeIndex) return;
@@ -441,9 +539,15 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   }, [routeIndex, routeRegion, routeRegions]);
 
   useEffect(() => {
+    if (routeGrade === 'all' || !routeIndex) return;
+    const exists = routeGradeOptions.some((option) => option.value === routeGrade);
+    if (!exists) setRouteGrade('all');
+  }, [routeIndex, routeGrade, routeGradeOptions]);
+
+  useEffect(() => {
     setRouteVisibleCount(PAGE_SIZE);
     if (tab === 'routes') listRef.current?.scrollTo({ top: 0 });
-  }, [routeQuery, routeActivity, routeRegion, routeRoadAccess, tab]);
+  }, [routeQuery, routeActivity, routeRegion, routeGrade, routeRoadAccess, tab]);
 
   useEffect(() => {
     if (!selectedId) setSelectedIndexedRoute(null);
@@ -462,12 +566,13 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
       if (routeQuery.trim()) params.set('rq', routeQuery.trim());
       if (routeActivity !== 'all') params.set('ract', routeActivity);
       if (routeRegion !== 'all') params.set('rregion', routeRegion);
+      if (routeGrade !== 'all') params.set('rgrade', routeGrade);
       if (routeRoadAccess) params.set('rroad', '1');
     }
     const search = params.toString();
     const next = `${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`;
     window.history.replaceState(null, '', next);
-  }, [selectedId, query, region, band, sort, tab, routeQuery, routeActivity, routeRegion, routeRoadAccess]);
+  }, [selectedId, query, region, band, sort, tab, routeQuery, routeActivity, routeRegion, routeGrade, routeRoadAccess]);
 
   const handleToggleSaved = useCallback((id: string) => {
     setSavedIds((current) => {
@@ -620,13 +725,12 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     (route: IndexedRoute) => {
       const peak = route.peakId ? (PEAK_BY_ID.get(route.peakId) ?? null) : null;
       if (!peak) return;
-      const nonce = ++flyNonceRef.current;
       setSelectedId(peak.id);
       setSelectedTrailId(null);
       setWalkTrailId(null);
       setSelectedIndexedRoute(route);
       setOrbit(false);
-      setFlyRequest({ peak: { ...peak, lat: route.lat, lon: route.lon, name: route.name }, nonce, zoom: 12.5 });
+      setFlyRequest(null);
       setBrowseOpen(false);
     },
     [PEAK_BY_ID],
@@ -823,6 +927,9 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
         routeRegion={routeRegion}
         onRouteRegionChange={setRouteRegion}
         routeRegions={routeRegions}
+        routeGrade={routeGrade}
+        onRouteGradeChange={setRouteGrade}
+        routeGradeOptions={routeGradeOptions}
         routeRoadAccess={routeRoadAccess}
         onRouteRoadAccessChange={setRouteRoadAccess}
         routeRoadCount={routeRoadCount}
@@ -877,6 +984,8 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
           theme={theme}
           peaks={filteredSummits}
           selected={selected}
+          selectedRoute={selectedIndexedRoute}
+          routeDetail={selectedRouteDetail}
           flyRequest={flyRequest}
           fitNonce={fitNonce}
           overviewNonce={overviewNonce}
@@ -906,6 +1015,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
             key={selectedIndexedTrail.id}
             trail={selectedIndexedTrail}
             peak={selected}
+            routeDetail={selectedRouteDetail}
             walking={false}
             saved={savedTrailKeys.has(trailSaveKey(selected.id, selectedIndexedTrail.id))}
             onToggleSaved={() => handleToggleTrailSaved(selectedIndexedTrail, selected)}

@@ -5,10 +5,12 @@ import { fmtCoord, fmtTrailDistance } from '../lib/format';
 import { loadRoutePhoto, type PeakPhoto } from '../lib/photo';
 import { estimateTrailMinutes, fmtTrailTime, trailLevel } from '../lib/trailInfo';
 import { ROUTE_ACTIVITY_LABELS } from '../map/mapStyle';
+import type { RouteDetail } from '../lib/routeDetail';
 
 interface TrailCardProps {
   trail: NearbyTrail;
   peak: Summit;
+  routeDetail?: RouteDetail | null;
   walking: boolean;
   saved: boolean;
   onToggleSaved: () => void;
@@ -39,7 +41,7 @@ function roadAccessLabel(km: number | null): string {
   return `Yes · ${metres} m from a road`;
 }
 
-export function TrailCard({ trail, peak, walking, saved, onToggleSaved, onWalkToggle, onBack, onClose }: TrailCardProps) {
+export function TrailCard({ trail, peak, routeDetail, walking, saved, onToggleSaved, onWalkToggle, onBack, onClose }: TrailCardProps) {
   const [photo, setPhoto] = useState<PeakPhoto | null>(null);
   const [photoFailed, setPhotoFailed] = useState(false);
 
@@ -278,6 +280,42 @@ export function TrailCard({ trail, peak, walking, saved, onToggleSaved, onWalkTo
           </div>
         )}
       </dl>
+
+      {isSki && routeDetail?.areaKind && (
+        <section className="ski-detail" aria-label="Ski terrain and descent sections">
+          <div className="ski-detail-head">
+            <h3>Ski terrain</h3>
+            <span>{routeDetail.areaKind === 'ski-area' ? 'Ski area highlighted' : 'Bowl highlighted'}</span>
+          </div>
+          <p className="ski-detail-area">
+            {routeDetail.areaName ?? 'A broad bowl area around the route is highlighted on the map.'}
+          </p>
+          {routeDetail.oneWayDescent && <p className="ski-detail-note">This route is marked as a one-way descent.</p>}
+          <div className="ski-detail-head ski-detail-head-second">
+            <h3>Descent sections</h3>
+            <span>{routeDetail.descentSections.length > 0 ? `${routeDetail.descentSections.length} mapped` : 'None mapped'}</span>
+          </div>
+          {routeDetail.descentSections.length > 0 ? (
+            <ul className="ski-descents">
+              {routeDetail.descentSections.slice(0, 8).map((section) => (
+                <li key={section.id}>
+                  <span className="ski-descent-swatch" aria-hidden="true" />
+                  <span className="ski-descent-name">{section.name}</span>
+                  <span className="ski-descent-meta">
+                    {[section.grade, section.lengthKm > 0 ? fmtTrailDistance(section.lengthKm) : null]
+                      .filter(Boolean)
+                      .join(' · ') || 'Descent run'}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="ski-detail-note">
+              No separate downhill runs are mapped near this route. The highlighted bowl shows its terrain.
+            </p>
+          )}
+        </section>
+      )}
 
       <div className="detail-actions">
         {trail.hasGeometry && (

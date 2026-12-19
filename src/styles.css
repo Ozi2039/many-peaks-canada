@@ -2359,6 +2359,95 @@ a {
   border-color: rgba(var(--ink-rgb), 0.3);
 }
 
+.ski-detail {
+  margin-top: 12px;
+  padding-top: 11px;
+  border-top: 1px solid var(--line);
+}
+
+.ski-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.ski-detail-head h3 {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.ski-detail-head span {
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 8.5px;
+  letter-spacing: 0.01em;
+}
+
+.ski-detail-area {
+  margin: 0 0 8px;
+  color: var(--ink-soft);
+  font-family: var(--sans);
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.ski-detail-head-second {
+  margin-top: 10px;
+}
+
+.ski-detail-note {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+.ski-descents {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ski-descents li {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-family: var(--sans);
+  font-size: 10px;
+}
+
+.ski-descent-swatch {
+  width: 8px;
+  height: 8px;
+  background: #ff8a1f;
+  border-radius: 50%;
+}
+
+.ski-descent-name {
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ski-descent-meta {
+  color: var(--muted);
+  font-size: 9px;
+  white-space: nowrap;
+}
+
 .trails {
   margin-top: 13px;
   padding-top: 11px;
@@ -2387,6 +2476,29 @@ a {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 5px;
   margin: 6px 0 5px;
+}
+
+.nearby-grade {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.select-wrap.nearby-grade-select {
+  flex: 1;
+  height: 29px;
+  border-radius: 8px;
+}
+
+.select-wrap.nearby-grade-select select {
+  padding-left: 8px;
+  font-size: 9.5px;
 }
 
 .route-filter-btn {

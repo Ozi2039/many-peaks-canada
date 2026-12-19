@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Bookmark,
   Check,
+  ChevronDown,
   ChevronRight,
   ExternalLink,
   Link2,
@@ -115,6 +116,7 @@ export function DetailCard({
   const [photoFailed, setPhotoFailed] = useState(false);
   const [copied, setCopied] = useState(false);
   const [activityFilter, setActivityFilter] = useState<RouteActivity | 'all'>('all');
+  const [gradeFilter, setGradeFilter] = useState('all');
   const [savedOnly, setSavedOnly] = useState(false);
   const copyTimer = useRef<number | null>(null);
 
@@ -157,8 +159,22 @@ export function DetailCard({
   const savedNearby = trails.filter((trail) => savedTrailIds.has(trail.id));
   const scopedTrails = savedOnly ? savedNearby : trails;
   const activityTrails = activityFilter === 'all' ? scopedTrails : scopedTrails.filter((trail) => trail.activity === activityFilter);
-  const directTrails = activityTrails.filter((trail) => trail.reachesSummit);
-  const shownTrails = summitTrailsOnly ? directTrails : activityTrails;
+  const gradeOptions = [
+    ...new Set(
+      activityTrails
+        .map((trail) => trail.grade)
+        .filter((grade): grade is string => !!grade),
+    ),
+  ].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const hasUngraded = activityTrails.some((trail) => !trail.grade);
+  const gradeScopedTrails =
+    gradeFilter === 'all'
+      ? activityTrails
+      : gradeFilter === '__none__'
+        ? activityTrails.filter((trail) => !trail.grade)
+        : activityTrails.filter((trail) => trail.grade === gradeFilter);
+  const directTrails = gradeScopedTrails.filter((trail) => trail.reachesSummit);
+  const shownTrails = summitTrailsOnly ? directTrails : gradeScopedTrails;
   const listedTrails = shownTrails.slice(0, 8);
   const moreTrails = shownTrails.length - listedTrails.length;
   const activityCounts = new Map<RouteActivity | 'all', number>();
@@ -322,7 +338,10 @@ export function DetailCard({
                     key={option.value}
                     type="button"
                     className={`route-filter-btn${activityFilter === option.value ? ' is-active' : ''}`}
-                    onClick={() => setActivityFilter(option.value)}
+                    onClick={() => {
+                      setActivityFilter(option.value);
+                      setGradeFilter('all');
+                    }}
                     aria-pressed={activityFilter === option.value}
                     title={
                       option.value === 'all'
@@ -336,6 +355,27 @@ export function DetailCard({
                 );
               })}
             </div>
+            {(gradeOptions.length > 0 || hasUngraded) && (
+              <label className="nearby-grade" title="Filter nearby routes by grade">
+                <span>Grade</span>
+                <span className="select-wrap nearby-grade-select">
+                  <select
+                    value={gradeFilter}
+                    onChange={(event) => setGradeFilter(event.target.value)}
+                    aria-label="Filter nearby routes by grade"
+                  >
+                    <option value="all">All grades</option>
+                    {gradeOptions.map((grade) => (
+                      <option key={grade} value={grade}>
+                        {grade}
+                      </option>
+                    ))}
+                    {hasUngraded && <option value="__none__">No grade listed</option>}
+                  </select>
+                  <ChevronDown size={11} className="select-chevron" aria-hidden="true" />
+                </span>
+              </label>
+            )}
             <div className="trails-tools" role="group" aria-label="Route display options">
               <button
                 type="button"
@@ -384,6 +424,9 @@ export function DetailCard({
               {ROUTE_ACTIVITY_LABELS[activityFilter].toLowerCase()} routes within 15 km.
             </p>
           )}
+        {trailStatus === 'ready' && trails.length > 0 && gradeFilter !== 'all' && gradeScopedTrails.length === 0 && (
+          <p className="trails-note">No {savedOnly ? 'saved ' : ''}routes match this grade near this summit.</p>
+        )}
         {trailStatus === 'ready' && activityTrails.length > 0 && summitTrailsOnly && directTrails.length === 0 && (
           <p className="trails-note">No mapped trail or route reaches this summit. Turn off Summit only to see nearby routes.</p>
         )}

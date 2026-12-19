@@ -11,6 +11,8 @@ import type { Feature, FeatureCollection, Point } from 'geojson';
 import type { NearbyTrail, Summit, TrailStatus } from '../types';
 import { isUnnamedPeak } from '../lib/format';
 import { buildTrailPath, fetchNearbyTrails, type TrailLookup } from '../lib/trails';
+import { buildFocusRouteCollection, type RouteDetail } from '../lib/routeDetail';
+import type { IndexedRoute } from '../lib/routesIndex';
 import type { Theme } from '../lib/theme';
 import {
   applyMapTheme,
@@ -50,6 +52,9 @@ interface MapViewProps {
   /** Summits that pass the active filters. */
   peaks: Summit[];
   selected: Summit | null;
+  /** Route selected from the Routes browser, if any. */
+  selectedRoute: IndexedRoute | null;
+  routeDetail: RouteDetail | null;
   flyRequest: FlyRequest | null;
   fitNonce: number;
   overviewNonce: number;
@@ -294,6 +299,8 @@ function MapViewComponent({
   theme,
   peaks,
   selected,
+  selectedRoute,
+  routeDetail,
   flyRequest,
   fitNonce,
   overviewNonce,
@@ -1116,6 +1123,80 @@ function MapViewComponent({
     });
     return () => cancelAnimationFrame(raf);
   }, [selectedTrailId, trailsOn, loaded, trailDataVersion]);
+
+  /* Show the indexed route from the Routes browser. The point marker is set at
+     once so the route never disappears while its OSM line, ski bowl and
+     descent runs load. */
+  useEffect(() => {
+    if (!loaded) return;
+    const map = mapRef.current;
+    if (!map) return;
+    const source = map.getSource('focus-route') as GeoJSONSource | undefined;
+    const collection = buildFocusRouteCollection(selectedRoute, routeDetail);
+    source?.setData(collection as any);
+    if (!selectedRoute) return;
+
+    let w = 180;
+    let s = 90;
+    let e = -180;
+    let n = -90;
+    let points = 0;
+    const extend = (lon: number, lat: number) => {
+      if (lon < w) w = lon;
+      if (lon > e) e = lon;
+      if (lat < s) s = lat;
+      if (lat > n) n = lat;
+      points++;
+    };
+    for (const feature of collection.features) {
+      const geo = feature.geometry;
+      if (geo.type === 'Point') {
+        extend(geo.coordinates[0], geo.coordinates[1]);
+      } else if (geo.type === 'LineString') {
+        for (const [lon, lat] of geo.coordinates) extend(lon, lat);
+      } else if (geo.type === 'MultiLineString') {
+        for (const line of geo.coordinates) for (const [lon, lat] of line) extend(lon, lat);
+      } else if (geo.type === 'Polygon') {
+        for (const ring of geo.coordinates) for (const [lon, lat] of ring) extend(lon, lat);
+      }
+    }
+    const hasLine = points > 1;
+    const small = isSmallScreen();
+    const padding = small
+      ? { top: 40, bottom: mobileDetailBottomPad(), left: 24, right: 24 }
+      : { top: 60, bottom: 60, left: 410, right: 48 };
+    const raf = requestAnimationFrame(() => {
+      if (mapRef.current !== map) return;
+      map.stop();
+      if (hasLine && w < e && s < n) {
+        map.fitBounds(
+          [
+            [w, s],
+            [e, n],
+          ],
+          {
+            padding,
+            maxZoom: 14.2,
+            pitch: is3DRef.current ? 48 : 0,
+            bearing: is3DRef.current ? -12 : 0,
+            duration: 600,
+            essential: true,
+          },
+        );
+      } else {
+        map.easeTo({
+          center: [selectedRoute.lon, selectedRoute.lat],
+          zoom: 13.2,
+          padding,
+          pitch: is3DRef.current ? 48 : 0,
+          bearing: is3DRef.current ? -12 : 0,
+          duration: 600,
+          essential: true,
+        });
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [selectedRoute, routeDetail, loaded]);
 
   /* Walk the selected trail from start to end in satellite view. The path is
      joined into one continuous line, then a marker and the walked part of the
