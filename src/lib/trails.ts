@@ -127,6 +127,15 @@ function firstTag(tags: Record<string, string>, keys: string[]): string | null {
   return null;
 }
 
+function isMixedClimb(tags: Record<string, string>): boolean {
+  return (
+    (tags['climbing:mixed'] !== undefined && tags['climbing:mixed'] !== 'no') ||
+    tags['climbing:grade:mixed'] !== undefined ||
+    tags.sport === 'mixed_climbing' ||
+    tags.climbing === 'mixed'
+  );
+}
+
 function isIceClimb(tags: Record<string, string>): boolean {
   return (
     tags['climbing:ice'] !== undefined ||
@@ -134,10 +143,14 @@ function isIceClimb(tags: Record<string, string>): boolean {
     tags.ice_rating !== undefined ||
     tags['climbing:ice_rating'] !== undefined ||
     tags.sport === 'ice_climbing' ||
-    tags.climbing === 'ice' ||
-    (tags['climbing:mixed'] !== undefined && tags['climbing:mixed'] !== 'no') ||
-    tags['climbing:grade:mixed'] !== undefined
+    tags.climbing === 'ice'
   );
+}
+
+function climbingActivity(tags: Record<string, string>): 'rock' | 'ice' | 'mixed' {
+  if (isMixedClimb(tags)) return 'mixed';
+  if (isIceClimb(tags)) return 'ice';
+  return 'rock';
 }
 
 function climbingGrade(tags: Record<string, string>): string | null {
@@ -147,10 +160,10 @@ function climbingGrade(tags: Record<string, string>): string | null {
     'climbing:yds',
     'climbing:grade:french',
     'climbing:grade:uiaa',
+    'climbing:grade:mixed',
     'climbing:grade:ice',
     'climbing:grade:wi',
     'climbing:grade:ai',
-    'climbing:grade:mixed',
     'climbing:ice_rating',
     'ice_rating',
     'climbing:grade',
@@ -416,7 +429,9 @@ function parseOverpassWays(json: OverpassResponse): RawWay[] {
       if (element.lat == null || element.lon == null || !name) continue;
       let activity: RouteActivity | null = null;
       if (tags.sport === 'climbing' && tags.climbing === 'route_bottom') {
-        activity = isIceClimb(tags) ? 'ice' : 'rock';
+        activity = climbingActivity(tags);
+      } else if (isMixedClimb(tags)) {
+        activity = 'mixed';
       } else if (isIceClimb(tags)) {
         activity = 'ice';
       }
@@ -453,8 +468,12 @@ function parseOverpassWays(json: OverpassResponse): RawWay[] {
       const sac = (tags.sac_scale ?? '').trim();
       activity = isAlpineSac(sac) ? 'mountaineering' : 'hike';
     } else if (tags.sport === 'climbing' && tags.climbing === 'route') {
-      activity = isIceClimb(tags) ? 'ice' : 'rock';
+      activity = climbingActivity(tags);
       kindCls = activity;
+      grade = climbingGrade(tags);
+    } else if (isMixedClimb(tags) && (tags.climbing === 'route' || tags.sport === 'climbing')) {
+      activity = 'mixed';
+      kindCls = 'mixed';
       grade = climbingGrade(tags);
     } else if (isIceClimb(tags) && (tags.climbing === 'route' || tags.sport === 'climbing')) {
       activity = 'ice';
@@ -910,7 +929,8 @@ async function openBetaQuery<T>(query: string): Promise<T | null> {
 
 function openBetaActivity(type: OpenBetaClimb['type']): RouteActivity {
   if (!type) return 'rock';
-  if (type.ice || type.mixed || type.snow) return 'ice';
+  if (type.mixed) return 'mixed';
+  if (type.ice || type.snow) return 'ice';
   if (type.alpine) return 'mountaineering';
   return 'rock';
 }
@@ -918,7 +938,9 @@ function openBetaActivity(type: OpenBetaClimb['type']): RouteActivity {
 function openBetaGrade(climb: OpenBetaClimb, activity: RouteActivity): string | null {
   const grades = climb.grades;
   if (!grades) return null;
-  if (activity === 'ice') return grades.wi || grades.yds || grades.french || grades.vscale || null;
+  if (activity === 'ice' || activity === 'mixed') {
+    return grades.wi || grades.yds || grades.french || grades.vscale || null;
+  }
   return grades.yds || grades.french || grades.wi || grades.vscale || null;
 }
 

@@ -23,10 +23,11 @@ const PAGE_SIZE = 60;
 const ROUTE_GRADE_GROUP: Record<string, string> = {
   rock: 'Rock',
   ice: 'Ice',
+  mixed: 'Mixed',
   ski: 'Ski',
   mountaineering: 'Alpine',
 };
-const ROUTE_GRADE_ORDER: Record<string, number> = { rock: 0, ice: 1, ski: 2, mountaineering: 3 };
+const ROUTE_GRADE_ORDER: Record<string, number> = { rock: 0, ice: 1, mixed: 2, ski: 3, mountaineering: 4 };
 const SKI_GRADE_ORDER = ['Novice', 'Easy', 'Intermediate', 'Advanced', 'Expert', 'Freeride'];
 
 function gradeLabel(grade: string): string {
@@ -233,7 +234,11 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     const routeQ = params.get('rq') ?? '';
     const routeActivityParam = params.get('ract');
     const routeActivityValue: RouteActivity | 'all' =
-      routeActivityParam === 'rock' || routeActivityParam === 'ice' || routeActivityParam === 'ski' || routeActivityParam === 'mountaineering'
+      routeActivityParam === 'rock' ||
+      routeActivityParam === 'ice' ||
+      routeActivityParam === 'mixed' ||
+      routeActivityParam === 'ski' ||
+      routeActivityParam === 'mountaineering'
         ? routeActivityParam
         : 'all';
     const routeRegionValue = params.get('rregion') ?? 'all';
@@ -464,7 +469,15 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   );
 
   const routeCounts = useMemo(() => {
-    const counts: Record<RouteActivity | 'all', number> = { all: routeScoped.length, hike: 0, rock: 0, ice: 0, ski: 0, mountaineering: 0 };
+    const counts: Record<RouteActivity | 'all', number> = {
+      all: routeScoped.length,
+      hike: 0,
+      rock: 0,
+      ice: 0,
+      mixed: 0,
+      ski: 0,
+      mountaineering: 0,
+    };
     for (const route of routeScoped) counts[route.activity]++;
     return counts;
   }, [routeScoped]);

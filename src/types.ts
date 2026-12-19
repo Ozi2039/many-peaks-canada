@@ -23,7 +23,7 @@ export interface Summit {
 export type ElevationBand = 'all' | 'under1000' | '1000' | '2000' | '3000' | '4000' | '5000';
 export type SortMode = 'high' | 'low' | 'az' | 'near';
 export type TrailStatus = 'idle' | 'loading' | 'ready' | 'error';
-export type RouteActivity = 'hike' | 'rock' | 'ice' | 'ski' | 'mountaineering';
+export type RouteActivity = 'hike' | 'rock' | 'ice' | 'mixed' | 'ski' | 'mountaineering';
 export type RouteSource = 'osm' | 'openbeta';
 
 export interface NearbyTrail {

@@ -41,12 +41,13 @@ const ACTIVITY_OPTIONS: Array<{ value: RouteActivity | 'all'; label: string }> =
   { value: 'hike', label: 'Hike' },
   { value: 'rock', label: 'Rock' },
   { value: 'ice', label: 'Ice' },
+  { value: 'mixed', label: 'Mixed' },
   { value: 'ski', label: 'Ski' },
   { value: 'mountaineering', label: 'Mountaineering' },
 ];
 
 function routeRowMeta(trail: NearbyTrail): string {
-  if (trail.activity === 'rock' || trail.activity === 'ice' || trail.activity === 'ski') {
+  if (trail.activity === 'rock' || trail.activity === 'ice' || trail.activity === 'mixed' || trail.activity === 'ski') {
     const parts = [trail.kind];
     if (trail.grade) parts.push(trail.grade);
     parts.push(`${fmtTrailDistance(trail.distanceKm)} away`);

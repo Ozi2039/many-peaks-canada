@@ -60,6 +60,7 @@ export const ROUTE_ACTIVITY_LABELS: Record<string, string> = {
   hike: 'Hiking',
   rock: 'Rock climbing',
   ice: 'Ice climbing',
+  mixed: 'Mixed climbing',
   ski: 'Backcountry skiing',
   mountaineering: 'Mountaineering',
 };
@@ -67,6 +68,7 @@ export const ROUTE_ACTIVITY_LABELS: Record<string, string> = {
 export const ROUTE_KIND_LABELS: Record<string, string> = {
   rock: 'Rock route',
   ice: 'Ice route',
+  mixed: 'Mixed route',
   ski: 'Ski tour',
   mountaineering: 'Mountaineering route',
 };
@@ -74,6 +76,7 @@ export const ROUTE_KIND_LABELS: Record<string, string> = {
 export const ROUTE_COLORS: Record<string, string> = {
   rock: '#c026d3',
   ice: '#0ea5e9',
+  mixed: '#0f766e',
   ski: '#2563eb',
   mountaineering: '#b91c1c',
 };

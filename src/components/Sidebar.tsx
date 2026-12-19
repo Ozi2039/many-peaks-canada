@@ -23,6 +23,7 @@ const ROUTE_OPTIONS: Array<{ value: RouteActivity | 'all'; label: string; title:
   { value: 'all', label: 'All routes', title: 'Show all route types' },
   { value: 'rock', label: 'Rock', title: 'Rock climbing' },
   { value: 'ice', label: 'Ice', title: 'Ice climbing' },
+  { value: 'mixed', label: 'Mixed', title: 'Mixed climbing' },
   { value: 'ski', label: 'Ski', title: 'Backcountry skiing' },
   { value: 'mountaineering', label: 'Mountaineering', title: 'Mountaineering' },
 ];
