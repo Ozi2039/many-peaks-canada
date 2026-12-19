@@ -49,11 +49,11 @@ export function TrailCard({ trail, peak, walking, onWalkToggle, onBack, onClose 
   const osmUrl = trail.url ?? (trail.wayIds[0] ? `https://www.openstreetmap.org/way/${trail.wayIds[0]}` : null);
   const surface = trail.surface ? sentence(trail.surface) : '—';
   const accessParts = [
-    trail.foot ? `Foot ${trail.foot}` : null,
-    trail.bicycle ? `Bicycle ${trail.bicycle}` : null,
-    trail.horse ? `Horse ${trail.horse}` : null,
+    trail.foot ? `Foot: ${trail.foot}` : null,
+    trail.bicycle ? `Bicycle: ${trail.bicycle}` : null,
+    trail.horse ? `Horse: ${trail.horse}` : null,
   ].filter(Boolean);
-  const access = accessParts.length ? accessParts.join(' · ') : '—';
+  const access = accessParts.join(' · ');
   const official = trail.official === null ? '—' : trail.official ? 'Yes' : 'No';
   const waysLabel = `${trail.count} mapped ${trail.count === 1 ? 'way' : 'ways'}`;
   const nearestLabel = trail.unnamed ? 'Nearest point' : 'From summit';
@@ -236,7 +236,7 @@ export function TrailCard({ trail, peak, walking, onWalkToggle, onBack, onClose 
             <dd>{networkLabel(trail.network)}</dd>
           </div>
         )}
-        {trail.source === 'osm' && (
+        {trail.source === 'osm' && access && (
           <div className="fact-wide">
             <dt>Access</dt>
             <dd className="fact-value-right">{access}</dd>
