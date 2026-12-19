@@ -4,13 +4,17 @@
  *
  * Named ways and relations in Canada with one of these tags are included:
  *   - route=mtb
- *   - mtb:scale
- *   - mtb:scale:imba
- *   - mtb:type
+ *   - mtb:scale / mtb:scale:imba / mtb:type
+ *   - path=mtb, sport=mtb, mtb=designated
+ *   - piste:type=mtb, one-way mtb tags
+ *   - piste:difficulty on a one-way bike trail (no shared foot/horse access)
+ *   - named linear trails in verified dedicated MTB networks
+ *     (Empire 47, SentiersduMoulin, HiawathaFatbike, bike parks)
  *
- * Elements with the same trail name in the same area are grouped into one
- * route. A named route relation represents its whole route. Each route is
- * linked to a summit with the same strict 2 km rule as other routes.
+ * Generic piste:type=fatbike and shared hiking/snowshoe/ski networks are not
+ * treated as MTB-only. Elements with the same trail name in the same area are
+ * grouped into one route. A named route relation represents its whole route.
+ * Each route is linked to a summit with the same strict 2 km rule as other routes.
  *
  * Geometry data is an Overpass extract written to MTB_GEOM (default
  * /tmp/mtbwork/mtb-geom.json):
@@ -26,6 +30,20 @@
  * );
  * out geom;
  *
+ * An optional second extract is written to MTB_EXTRA_GEOM (default
+ * /tmp/mtbwork/mtb-extra-geom.json):
+ *
+ * [out:json][timeout:300];
+ * area["ISO3166-1"="CA"][admin_level=2]->.ca;
+ * (
+ *   way["path"="mtb"]["name"](area.ca);
+ *   way["sport"="mtb"]["name"](area.ca);
+ *   way["piste:type"="fatbike"]["name"](area.ca);
+ *   way["oneway:bicycle"="yes"]["piste:difficulty"]["name"](area.ca);
+ *   way["network"="HiawathaFatbike"]["name"](area.ca);
+ * );
+ * out geom;
+ *
  * Inputs:  public/data/routes.json, public/data/peaks.json, public/data/peaks-low.json
  * Output:  public/data/routes.json
  */
@@ -38,9 +56,27 @@ const ROUTES_PATH = path.join(ROOT, 'public/data/routes.json');
 const HIGH_PEAKS_PATH = path.join(ROOT, 'public/data/peaks.json');
 const LOW_PEAKS_PATH = path.join(ROOT, 'public/data/peaks-low.json');
 const GEOM_PATH = process.env.MTB_GEOM || '/tmp/mtbwork/mtb-geom.json';
+const EXTRA_GEOM_PATH = process.env.MTB_EXTRA_GEOM || '/tmp/mtbwork/mtb-extra-geom.json';
 const KIND_LABEL = 'Mountain bike route';
 const GROUP_CELL_DEG = 0.1;
 const REGION_MAX_KM = 250;
+const LINEAR_HIGHWAY = /^(path|track|cycleway|footway|bridleway)$/;
+const MTB_NETWORKS = new Set([
+  'empire 47',
+  'sentiersdumoulin',
+  'hiawathafatbike',
+  'hartland mountain bike park',
+  'whistler mountain bike park',
+  'sun peaks bike park',
+  'grouse mountain bike park',
+  'kamloops bike ranch',
+  'langford gravity zone',
+  'mount washington bike park',
+]);
+
+function norm(value) {
+  return String(value ?? '').trim().toLowerCase();
+}
 
 function loadPeaks(file) {
   const packed = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -89,12 +125,39 @@ function rounded(value, digits) {
 }
 
 function hasMtbTag(tags) {
-  return (
+  if (norm(tags.bicycle) === 'no' || norm(tags.bicycle) === 'private') return false;
+  if (
     tags.route === 'mtb' ||
     tags['mtb:scale'] !== undefined ||
     tags['mtb:scale:imba'] !== undefined ||
     tags['mtb:type'] !== undefined
-  );
+  ) {
+    return true;
+  }
+  if (norm(tags.path) === 'mtb' || norm(tags.sport) === 'mtb' || norm(tags.mtb) === 'designated') {
+    return true;
+  }
+  const pisteType = norm(tags['piste:type']);
+  if (pisteType === 'mtb') return true;
+  if (norm(tags['oneway:mtb']) === 'yes' || norm(tags['mtb:oneway']) === 'yes') return true;
+  const foot = norm(tags.foot);
+  const horse = norm(tags.horse);
+  const sharedUse = foot === 'yes' || foot === 'designated' || horse === 'yes' || horse === 'designated';
+  if (
+    tags['piste:difficulty'] !== undefined &&
+    norm(tags['oneway:bicycle']) === 'yes' &&
+    (pisteType === '' || pisteType === 'fatbike') &&
+    !sharedUse
+  ) {
+    return true;
+  }
+  return MTB_NETWORKS.has(norm(tags.network));
+}
+
+function readElements(file) {
+  if (!fs.existsSync(file)) return [];
+  const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+  return parsed.elements ?? [];
 }
 
 function geometryLines(element) {
@@ -277,14 +340,21 @@ const peaks = [...loadPeaks(HIGH_PEAKS_PATH), ...loadPeaks(LOW_PEAKS_PATH)];
 const peakLinkIndex = buildLinkedPeakIndex(peaks);
 const regionIndex = buildRegionIndex(peaks);
 
-const geometry = JSON.parse(fs.readFileSync(GEOM_PATH, 'utf8'));
-const elements = geometry.elements ?? [];
+const elements = [];
+const seenElementKeys = new Set();
+for (const element of [...readElements(GEOM_PATH), ...readElements(EXTRA_GEOM_PATH)]) {
+  const key = `${element.type}:${element.id}`;
+  if (seenElementKeys.has(key)) continue;
+  seenElementKeys.add(key);
+  elements.push(element);
+}
 
 const relations = [];
 const ways = [];
 for (const element of elements) {
   if (element.type !== 'relation' && element.type !== 'way') continue;
   const tags = element.tags ?? {};
+  if (element.type === 'way' && !LINEAR_HIGHWAY.test(norm(tags.highway))) continue;
   const name = cleanText(tags.name ?? tags['name:en']);
   if (!name || !hasMtbTag(tags)) continue;
   if (tags.access === 'private' || tags.bicycle === 'private' || tags.bicycle === 'no') continue;
@@ -309,6 +379,12 @@ for (const element of elements) {
 const relationKeyByWayId = new Map();
 const groups = new Map();
 let skippedExisting = 0;
+const existingMtbKeys = new Set(
+  existingRoutes
+    .filter((route) => route.activity === 'mtb' && Number.isFinite(route.lat) && Number.isFinite(route.lon))
+    .map((route) => groupKeyFor(route.name, { lat: route.lat, lon: route.lon })),
+);
+let skippedExistingByName = 0;
 
 function addToGroup(key, item) {
   let group = groups.get(key);
@@ -345,13 +421,17 @@ for (const item of ways) {
   addToGroup(key, item);
 }
 
-const counts = { added: 0, relations: 0, ways: 0, linked: 0, noRegion: 0, noGrade: 0, noStyle: 0, existingWaySkipped: skippedExisting };
+const counts = { added: 0, relations: 0, ways: 0, linked: 0, noRegion: 0, noGrade: 0, noStyle: 0, existingWaySkipped: skippedExisting, existingNameSkipped: 0 };
 const byGrade = {};
 const byStyle = {};
 const byRegion = {};
 const newRoutes = [];
 
 for (const group of groups.values()) {
+  if (existingMtbKeys.has(group.key)) {
+    skippedExistingByName++;
+    continue;
+  }
   const item =
     group.items.filter((entry) => entry.element.type === 'relation').sort((a, b) => b.lengthKm - a.lengthKm)[0] ??
     [...group.items].sort((a, b) => b.lengthKm - a.lengthKm)[0];
@@ -360,6 +440,7 @@ for (const group of groups.values()) {
   if (type !== 'relation' && type !== 'way') continue;
   const routeId = `osm-${type}-${element.id}`;
   if (existingIds.has(routeId)) continue;
+  existingMtbKeys.add(group.key);
   const link = peakLinkIndex.nearest(center.lat, center.lon);
   const region = regionIndex.nearestRegion(center.lat, center.lon);
   const grade = mtbGrade(tags);
@@ -425,6 +506,7 @@ console.log(
     {
       sourceElements: elements.length,
       existingWaySkipped: skippedExisting,
+      existingNameSkipped: skippedExistingByName,
       newRoutes: counts.added,
       fromRelations: counts.relations,
       fromWays: counts.ways,

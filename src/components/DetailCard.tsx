@@ -46,6 +46,7 @@ const ACTIVITY_OPTIONS: Array<{ value: RouteActivity | 'all'; key: string }> = [
   { value: 'ice', key: 'ice' },
   { value: 'mixed', key: 'mixed' },
   { value: 'ski', key: 'ski' },
+  { value: 'mtb', key: 'mtb' },
   { value: 'mountaineering', key: 'mountaineering' },
 ];
 
@@ -54,7 +55,13 @@ function routeRowMeta(
   lang: 'en' | 'fr',
   t: (key: string, vars?: Record<string, string | number>) => string,
 ): string {
-  if (trail.activity === 'rock' || trail.activity === 'ice' || trail.activity === 'mixed' || trail.activity === 'ski') {
+  if (
+    trail.activity === 'rock' ||
+    trail.activity === 'ice' ||
+    trail.activity === 'mixed' ||
+    trail.activity === 'ski' ||
+    trail.activity === 'mtb'
+  ) {
     const parts = [kindLabel(trail.kind, lang)];
     const styleLead = routeStyleLead(trail.style);
     if (styleLead) parts.push(styleLabel(styleLead, lang));

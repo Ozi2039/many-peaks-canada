@@ -3,6 +3,7 @@ import { PbfReader } from 'pbf';
 import type { Feature, FeatureCollection, LineString, MultiLineString, Point } from 'geojson';
 import type { NearbyTrail, RouteActivity, RouteSource } from '../types';
 import { haversineKm } from './format';
+import { isMtbWay, mtbGrade, mtbStyle } from './mtb';
 import { routeFieldsFromTags } from './routeInfo';
 import {
   ROUTE_COLORS,
@@ -504,7 +505,13 @@ function parseOverpassWays(json: OverpassResponse): RawWay[] {
     let grade: string | null = null;
     if (isTrailClass(cls)) {
       const sac = (tags.sac_scale ?? '').trim();
-      activity = isAlpineSac(sac) ? 'mountaineering' : 'hike';
+      if (isMtbWay(tags)) {
+        activity = 'mtb';
+        kindCls = 'mtb';
+        grade = mtbGrade(tags);
+      } else {
+        activity = isAlpineSac(sac) ? 'mountaineering' : 'hike';
+      }
     } else if (tags.sport === 'climbing' && tags.climbing === 'route') {
       activity = climbingActivity(tags);
       kindCls = activity;
@@ -533,6 +540,11 @@ function parseOverpassWays(json: OverpassResponse): RawWay[] {
     ];
     const official = tags.official === 'yes' ? true : tags.official === 'no' ? false : null;
     const fields = routeFieldsFromTags(tags, activity);
+    const oneway =
+      fields.oneway ||
+      (activity === 'mtb' &&
+        (tags['oneway:bicycle'] === 'yes' || tags['oneway:mtb'] === 'yes' || tags['mtb:oneway'] === 'yes'));
+    const style = activity === 'mtb' ? mtbStyle(tags) : fields.style;
     seen.add(key);
     ways.push({
       id: String(element.id),
@@ -554,8 +566,8 @@ function parseOverpassWays(json: OverpassResponse): RawWay[] {
       difficulty: difficultyLabel((tags.sac_scale ?? '').trim() || null),
       description: fields.description,
       access: fields.access,
-      oneway: fields.oneway,
-      style: fields.style,
+      oneway,
+      style,
       pitches: fields.pitches,
       tagLengthKm: fields.lengthKm,
       mountainProjectUrl: fields.mountainProjectUrl,
