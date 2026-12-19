@@ -21,14 +21,16 @@ import {
   DEFAULT_EXAGGERATION,
   DOT_TIER_MINZOOM,
   elevationLegend,
+  FOCUS_ROUTE_LAYER_IDS,
+  FOCUS_TRAIL_LAYER_IDS,
   HILLSHADE_LAYER_ID,
   LOW_LABEL_LAYER_ID,
   peakColors,
   SATELLITE_HD_LAYER_ID,
   SATELLITE_LAYER_ID,
+  SELECTED_TRAIL_LAYER_IDS,
   SKY_OFF,
   skyStyleFor,
-  TRAIL_LAYER_IDS,
   summitLabelFilter,
   type SummitLabelTier,
 } from '../map/mapStyle';
@@ -265,6 +267,16 @@ function pickTrailNear(map: MapLibreMap, x: number, y: number, radius: number, n
 setWorkerUrl(`${import.meta.env.BASE_URL}maplibre-gl-worker.mjs`);
 
 const DOT_LAYERS = ['summits-dot-low', 'summits-dot-base', 'summits-dot-mid', 'summits-dot-major'];
+const PEAK_MARKER_LAYER_IDS = [
+  ...DOT_LAYERS,
+  'summit-labels-elite',
+  'summit-labels-major',
+  'summit-labels-minor',
+  LOW_LABEL_LAYER_ID,
+  'selected-halo',
+  'selected-dot',
+  'selected-label',
+];
 
 /* Close to a selected summit, show only local neighbours so the tilted view
    keeps its horizon clear. Zoom out again to see the full atlas. */
@@ -389,6 +401,15 @@ function MapViewComponent({
   const trailDataRef = useRef<TrailLookup | null>(null);
   const [trailDataVersion, setTrailDataVersion] = useState(0);
   const lastPeaksRef = useRef<Summit[] | null>(null);
+
+  /* A ski route with a bowl, ski area or mapped lines gets a clean map:
+     nearby trails and summit markers move out of the way. */
+  const skiTerrainFocus =
+    selectedRoute?.activity === 'ski' &&
+    !!routeDetail &&
+    (routeDetail.areaKind !== null ||
+      routeDetail.lines.length > 0 ||
+      routeDetail.descentSections.length > 0);
 
   // Layers below the satellite image, and their normal visibility.
   const baseLayerIdsRef = useRef<string[]>([]);
@@ -987,10 +1008,6 @@ function MapViewComponent({
     if (!loaded) return;
     const map = mapRef.current;
     if (!map) return;
-    const visible = !!selected && trailsOn;
-    for (const id of TRAIL_LAYER_IDS) {
-      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', visible ? 'visible' : 'none');
-    }
     const source = map.getSource('selected-trails') as GeoJSONSource | undefined;
     const focusSource = map.getSource('focus-trail') as GeoJSONSource | undefined;
     if (!selected) {
@@ -1029,6 +1046,24 @@ function MapViewComponent({
       cancelled = true;
     };
   }, [selected, trailsOn, loaded]);
+
+  /* Route focus draws the selected indexed route. When a ski route has a
+     ski area, bowl or mapped lines, nearby trails and summit markers hide. */
+  useEffect(() => {
+    if (!loaded) return;
+    const map = mapRef.current;
+    if (!map) return;
+    const showNearbyTrails = !!selected && trailsOn && !skiTerrainFocus;
+    for (const id of [...SELECTED_TRAIL_LAYER_IDS, ...FOCUS_TRAIL_LAYER_IDS]) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', showNearbyTrails ? 'visible' : 'none');
+    }
+    for (const id of FOCUS_ROUTE_LAYER_IDS) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', selectedRoute ? 'visible' : 'none');
+    }
+    for (const id of PEAK_MARKER_LAYER_IDS) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', skiTerrainFocus ? 'none' : 'visible');
+    }
+  }, [selected, selectedRoute, trailsOn, skiTerrainFocus, loaded]);
 
   /* Show or hide non-summit trails on the map when the filter changes. */
   useEffect(() => {

@@ -81,11 +81,14 @@ export const ROUTE_COLORS: Record<string, string> = {
   mountaineering: '#b91c1c',
 };
 
-export const TRAIL_LAYER_IDS = [
+export const SELECTED_TRAIL_LAYER_IDS = [
   'selected-trails-casing',
   'selected-trails-line',
   'selected-route-point-halo',
   'selected-route-point',
+];
+
+export const FOCUS_ROUTE_LAYER_IDS = [
   'focus-route-area-fill',
   'focus-route-area-outline',
   'focus-route-descent-casing',
@@ -95,6 +98,9 @@ export const TRAIL_LAYER_IDS = [
   'focus-route-point-halo',
   'focus-route-point',
   'focus-route-label',
+];
+
+export const FOCUS_TRAIL_LAYER_IDS = [
   'focus-trail-glow',
   'focus-trail-casing',
   'focus-trail-line',
@@ -102,6 +108,12 @@ export const TRAIL_LAYER_IDS = [
   'trail-walk-line',
   'trail-walker-halo',
   'trail-walker-dot',
+];
+
+export const TRAIL_LAYER_IDS = [
+  ...SELECTED_TRAIL_LAYER_IDS,
+  ...FOCUS_ROUTE_LAYER_IDS,
+  ...FOCUS_TRAIL_LAYER_IDS,
 ];
 
 export const TERRAIN_SOURCE = {

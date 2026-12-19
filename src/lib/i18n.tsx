@@ -610,6 +610,7 @@ const KIND_FR: Record<string, string> = {
   'Ice route': 'Voie de glace',
   'Mixed route': 'Voie mixte',
   'Ski tour': 'Randonnée à ski',
+  'Ski run': 'Piste de ski',
   'Mountaineering route': 'Itinéraire d’alpinisme',
   Path: 'Sentier',
   Track: 'Piste',
