@@ -92,8 +92,13 @@ export function TrailCard({ trail, peak, routeDetail, walking, saved, onToggleSa
   }, [trail.id, trail.lines]);
 
   const place = t('trail.place', { peak: peak.name, region: peak.region ?? peak.country });
-  const sourceLabel = trail.source === 'openbeta' ? 'OpenBeta' : 'OpenStreetMap';
-  const linkLabel = trail.source === 'openbeta' ? 'OpenBeta' : 'OpenStreetMap';
+  const sourceLabel =
+    trail.source === 'openbeta'
+      ? 'OpenBeta'
+      : trail.source === 'mountainproject'
+        ? 'Mountain Project'
+        : 'OpenStreetMap';
+  const linkLabel = sourceLabel;
   const osmUrl = trail.url ?? (trail.wayIds[0] ? `https://www.openstreetmap.org/way/${trail.wayIds[0]}` : null);
   const mpUrl =
     [trail.mountainProjectUrl, trail.gradeSourceUrl, trail.imageSourceUrl].find((url) =>

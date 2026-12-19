@@ -9,8 +9,9 @@ export interface IndexedRoute {
   grade: string | null;
   lat: number;
   lon: number;
-  osmType: 'node' | 'way' | 'relation';
-  osmId: number;
+  source?: 'osm' | 'mountainproject';
+  osmType?: 'node' | 'way' | 'relation';
+  osmId?: number;
   peakId: string | null;
   peakName: string | null;
   region: string | null;
@@ -42,7 +43,7 @@ let routeIndexPromise: Promise<IndexedRoute[]> | null = null;
 /** Load the searchable route index built from OpenStreetMap. */
 export function loadRouteIndex(): Promise<IndexedRoute[]> {
   if (!routeIndexPromise) {
-    routeIndexPromise = fetch(`${import.meta.env.BASE_URL}data/routes.json?v=9`)
+    routeIndexPromise = fetch(`${import.meta.env.BASE_URL}data/routes.json?v=10`)
       .then((response) => {
         if (!response.ok) throw new Error(`Route data failed to load (${response.status}).`);
         return response.json() as Promise<PackedRoutes>;
@@ -58,15 +59,20 @@ export function loadRouteIndex(): Promise<IndexedRoute[]> {
 
 /** Convert an indexed route into the route model used by the route card. */
 export function indexedRouteToTrail(route: IndexedRoute): NearbyTrail {
+  const isMountainProject = route.source === 'mountainproject';
   return {
     id: route.id,
     name: route.name,
     kind: route.kind,
     color: ROUTE_COLORS[route.activity] ?? '#d4572b',
     activity: route.activity,
-    source: 'osm',
-    grade: route.activity === 'mountaineering' ? null : route.grade,
-    url: `https://www.openstreetmap.org/${route.osmType}/${route.osmId}`,
+    source: isMountainProject ? 'mountainproject' : 'osm',
+    grade: route.activity === 'mountaineering' && !isMountainProject ? null : route.grade,
+    url: isMountainProject
+      ? route.mountainProjectUrl ?? null
+      : route.osmType && route.osmId != null
+        ? `https://www.openstreetmap.org/${route.osmType}/${route.osmId}`
+        : null,
     hasGeometry: false,
     point: [route.lon, route.lat],
     imageUrl: route.imageUrl ?? null,
@@ -76,7 +82,7 @@ export function indexedRouteToTrail(route: IndexedRoute): NearbyTrail {
     lengthKm: route.lengthKm ?? 0,
     count: 1,
     unnamed: false,
-    wayIds: [String(route.osmId)],
+    wayIds: route.osmId != null ? [String(route.osmId)] : [],
     reachesSummit: route.distanceKm <= 0.25,
     nearest: [route.lon, route.lat],
     bbox: null,
@@ -87,7 +93,7 @@ export function indexedRouteToTrail(route: IndexedRoute): NearbyTrail {
     official: null,
     network: null,
     ref: null,
-    difficulty: route.activity === 'mountaineering' ? route.grade : null,
+    difficulty: route.activity === 'mountaineering' && !isMountainProject ? route.grade : null,
     roadAccessKm: route.roadAccessKm ?? null,
     description: route.description ?? null,
     access: route.access ?? null,

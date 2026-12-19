@@ -253,6 +253,7 @@ function emptyDetail(route: IndexedRoute): RouteDetail {
 
 async function requestRouteDetail(route: IndexedRoute): Promise<RouteDetail> {
   const base = emptyDetail(route);
+  if (!route.osmType || route.osmId == null) return base;
 
   const lat = route.lat.toFixed(5);
   const lon = route.lon.toFixed(5);

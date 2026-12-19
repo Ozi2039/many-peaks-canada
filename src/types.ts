@@ -24,7 +24,7 @@ export type ElevationBand = 'all' | 'under1000' | '1000' | '2000' | '3000' | '40
 export type SortMode = 'high' | 'low' | 'az' | 'near';
 export type TrailStatus = 'idle' | 'loading' | 'ready' | 'error';
 export type RouteActivity = 'hike' | 'rock' | 'ice' | 'mixed' | 'ski' | 'mountaineering';
-export type RouteSource = 'osm' | 'openbeta';
+export type RouteSource = 'osm' | 'openbeta' | 'mountainproject';
 
 export interface NearbyTrail {
   id: string;
