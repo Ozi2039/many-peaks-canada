@@ -353,7 +353,7 @@ function SidebarComponent({
         )}
       </form>
 
-      <div className="filters">
+      <div className="filters filters-summit">
         <label className="select-wrap country-select" title={t('filter.region.title')}>
           <select value={region} onChange={(event) => onRegionChange(event.target.value)} aria-label={t('filter.region.title')}>
             <option value="all">{t('filter.allRegions')}</option>
@@ -603,7 +603,7 @@ function SidebarComponent({
           </div>
 
           {(routeRegions.length > 0 || routeGradeOptions.length > 0 || routeStyleOptions.length > 0) && (
-            <div className="filters">
+            <div className="filters filters-routes">
               {routeRegions.length > 0 && (
                 <label className="select-wrap country-select" title={t('routes.region.title')}>
                   <select
