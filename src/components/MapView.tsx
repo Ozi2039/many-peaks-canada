@@ -14,7 +14,8 @@ import { buildTrailPath, fetchNearbyTrails, type TrailLookup } from '../lib/trai
 import { buildFocusRouteCollection, type RouteDetail } from '../lib/routeDetail';
 import type { IndexedRoute } from '../lib/routesIndex';
 import type { Theme } from '../lib/theme';
-import { qualityLabel, useI18n } from '../lib/i18n';
+import { levelLabel, qualityLabel, useI18n } from '../lib/i18n';
+import type { RouteGradeOption } from './Sidebar';
 import {
   ALL_ROUTE_LAYER_IDS,
   applyMapTheme,
@@ -64,6 +65,10 @@ interface MapViewProps {
   /** Activity shown for route layers on the map; all shows every type. */
   routeActivity: RouteActivity | 'all';
   onRouteActivityChange: (value: RouteActivity | 'all') => void;
+  /** Grade shown for route layers on the map; all shows every grade. */
+  routeGrade: string;
+  onRouteGradeChange: (value: string) => void;
+  routeGradeOptions: RouteGradeOption[];
   onSelectIndexedRoute: (route: IndexedRoute) => void;
   routeDetail: RouteDetail | null;
   flyRequest: FlyRequest | null;
@@ -119,15 +124,25 @@ function trailCollection(
   lookup: TrailLookup,
   summitOnly: boolean,
   activity: RouteActivity | 'all' = 'all',
+  grade = 'all',
 ): TrailLookup['geojson'] {
-  if (!summitOnly && activity === 'all') return lookup.geojson;
+  if (!summitOnly && activity === 'all' && grade === 'all') return lookup.geojson;
   const direct = summitOnly
     ? new Set(lookup.trails.filter((trail) => trail.reachesSummit).map((trail) => trail.id))
     : null;
   const allowed =
-    activity === 'all'
+    activity === 'all' && grade === 'all'
       ? null
-      : new Set(lookup.trails.filter((trail) => trail.activity === activity).map((trail) => trail.id));
+      : new Set(
+          lookup.trails
+            .filter((trail) => {
+              if (activity !== 'all' && trail.activity !== activity) return false;
+              if (grade === '__none__') return !trail.grade;
+              if (grade !== 'all' && trail.grade !== grade) return false;
+              return true;
+            })
+            .map((trail) => trail.id),
+        );
   return {
     ...lookup.geojson,
     features: lookup.geojson.features.filter((feature) => {
@@ -388,6 +403,9 @@ function MapViewComponent({
   indexedRoutes,
   routeActivity,
   onRouteActivityChange,
+  routeGrade,
+  onRouteGradeChange,
+  routeGradeOptions,
   onSelectIndexedRoute,
   routeDetail,
   flyRequest,
@@ -496,10 +514,17 @@ function MapViewComponent({
   const routesList = indexedRoutes ?? EMPTY_ROUTES;
   const mapRouteActivityRef = useRef(routeActivity);
   mapRouteActivityRef.current = routeActivity;
-  const mapRoutes = useMemo(
-    () => (routeActivity === 'all' ? routesList : routesList.filter((route) => route.activity === routeActivity)),
-    [routesList, routeActivity],
-  );
+  const mapRouteGradeRef = useRef(routeGrade);
+  mapRouteGradeRef.current = routeGrade;
+  const mapRoutes = useMemo(() => {
+    if (routeActivity === 'all' && routeGrade === 'all') return routesList;
+    return routesList.filter((route) => {
+      if (routeActivity !== 'all' && route.activity !== routeActivity) return false;
+      if (routeGrade === '__none__') return !route.grade;
+      if (routeGrade !== 'all' && route.grade !== routeGrade) return false;
+      return true;
+    });
+  }, [routesList, routeActivity, routeGrade]);
   const routeById = useMemo(() => new Map(routesList.map((route) => [route.id, route])), [routesList]);
   const routeByIdRef = useRef(routeById);
   routeByIdRef.current = routeById;
@@ -1201,7 +1226,12 @@ function MapViewComponent({
       trailDataRef.current = result;
       const current = mapRef.current?.getSource('selected-trails') as GeoJSONSource | undefined;
       current?.setData(
-        trailCollection(result, summitTrailsOnlyRef.current, mapRouteActivityRef.current) as any,
+        trailCollection(
+          result,
+          summitTrailsOnlyRef.current,
+          mapRouteActivityRef.current,
+          mapRouteGradeRef.current,
+        ) as any,
       );
       setTrailDataVersion((version) => version + 1);
       onTrailsChangeRef.current(result.trails, 'ready');
@@ -1248,8 +1278,8 @@ function MapViewComponent({
     const lookup = trailDataRef.current;
     if (!lookup) return;
     const source = map.getSource('selected-trails') as GeoJSONSource | undefined;
-    source?.setData(trailCollection(lookup, summitTrailsOnly, routeActivity) as any);
-  }, [summitTrailsOnly, routeActivity, loaded, trailDataVersion]);
+    source?.setData(trailCollection(lookup, summitTrailsOnly, routeActivity, routeGrade) as any);
+  }, [summitTrailsOnly, routeActivity, routeGrade, loaded, trailDataVersion]);
 
   /* Highlight the selected trail and fit it in the visible part of the map. */
   useEffect(() => {
@@ -1903,6 +1933,31 @@ function MapViewComponent({
               </select>
               <ChevronDown size={12} className="map-route-filter-chevron" aria-hidden="true" />
             </label>
+            {routeGradeOptions.length > 0 && (
+              <label
+                className={`map-route-filter map-grade-filter${routeGrade !== 'all' ? ' is-active' : ''}`}
+                title={t('map.gradeFilterTitle')}
+              >
+                <select
+                  value={routeGrade}
+                  onChange={(event) => onRouteGradeChange(event.target.value)}
+                  disabled={!routesOn}
+                  aria-label={t('map.gradeFilterAria')}
+                >
+                  <option value="all">{t('routes.grade.all')}</option>
+                  {routeGradeOptions.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label === 'No grade listed'
+                        ? t('grade.noGrade')
+                        : option.group === 'Ski'
+                          ? levelLabel(option.label, lang)
+                          : option.label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown size={12} className="map-route-filter-chevron" aria-hidden="true" />
+              </label>
+            )}
             <button
               type="button"
               className={`map-layer-toggle${satellite ? ' is-active' : ''}`}

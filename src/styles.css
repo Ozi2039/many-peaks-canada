@@ -1511,6 +1511,14 @@ a {
   -webkit-appearance: none;
 }
 
+.map-grade-filter {
+  padding-left: 12px;
+}
+
+.map-grade-filter select {
+  max-width: 118px;
+}
+
 .map-route-filter select:disabled {
   cursor: not-allowed;
   opacity: 0.55;
@@ -4719,6 +4727,10 @@ body {
     justify-self: end;
   }
 
+  .map-grade-filter {
+    grid-row: 3;
+  }
+
   .map-layer-toggle {
     justify-content: center;
     width: 44px;
@@ -4747,6 +4759,10 @@ body {
   .map-route-filter select {
     max-width: 110px;
     font-size: 11px;
+  }
+
+  .map-grade-filter select {
+    max-width: 100px;
   }
 
   .map-controls {
