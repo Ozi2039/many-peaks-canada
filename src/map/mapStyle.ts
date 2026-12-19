@@ -84,6 +84,8 @@ export const ROUTE_COLORS: Record<string, string> = {
   mtb: '#16a34a',
 };
 
+export const ALL_ROUTE_LAYER_IDS = ['all-routes-point'];
+
 export const SELECTED_TRAIL_LAYER_IDS = [
   'selected-trails-casing',
   'selected-trails-line',
@@ -634,6 +636,13 @@ export function buildMapStyle(theme: Theme = 'light'): StyleSpecification {
     type: 'geojson',
     data: EMPTY_FC,
   };
+  style.sources['all-routes'] = {
+    type: 'geojson',
+    data: EMPTY_FC,
+    tolerance: 0.4,
+    buffer: 32,
+    maxzoom: 14,
+  };
   style.sources['selected-trails'] = {
     type: 'geojson',
     data: EMPTY_FC,
@@ -744,7 +753,41 @@ export function buildMapStyle(theme: Theme = 'light'): StyleSpecification {
 
   // Coloured trails sit above roads and below labels. The GeoJSON source is
   // filled from nearby OpenFreeMap vector tiles when a summit is selected.
+  // All indexed routes are drawn as coloured points by default so every route
+  // type can be read from the map without selecting a summit or route.
   const trailLayers: Array<Record<string, any>> = [
+    {
+      id: 'all-routes-point',
+      type: 'circle',
+      source: 'all-routes',
+      layout: { visibility: 'visible' },
+      paint: {
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 3, 2.4, 6, 3.5, 9, 4.8, 12, 6.2, 15, 7.8],
+        'circle-color': [
+          'match',
+          ['get', 'activity'],
+          'rock',
+          ROUTE_COLORS.rock,
+          'ice',
+          ROUTE_COLORS.ice,
+          'mixed',
+          ROUTE_COLORS.mixed,
+          'ski',
+          ROUTE_COLORS.ski,
+          'mountaineering',
+          ROUTE_COLORS.mountaineering,
+          'mtb',
+          ROUTE_COLORS.mtb,
+          '#6b7280',
+        ],
+        'circle-opacity': 0.95,
+        'circle-stroke-color': theme === 'dark' ? '#121713' : '#fbf7ee',
+        'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 3, 0.8, 9, 1.2, 15, 1.8],
+        'circle-stroke-opacity': 0.9,
+        'circle-pitch-alignment': 'viewport',
+        'circle-pitch-scale': 'viewport',
+      },
+    },
     {
       id: 'selected-trails-casing',
       type: 'line',
@@ -1237,6 +1280,9 @@ export function applyMapTheme(map: MapLibreMap, theme: Theme) {
     map.setPaintProperty(id, 'circle-color', dot['circle-color']);
     map.setPaintProperty(id, 'circle-stroke-color', dot['circle-stroke-color']);
     map.setPaintProperty(id, 'circle-stroke-opacity', dot['circle-stroke-opacity']);
+  }
+  if (map.getLayer('all-routes-point')) {
+    map.setPaintProperty('all-routes-point', 'circle-stroke-color', theme === 'dark' ? '#121713' : '#fbf7ee');
   }
 
   const tiers: Array<[string, SummitLabelTier]> = [

@@ -1683,6 +1683,20 @@ a {
   box-shadow: 0 0 0 1.5px #f8f4ec, 0 0 0 2.3px rgba(var(--ink-rgb), 0.12);
 }
 
+.legend-routes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(var(--ink-rgb), 0.1);
+}
+
+.legend-routes ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 12px;
+}
+
 /* Bottom-left credit pill */
 .map-credit {
   position: absolute;

@@ -601,7 +601,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   }, [routeStyleScoped, routeGrade, routeNearMe, userLocation]);
 
   useEffect(() => {
-    if (tab !== 'routes' || routeIndex) return;
+    if (routeIndex) return;
     let alive = true;
     setRouteStatus('loading');
     loadRouteIndex()
@@ -616,7 +616,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     return () => {
       alive = false;
     };
-  }, [tab, routeIndex]);
+  }, [routeIndex]);
 
   useEffect(() => {
     if (routeIndex && routeRegion !== 'all' && !routeRegions.includes(routeRegion)) setRouteRegion('all');
@@ -1120,6 +1120,8 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
           peaks={filteredSummits}
           selected={selected}
           selectedRoute={selectedIndexedRoute}
+          indexedRoutes={routeIndex}
+          onSelectIndexedRoute={handleSelectIndexedRoute}
           routeDetail={selectedRouteDetail}
           flyRequest={flyRequest}
           fitNonce={fitNonce}

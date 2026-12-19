@@ -6,7 +6,7 @@ import {
   type Map as MapLibreMap,
   type MapMouseEvent,
 } from 'maplibre-gl';
-import { Check, Dices, Gauge, Maximize2, Menu, Minus, Plus, Satellite } from 'lucide-react';
+import { Check, Dices, Gauge, Maximize2, Menu, Minus, Plus, Route as RouteIcon, Satellite } from 'lucide-react';
 import type { Feature, FeatureCollection, Point } from 'geojson';
 import type { NearbyTrail, Summit, TrailStatus } from '../types';
 import { isUnnamedPeak } from '../lib/format';
@@ -16,6 +16,7 @@ import type { IndexedRoute } from '../lib/routesIndex';
 import type { Theme } from '../lib/theme';
 import { qualityLabel, useI18n } from '../lib/i18n';
 import {
+  ALL_ROUTE_LAYER_IDS,
   applyMapTheme,
   buildMapStyle,
   DEFAULT_EXAGGERATION,
@@ -26,6 +27,7 @@ import {
   HILLSHADE_LAYER_ID,
   LOW_LABEL_LAYER_ID,
   peakColors,
+  ROUTE_COLORS,
   SATELLITE_HD_LAYER_ID,
   SATELLITE_LAYER_ID,
   SELECTED_TRAIL_LAYER_IDS,
@@ -57,6 +59,9 @@ interface MapViewProps {
   selected: Summit | null;
   /** Route selected from the Routes browser, if any. */
   selectedRoute: IndexedRoute | null;
+  /** All indexed routes, shown as coloured points on the map. */
+  indexedRoutes: IndexedRoute[] | null;
+  onSelectIndexedRoute: (route: IndexedRoute) => void;
   routeDetail: RouteDetail | null;
   flyRequest: FlyRequest | null;
   fitNonce: number;
@@ -85,6 +90,7 @@ interface MapViewProps {
 }
 
 type PeakProps = { id: string; name: string; ele: number; lat: number; lon: number; unnamed: boolean };
+type RoutePointProps = { id: string; activity: string; name: string };
 interface Viewport {
   west: number;
   south: number;
@@ -102,6 +108,8 @@ const EMPTY_TRAILS: FeatureCollection = {
   type: 'FeatureCollection',
   features: [],
 };
+const EMPTY_ROUTES: IndexedRoute[] = [];
+const MAP_ROUTE_ACTIVITIES = ['rock', 'ice', 'mixed', 'ski', 'mountaineering', 'mtb'] as const;
 
 /** Keep only trail lines that reach the summit when the filter is on. */
 function trailCollection(lookup: TrailLookup, summitOnly: boolean): TrailLookup['geojson'] {
@@ -126,6 +134,28 @@ function toCollection(peaks: Summit[]): FeatureCollection<Point, PeakProps> {
     type: 'FeatureCollection',
     features: peaks.map(toFeature),
   };
+}
+
+function toRouteFeature(route: IndexedRoute): Feature<Point, RoutePointProps> {
+  return {
+    type: 'Feature',
+    properties: { id: route.id, activity: route.activity, name: route.name },
+    geometry: { type: 'Point', coordinates: [route.lon, route.lat] },
+  };
+}
+
+const routeCollectionCache = new WeakMap<IndexedRoute[], FeatureCollection<Point, RoutePointProps>>();
+
+function routeCollectionFor(routes: IndexedRoute[]): FeatureCollection<Point, RoutePointProps> {
+  let collection = routeCollectionCache.get(routes);
+  if (!collection) {
+    collection = {
+      type: 'FeatureCollection',
+      features: routes.map(toRouteFeature),
+    };
+    routeCollectionCache.set(routes, collection);
+  }
+  return collection;
 }
 
 /* Reuse the GeoJSON collection for a peak list that did not change. */
@@ -262,6 +292,30 @@ function pickTrailNear(map: MapLibreMap, x: number, y: number, radius: number, n
   return bestId;
 }
 
+/* Pick the indexed route point closest to a click or pointer position. */
+function pickRouteNear(map: MapLibreMap, x: number, y: number, radius: number): string | null {
+  const box: [[number, number], [number, number]] = [
+    [x - radius, y - radius],
+    [x + radius, y + radius],
+  ];
+  const hits = map.queryRenderedFeatures(box, { layers: ['all-routes-point'] });
+  let bestId: string | null = null;
+  let bestDist = Infinity;
+  for (const hit of hits) {
+    const routeId = String(hit.properties?.id ?? '');
+    if (!routeId) continue;
+    const geom = hit.geometry as { type?: string; coordinates?: [number, number] } | null;
+    if (!geom || geom.type !== 'Point' || !geom.coordinates) continue;
+    const projected = map.project(geom.coordinates);
+    const dist = Math.hypot(projected.x - x, projected.y - y);
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestId = routeId;
+    }
+  }
+  return bestId;
+}
+
 // Vite's dev server wraps source files with HMR imports, which breaks module
 // workers. Point MapLibre at the untouched copy synced to /public instead.
 setWorkerUrl(`${import.meta.env.BASE_URL}maplibre-gl-worker.mjs`);
@@ -313,6 +367,8 @@ function MapViewComponent({
   peaks,
   selected,
   selectedRoute,
+  indexedRoutes,
+  onSelectIndexedRoute,
   routeDetail,
   flyRequest,
   fitNonce,
@@ -340,6 +396,8 @@ function MapViewComponent({
   const { t, lang } = useI18n();
   const langRef = useRef(lang);
   langRef.current = lang;
+  const tRef = useRef(t);
+  tRef.current = t;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -354,6 +412,9 @@ function MapViewComponent({
   const [satellite, setSatellite] = useState(false);
   const satelliteRef = useRef(satellite);
   satelliteRef.current = satellite;
+  const [routesOn, setRoutesOn] = useState(true);
+  const routesOnRef = useRef(routesOn);
+  routesOnRef.current = routesOn;
   const themeRef = useRef(theme);
   themeRef.current = theme;
   const summitTrailsOnlyRef = useRef(summitTrailsOnly);
@@ -403,6 +464,12 @@ function MapViewComponent({
   const trailDataRef = useRef<TrailLookup | null>(null);
   const [trailDataVersion, setTrailDataVersion] = useState(0);
   const lastPeaksRef = useRef<Summit[] | null>(null);
+  const routesList = indexedRoutes ?? EMPTY_ROUTES;
+  const routeById = useMemo(() => new Map(routesList.map((route) => [route.id, route])), [routesList]);
+  const routeByIdRef = useRef(routeById);
+  routeByIdRef.current = routeById;
+  const onSelectIndexedRouteRef = useRef(onSelectIndexedRoute);
+  onSelectIndexedRouteRef.current = onSelectIndexedRoute;
 
   /* A ski route with a bowl, ski area or mapped lines gets a clean map:
      nearby trails and summit markers move out of the way. */
@@ -572,6 +639,14 @@ function MapViewComponent({
           onSelectTrailRef.current(trailId);
           return;
         }
+        const routeId = routesOnRef.current
+          ? pickRouteNear(map, event.point.x, event.point.y, isCoarsePointer() ? 18 : 10)
+          : null;
+        const route = routeId ? routeByIdRef.current.get(routeId) : null;
+        if (route) {
+          onSelectIndexedRouteRef.current(route);
+          return;
+        }
         if (selectedRef.current || selectedRouteRef.current) onSelectRef.current(null);
       });
 
@@ -595,10 +670,54 @@ function MapViewComponent({
         if (!peak) {
           const hasTrails = !!trailDataRef.current?.trails.length;
           const trailId = hasTrails ? pickTrailNear(map, point[0], point[1], isCoarsePointer() ? 14 : 8, false) : null;
-          map.getCanvas().style.cursor = trailId ? 'pointer' : '';
-          if (hoverIdRef.current !== null) {
-            hoverIdRef.current = null;
-            tooltipRef.current?.classList.remove('is-visible');
+          if (trailId) {
+            map.getCanvas().style.cursor = 'pointer';
+            if (hoverIdRef.current !== null) {
+              hoverIdRef.current = null;
+              tooltipRef.current?.classList.remove('is-visible');
+            }
+            return;
+          }
+          const routeId = routesOnRef.current
+            ? pickRouteNear(map, point[0], point[1], isCoarsePointer() ? 14 : 8)
+            : null;
+          const route = routeId ? routeByIdRef.current.get(routeId) : null;
+          if (!route) {
+            map.getCanvas().style.cursor = '';
+            if (hoverIdRef.current !== null) {
+              hoverIdRef.current = null;
+              tooltipRef.current?.classList.remove('is-visible');
+            }
+            return;
+          }
+          map.getCanvas().style.cursor = 'pointer';
+          const cw = map.getContainer().clientWidth;
+          const x = Math.min(Math.max(point[0] + 16, 12), Math.max(12, cw - 248));
+          const y = Math.max(point[1] - 10, 92);
+          hoverPosRef.current = { x, y };
+          const tip = tooltipRef.current;
+          if (tip) {
+            tip.style.left = `${x}px`;
+            tip.style.top = `${y}px`;
+            const hoverKey = `route:${route.id}`;
+            if (hoverIdRef.current !== hoverKey) {
+              hoverIdRef.current = hoverKey;
+              if (tooltipDotRef.current) {
+                tooltipDotRef.current.style.background = ROUTE_COLORS[route.activity] ?? '#6b7280';
+              }
+              if (tooltipNameRef.current) tooltipNameRef.current.textContent = route.name;
+              if (tooltipMetaRef.current) {
+                const parts = [
+                  tRef.current(`routes.option.${route.activity}`),
+                  route.grade,
+                  route.region,
+                ].filter(Boolean);
+                tooltipMetaRef.current.textContent = parts.join(' · ');
+              }
+              tip.classList.remove('is-visible');
+              void tip.offsetWidth;
+            }
+            tip.classList.add('is-visible');
           }
           return;
         }
@@ -793,6 +912,13 @@ function MapViewComponent({
     const source = mapRef.current?.getSource('selected-summit') as GeoJSONSource | undefined;
     source?.setData(selected ? toCollection([selected]) : EMPTY_FC);
   }, [selected, loaded]);
+
+  /* Draw every indexed route as a coloured point, independent of selection. */
+  useEffect(() => {
+    if (!loaded) return;
+    const source = mapRef.current?.getSource('all-routes') as GeoJSONSource | undefined;
+    source?.setData(routeCollectionFor(routesList) as any);
+  }, [routesList, loaded]);
 
   /* When a search or filter narrows the atlas, show every remaining summit at
      any zoom level. The unfiltered map keeps its clean zoom tiers. */
@@ -1062,10 +1188,14 @@ function MapViewComponent({
     for (const id of FOCUS_ROUTE_LAYER_IDS) {
       if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', selectedRoute ? 'visible' : 'none');
     }
+    const showAllRoutes = routesOn && !skiTerrainFocus;
+    for (const id of ALL_ROUTE_LAYER_IDS) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', showAllRoutes ? 'visible' : 'none');
+    }
     for (const id of PEAK_MARKER_LAYER_IDS) {
       if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', skiTerrainFocus ? 'none' : 'visible');
     }
-  }, [selected, selectedRoute, trailsOn, skiTerrainFocus, loaded]);
+  }, [selected, selectedRoute, trailsOn, routesOn, skiTerrainFocus, loaded]);
 
   /* Show or hide non-summit trails on the map when the filter changes. */
   useEffect(() => {
@@ -1719,6 +1849,19 @@ function MapViewComponent({
                 </li>
               ))}
             </ul>
+            {routesOn && (
+              <div className="legend-routes">
+                <span className="legend-title">{t('map.routeLegend')}</span>
+                <ul>
+                  {MAP_ROUTE_ACTIVITIES.map((activity) => (
+                    <li key={activity}>
+                      <span className="legend-dot" style={{ background: ROUTE_COLORS[activity] }} />
+                      {t(`routes.option.${activity}`)}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
 
           <div className="map-credit">
@@ -1740,6 +1883,20 @@ function MapViewComponent({
           <div className="map-controls" role="group" aria-label={t('map.controls')}>
             <button type="button" onClick={showOverview} title={t('map.overview')} aria-label={t('map.overviewAria')}>
               <Maximize2 size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setRoutesOn((on) => !on);
+                setHintVisible(false);
+                clearHover();
+              }}
+              className={routesOn ? 'is-active' : ''}
+              title={routesOn ? t('map.routeToggleOn') : t('map.routeToggleOff')}
+              aria-label={t('map.routeToggleAria')}
+              aria-pressed={routesOn}
+            >
+              <RouteIcon size={16} />
             </button>
             <button
               type="button"
