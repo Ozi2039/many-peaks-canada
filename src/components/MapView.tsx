@@ -6,9 +6,9 @@ import {
   type Map as MapLibreMap,
   type MapMouseEvent,
 } from 'maplibre-gl';
-import { Check, Dices, Gauge, Maximize2, Menu, Minus, Plus, Route as RouteIcon, Satellite } from 'lucide-react';
+import { Check, ChevronDown, Dices, Gauge, Maximize2, Menu, Minus, Plus, Route as RouteIcon, Satellite } from 'lucide-react';
 import type { Feature, FeatureCollection, Point } from 'geojson';
-import type { NearbyTrail, Summit, TrailStatus } from '../types';
+import type { NearbyTrail, RouteActivity, Summit, TrailStatus } from '../types';
 import { isUnnamedPeak } from '../lib/format';
 import { buildTrailPath, fetchNearbyTrails, type TrailLookup } from '../lib/trails';
 import { buildFocusRouteCollection, type RouteDetail } from '../lib/routeDetail';
@@ -61,6 +61,9 @@ interface MapViewProps {
   selectedRoute: IndexedRoute | null;
   /** All indexed routes, shown as coloured points on the map. */
   indexedRoutes: IndexedRoute[] | null;
+  /** Activity shown for route layers on the map; all shows every type. */
+  routeActivity: RouteActivity | 'all';
+  onRouteActivityChange: (value: RouteActivity | 'all') => void;
   onSelectIndexedRoute: (route: IndexedRoute) => void;
   routeDetail: RouteDetail | null;
   flyRequest: FlyRequest | null;
@@ -112,12 +115,27 @@ const EMPTY_ROUTES: IndexedRoute[] = [];
 const MAP_ROUTE_ACTIVITIES = ['rock', 'ice', 'mixed', 'ski', 'mountaineering', 'mtb'] as const;
 
 /** Keep only trail lines that reach the summit when the filter is on. */
-function trailCollection(lookup: TrailLookup, summitOnly: boolean): TrailLookup['geojson'] {
-  if (!summitOnly) return lookup.geojson;
-  const direct = new Set(lookup.trails.filter((trail) => trail.reachesSummit).map((trail) => trail.id));
+function trailCollection(
+  lookup: TrailLookup,
+  summitOnly: boolean,
+  activity: RouteActivity | 'all' = 'all',
+): TrailLookup['geojson'] {
+  if (!summitOnly && activity === 'all') return lookup.geojson;
+  const direct = summitOnly
+    ? new Set(lookup.trails.filter((trail) => trail.reachesSummit).map((trail) => trail.id))
+    : null;
+  const allowed =
+    activity === 'all'
+      ? null
+      : new Set(lookup.trails.filter((trail) => trail.activity === activity).map((trail) => trail.id));
   return {
     ...lookup.geojson,
-    features: lookup.geojson.features.filter((feature) => direct.has(feature.properties?.trailId ?? '')),
+    features: lookup.geojson.features.filter((feature) => {
+      const id = feature.properties?.trailId ?? '';
+      if (direct && !direct.has(id)) return false;
+      if (allowed && !allowed.has(id)) return false;
+      return true;
+    }),
   };
 }
 
@@ -368,6 +386,8 @@ function MapViewComponent({
   selected,
   selectedRoute,
   indexedRoutes,
+  routeActivity,
+  onRouteActivityChange,
   onSelectIndexedRoute,
   routeDetail,
   flyRequest,
@@ -470,6 +490,12 @@ function MapViewComponent({
   const [trailDataVersion, setTrailDataVersion] = useState(0);
   const lastPeaksRef = useRef<Summit[] | null>(null);
   const routesList = indexedRoutes ?? EMPTY_ROUTES;
+  const mapRouteActivityRef = useRef(routeActivity);
+  mapRouteActivityRef.current = routeActivity;
+  const mapRoutes = useMemo(
+    () => (routeActivity === 'all' ? routesList : routesList.filter((route) => route.activity === routeActivity)),
+    [routesList, routeActivity],
+  );
   const routeById = useMemo(() => new Map(routesList.map((route) => [route.id, route])), [routesList]);
   const routeByIdRef = useRef(routeById);
   routeByIdRef.current = routeById;
@@ -920,12 +946,12 @@ function MapViewComponent({
     source?.setData(mapSelected ? toCollection([mapSelected]) : EMPTY_FC);
   }, [mapSelected, loaded]);
 
-  /* Draw every indexed route as a coloured point, independent of selection. */
+  /* Draw the active route type as coloured points, independent of selection. */
   useEffect(() => {
     if (!loaded) return;
     const source = mapRef.current?.getSource('all-routes') as GeoJSONSource | undefined;
-    source?.setData(routeCollectionFor(routesList) as any);
-  }, [routesList, loaded]);
+    source?.setData(routeCollectionFor(mapRoutes) as any);
+  }, [mapRoutes, loaded]);
 
   /* When a search or filter narrows the atlas, show every remaining summit at
      any zoom level. The unfiltered map keeps its clean zoom tiers. */
@@ -1166,7 +1192,9 @@ function MapViewComponent({
       if (cancelled) return;
       trailDataRef.current = result;
       const current = mapRef.current?.getSource('selected-trails') as GeoJSONSource | undefined;
-      current?.setData(trailCollection(result, summitTrailsOnlyRef.current) as any);
+      current?.setData(
+        trailCollection(result, summitTrailsOnlyRef.current, mapRouteActivityRef.current) as any,
+      );
       setTrailDataVersion((version) => version + 1);
       onTrailsChangeRef.current(result.trails, 'ready');
     };
@@ -1212,8 +1240,8 @@ function MapViewComponent({
     const lookup = trailDataRef.current;
     if (!lookup) return;
     const source = map.getSource('selected-trails') as GeoJSONSource | undefined;
-    source?.setData(trailCollection(lookup, summitTrailsOnly) as any);
-  }, [summitTrailsOnly, loaded, trailDataVersion]);
+    source?.setData(trailCollection(lookup, summitTrailsOnly, routeActivity) as any);
+  }, [summitTrailsOnly, routeActivity, loaded, trailDataVersion]);
 
   /* Highlight the selected trail and fit it in the visible part of the map. */
   useEffect(() => {
@@ -1801,6 +1829,26 @@ function MapViewComponent({
           </button>
 
           <div className="map-top-actions">
+            <label
+              className={`map-route-filter${routeActivity !== 'all' ? ' is-active' : ''}`}
+              title={t('map.routeFilterTitle')}
+            >
+              <RouteIcon size={15} className="map-route-filter-icon" aria-hidden="true" />
+              <select
+                value={routeActivity}
+                onChange={(event) => onRouteActivityChange(event.target.value as RouteActivity | 'all')}
+                disabled={!routesOn}
+                aria-label={t('map.routeFilterAria')}
+              >
+                <option value="all">{t('routes.option.all')}</option>
+                {MAP_ROUTE_ACTIVITIES.map((activity) => (
+                  <option key={activity} value={activity}>
+                    {t(`routes.option.${activity}`)}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={12} className="map-route-filter-chevron" aria-hidden="true" />
+            </label>
             <button
               type="button"
               className={`map-layer-toggle${satellite ? ' is-active' : ''}`}
@@ -1861,7 +1909,10 @@ function MapViewComponent({
                 <span className="legend-title">{t('map.routeLegend')}</span>
                 <ul>
                   {MAP_ROUTE_ACTIVITIES.map((activity) => (
-                    <li key={activity}>
+                    <li
+                      key={activity}
+                      className={routeActivity !== 'all' && routeActivity !== activity ? 'is-muted' : undefined}
+                    >
                       <span className="legend-dot" style={{ background: ROUTE_COLORS[activity] }} />
                       {t(`routes.option.${activity}`)}
                     </li>

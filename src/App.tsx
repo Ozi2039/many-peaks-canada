@@ -647,10 +647,10 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     if (region !== 'all') params.set('region', region);
     if (band !== 'all') params.set('band', band);
     if (sort !== 'high' && sort !== 'near') params.set('sort', sort);
+    if (routeActivity !== 'all') params.set('ract', routeActivity);
     if (tab === 'routes') {
       params.set('tab', 'routes');
       if (routeQuery.trim()) params.set('rq', routeQuery.trim());
-      if (routeActivity !== 'all') params.set('ract', routeActivity);
       if (routeRegion !== 'all') params.set('rregion', routeRegion);
       if (routeStyle !== 'all') params.set('rstyle', routeStyle);
       if (routeGrade !== 'all') params.set('rgrade', routeGrade);
@@ -1121,6 +1121,8 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
           selected={selected}
           selectedRoute={selectedIndexedRoute}
           indexedRoutes={routeIndex}
+          routeActivity={routeActivity}
+          onRouteActivityChange={setRouteActivity}
           onSelectIndexedRoute={handleSelectIndexedRoute}
           routeDetail={selectedRouteDetail}
           flyRequest={flyRequest}
