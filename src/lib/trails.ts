@@ -75,6 +75,7 @@ interface RawWay {
   style: string | null;
   pitches: number | null;
   tagLengthKm: number | null;
+  mountainProjectUrl: string | null;
 }
 
 interface TrailGroup {
@@ -111,6 +112,8 @@ interface TrailGroup {
   oneway: boolean;
   style: string | null;
   pitches: number | null;
+  mountainProjectUrl: string | null;
+  lines: Array<Array<[number, number]>>;
 }
 
 const SAC_SCALE_LABELS: Record<string, string> = {
@@ -437,6 +440,7 @@ function parseTile(buffer: Uint8Array, x: number, y: number, z: number): RawWay[
       style: null,
       pitches: null,
       tagLengthKm: null,
+      mountainProjectUrl: null,
     });
   }
   return ways;
@@ -488,6 +492,7 @@ function parseOverpassWays(json: OverpassResponse): RawWay[] {
         style: fields.style,
         pitches: fields.pitches,
         tagLengthKm: fields.lengthKm,
+        mountainProjectUrl: fields.mountainProjectUrl,
       });
       continue;
     }
@@ -553,6 +558,7 @@ function parseOverpassWays(json: OverpassResponse): RawWay[] {
       style: fields.style,
       pitches: fields.pitches,
       tagLengthKm: fields.lengthKm,
+      mountainProjectUrl: fields.mountainProjectUrl,
     });
   }
   return ways;
@@ -841,6 +847,8 @@ function buildLookup(peak: { lat: number; lon: number }, rawWays: Iterable<RawWa
         oneway: way.oneway,
         style: way.style,
         pitches: way.pitches,
+        mountainProjectUrl: way.mountainProjectUrl,
+        lines: [],
       };
       groups.set(key, group);
     } else {
@@ -874,8 +882,12 @@ function buildLookup(peak: { lat: number; lon: number }, rawWays: Iterable<RawWa
       if (!group.pitches && way.pitches) group.pitches = way.pitches;
       if (!group.grade && way.grade) group.grade = way.grade;
       if (!group.url && way.url) group.url = way.url;
+      if (!group.mountainProjectUrl && way.mountainProjectUrl) group.mountainProjectUrl = way.mountainProjectUrl;
       if (!group.point && way.point) group.point = way.point;
-      if (way.segments.length) group.hasGeometry = true;
+      if (way.segments.length) {
+        group.hasGeometry = true;
+        for (const line of way.segments) group.lines.push(line);
+      }
     }
     group.wayIds.add(way.id);
     if (measured.lengthKm > 0) group.lengthKm += measured.lengthKm;

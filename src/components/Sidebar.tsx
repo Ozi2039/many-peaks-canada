@@ -5,6 +5,7 @@ import type { IndexedRoute } from '../lib/routesIndex';
 import { fmtDistance, fmtInt, haversineKm, isUnnamedPeak } from '../lib/format';
 import { ROUTE_COLORS } from '../map/mapStyle';
 import type { Theme } from '../lib/theme';
+import { kindLabel, levelLabel, useI18n } from '../lib/i18n';
 import { BrandMark } from './BrandMark';
 
 export interface RegionCount {
@@ -19,19 +20,27 @@ export interface RouteGradeOption {
   group: string;
 }
 
-const ROUTE_OPTIONS: Array<{ value: RouteActivity | 'all'; label: string; title: string }> = [
-  { value: 'all', label: 'All routes', title: 'Show all route types' },
-  { value: 'rock', label: 'Rock', title: 'Rock climbing' },
-  { value: 'ice', label: 'Ice', title: 'Ice climbing' },
-  { value: 'mixed', label: 'Mixed', title: 'Mixed climbing' },
-  { value: 'ski', label: 'Ski', title: 'Backcountry skiing' },
-  { value: 'mountaineering', label: 'Mountaineering', title: 'Mountaineering' },
+const ROUTE_OPTIONS: Array<{ value: RouteActivity | 'all'; key: string }> = [
+  { value: 'all', key: 'all' },
+  { value: 'rock', key: 'rock' },
+  { value: 'ice', key: 'ice' },
+  { value: 'mixed', key: 'mixed' },
+  { value: 'ski', key: 'ski' },
+  { value: 'mountaineering', key: 'mountaineering' },
 ];
 
-function routeMeta(route: IndexedRoute): string {
-  const parts = [route.kind];
+const GRADE_GROUP_KEYS: Record<string, string> = {
+  Rock: 'grade.group.rock',
+  Ice: 'grade.group.ice',
+  Mixed: 'grade.group.mixed',
+  Ski: 'grade.group.ski',
+  Alpine: 'grade.group.mountaineering',
+};
+
+function routeMeta(route: IndexedRoute, lang: 'en' | 'fr', t: (key: string, vars?: Record<string, string | number>) => string): string {
+  const parts = [kindLabel(route.kind, lang)];
   if (route.grade) parts.push(route.grade);
-  if (route.peakName) parts.push(`Near ${route.peakName}`);
+  if (route.peakName) parts.push(t('routes.near', { name: route.peakName }));
   if (route.region) parts.push(route.region);
   return parts.join(' · ');
 }
@@ -167,6 +176,7 @@ function SidebarComponent({
   listRef,
   onShowMore,
 }: SidebarProps) {
+  const { t, lang, toggleLang } = useI18n();
   const filteredUnnamedCount = filteredAllCount - filteredNamedCount;
   const shown = listPeaks.slice(0, visibleCount);
   const remaining = listPeaks.length - shown.length;
@@ -174,13 +184,13 @@ function SidebarComponent({
   const listCount = listPeaks.length;
   const resultsNoun = savedOnly
     ? listCount === 1
-      ? 'saved peak'
-      : 'saved peaks'
+      ? t('common.savedPeak')
+      : t('common.savedPeaks')
     : !includeUnnamed && filteredUnnamedCount > 0
-      ? 'named peaks'
+      ? t('common.namedPeaks')
       : listCount === 1
-        ? 'peak'
-        : 'peaks';
+        ? t('common.peak')
+        : t('common.peaks');
   const filtersAreActive = query.trim() !== '' || region !== 'all' || band !== 'all' || savedOnly;
   const noNamedButUnnamed = filteredAllCount > 0 && filteredNamedCount === 0 && !includeUnnamed;
   const noSaved = savedOnly && savedCount === 0;
@@ -201,7 +211,7 @@ function SidebarComponent({
   }
 
   return (
-    <aside className={`sidebar${open ? ' is-open' : ''}`} aria-label="Summit browser">
+    <aside className={`sidebar${open ? ' is-open' : ''}`} aria-label={t('sidebar.aria')}>
       <header className="brand-row">
         <div className="brand-id">
           <BrandMark size={32} />
@@ -213,20 +223,29 @@ function SidebarComponent({
         <div className="brand-actions">
           <button
             type="button"
+            className="lang-toggle"
+            onClick={toggleLang}
+            aria-label={t('lang.switchTitle')}
+            title={t('lang.switchTitle')}
+          >
+            {lang === 'en' ? 'FR' : 'EN'}
+          </button>
+          <button
+            type="button"
             className="theme-toggle"
             onClick={onToggleTheme}
-            aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-            title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            aria-label={theme === 'dark' ? t('theme.toLight') : t('theme.toDark')}
+            title={theme === 'dark' ? t('theme.toLight') : t('theme.toDark')}
           >
             {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
           </button>
-          <button type="button" className="icon-close sidebar-close" onClick={onCloseMobile} aria-label="Close summit browser">
+          <button type="button" className="icon-close sidebar-close" onClick={onCloseMobile} aria-label={t('sidebar.close')}>
             <X size={18} />
           </button>
         </div>
       </header>
 
-      <nav className="mode-tabs" aria-label="Browse mode">
+      <nav className="mode-tabs" aria-label={t('tab.summits') + ' / ' + t('tab.routes')}>
         <button
           type="button"
           className={`mode-tab${tab === 'summits' ? ' is-active' : ''}`}
@@ -234,7 +253,7 @@ function SidebarComponent({
           aria-pressed={tab === 'summits'}
         >
           <Mountain size={13} />
-          <span>Summits</span>
+          <span>{t('tab.summits')}</span>
         </button>
         <button
           type="button"
@@ -243,34 +262,34 @@ function SidebarComponent({
           aria-pressed={tab === 'routes'}
         >
           <Route size={13} />
-          <span>Routes</span>
+          <span>{t('tab.routes')}</span>
         </button>
       </nav>
 
       {tab === 'summits' ? (
         <>
-      <section className="sidebar-kicker" aria-label="Coverage">
+      <section className="sidebar-kicker" aria-label={t('coverage.summits')}>
         <p className="eyebrow">
           <span className="eyebrow-mark" />
-          Canada · All mapped summits
+          {t('coverage.summits')}
         </p>
       </section>
 
-      <section className="stat-strip" aria-label="Canada summits at a glance">
+      <section className="stat-strip" aria-label={t('stats.aria')}>
         <div className="stat">
           <span className="stat-num">{fmtInt(totalCount)}</span>
-          <span className="stat-label">Summits</span>
+          <span className="stat-label">{t('stats.summits')}</span>
         </div>
         <div className="stat">
           <span className="stat-num">{fmtInt(namedCount)}</span>
-          <span className="stat-label">Named</span>
+          <span className="stat-label">{t('stats.named')}</span>
         </div>
         <div className="stat">
           <span className="stat-num">
             {fmtInt(highest.ele)}
             <small>m</small>
           </span>
-          <span className="stat-label">Highest · {highest.name}</span>
+          <span className="stat-label">{t('stats.highest', { name: highest.name })}</span>
         </div>
       </section>
 
@@ -288,27 +307,27 @@ function SidebarComponent({
           type="search"
           value={query}
           onChange={(event) => onQueryChange(event.target.value)}
-          placeholder="Search summits, ranges, regions…"
-          aria-label="Search summits"
+          placeholder={t('search.summits.placeholder')}
+          aria-label={t('search.summits.aria')}
           autoComplete="off"
           spellCheck={false}
           enterKeyHint="search"
         />
         {query ? (
-          <button type="button" className="search-clear" onClick={() => onQueryChange('')} aria-label="Clear search">
+          <button type="button" className="search-clear" onClick={() => onQueryChange('')} aria-label={t('search.clear')}>
             <X size={13} />
           </button>
         ) : (
-          <kbd className="search-kbd" title="Press / to search">
+          <kbd className="search-kbd" title={t('search.kbd')}>
             /
           </kbd>
         )}
       </form>
 
       <div className="filters">
-        <label className="select-wrap country-select" title="Filter by province or territory">
-          <select value={region} onChange={(event) => onRegionChange(event.target.value)} aria-label="Filter by province or territory">
-            <option value="all">All provinces &amp; territories</option>
+        <label className="select-wrap country-select" title={t('filter.region.title')}>
+          <select value={region} onChange={(event) => onRegionChange(event.target.value)} aria-label={t('filter.region.title')}>
+            <option value="all">{t('filter.allRegions')}</option>
             {regions.map((item) => (
               <option key={item.name} value={item.name}>
                 {item.name}
@@ -318,29 +337,29 @@ function SidebarComponent({
           <ChevronDown size={12} className="select-chevron" aria-hidden="true" />
         </label>
 
-        <label className="select-wrap height-select" title="Filter by elevation band">
+        <label className="select-wrap height-select" title={t('filter.band.title')}>
           <select
             value={band}
             onChange={(event) => onBandChange(event.target.value as ElevationBand)}
-            aria-label="Filter by elevation band"
+            aria-label={t('filter.band.title')}
           >
-            <option value="all">All heights</option>
-            <option value="under1000">Under 1,000 m</option>
-            <option value="1000">1,000–1,999 m</option>
-            <option value="2000">2,000–2,999 m</option>
-            <option value="3000">3,000–3,999 m</option>
-            <option value="4000">4,000–4,999 m</option>
-            <option value="5000">5,000 m +</option>
+            <option value="all">{t('filter.allHeights')}</option>
+            <option value="under1000">{t('band.under1000')}</option>
+            <option value="1000">{t('band.1000')}</option>
+            <option value="2000">{t('band.2000')}</option>
+            <option value="3000">{t('band.3000')}</option>
+            <option value="4000">{t('band.4000')}</option>
+            <option value="5000">{t('band.5000')}</option>
           </select>
           <ChevronDown size={12} className="select-chevron" aria-hidden="true" />
         </label>
 
-        <label className="select-wrap sort-select" title="Sort summits">
-          <select value={sort} onChange={(event) => onSortChange(event.target.value as SortMode)} aria-label="Sort summits">
-            {nearMe && <option value="near">Nearest</option>}
-            <option value="high">Highest</option>
-            <option value="low">Lowest</option>
-            <option value="az">A–Z</option>
+        <label className="select-wrap sort-select" title={t('sort.title')}>
+          <select value={sort} onChange={(event) => onSortChange(event.target.value as SortMode)} aria-label={t('sort.title')}>
+            {nearMe && <option value="near">{t('sort.nearest')}</option>}
+            <option value="high">{t('sort.high')}</option>
+            <option value="low">{t('sort.low')}</option>
+            <option value="az">{t('sort.az')}</option>
           </select>
           <ChevronDown size={12} className="select-chevron" aria-hidden="true" />
         </label>
@@ -353,20 +372,20 @@ function SidebarComponent({
           onClick={onNearMeToggle}
           disabled={nearMeStatus === 'loading'}
           aria-pressed={nearMe}
-          title={nearMe ? 'Stop sorting by distance' : 'Sort summits by distance from your location'}
+          title={nearMe ? t('near.title.on') : t('near.title.off')}
         >
           <LocateFixed size={13} />
-          <span>{nearMeStatus === 'loading' ? 'Locating…' : nearMe ? 'Nearest to you' : 'Near me'}</span>
+          <span>{nearMeStatus === 'loading' ? t('near.loading') : nearMe ? t('near.active') : t('near.idle')}</span>
         </button>
         <button
           type="button"
           className={`quick-btn${savedOnly ? ' is-active' : ''}`}
           onClick={onSavedOnlyToggle}
           aria-pressed={savedOnly}
-          title={savedOnly ? 'Show all summits' : 'Show only saved summits'}
+          title={savedOnly ? t('saved.title.on') : t('saved.title.off')}
         >
           <Bookmark size={13} fill={savedOnly ? 'currentColor' : 'none'} />
-          <span>Saved</span>
+          <span>{t('saved.label')}</span>
           {savedCount > 0 && <span className="quick-count">{fmtInt(savedCount)}</span>}
         </button>
         {nearMeError && (
@@ -379,7 +398,7 @@ function SidebarComponent({
       <div className="list-toolbar">
         <span className="results-count" aria-live="polite">
           <strong>{fmtInt(listCount)}</strong> {resultsNoun}
-          {filtersAreActive && filteredAllCount > 0 && <span className="results-tag">found</span>}
+          {filtersAreActive && filteredAllCount > 0 && <span className="results-tag">{t('common.found')}</span>}
         </span>
         <div className="toolbar-actions">
           {hasUnnamed && (
@@ -389,12 +408,12 @@ function SidebarComponent({
               aria-checked={includeUnnamed}
               className={`unnamed-toggle${includeUnnamed ? ' is-on' : ''}`}
               onClick={() => onIncludeUnnamedChange(!includeUnnamed)}
-              title="Show unnamed summits in the list. They always appear on the map."
+              title={t('unnamed.title')}
             >
               <span className="switch" aria-hidden="true">
                 <i />
               </span>
-              <span>Unnamed</span>
+              <span>{t('unnamed.label')}</span>
               {filteredUnnamedCount > 0 && <span className="toggle-count">{fmtInt(filteredUnnamedCount)}</span>}
             </button>
           )}
@@ -403,15 +422,15 @@ function SidebarComponent({
             className="fit-btn"
             onClick={onFitMap}
             disabled={filteredAllCount === 0}
-            title="Fit the map to these results"
+            title={t('fit.title')}
           >
             <Scan size={14} />
-            <span>Fit results</span>
+            <span>{t('fit.label')}</span>
           </button>
         </div>
       </div>
 
-      <div className="peak-list" ref={listRef} role="list" aria-label="Summits">
+      <div className="peak-list" ref={listRef} role="list" aria-label={t('list.summits.aria')}>
         {listPeaks.length === 0 ? (
           <div className="list-empty">
             <span className="empty-icon">
@@ -419,33 +438,33 @@ function SidebarComponent({
             </span>
             <strong>
               {noSaved
-                ? 'No saved summits yet'
+                ? t('empty.noSaved')
                 : noSavedMatch
-                  ? 'No saved summits match'
+                  ? t('empty.noSavedMatch')
                   : noNamedButUnnamed
-                    ? 'No named summits here'
-                    : 'No summits match'}
+                    ? t('empty.noNamed')
+                    : t('empty.noSummits')}
             </strong>
             <p>
               {noSaved
-                ? 'Open a summit and press the bookmark button to save it here.'
+                ? t('empty.noSavedBody')
                 : noSavedMatch
-                  ? 'Try a different name, region, or elevation band.'
+                  ? t('empty.tryDifferent')
                   : noNamedButUnnamed
-                    ? `${fmtInt(filteredUnnamedCount)} unnamed summits match these filters. They are on the map, or you can add them to the list.`
-                    : 'Try a different name, region, or elevation band.'}
+                    ? t('empty.unnamedBody', { count: fmtInt(filteredUnnamedCount) })
+                    : t('empty.tryDifferent')}
             </p>
             {noSaved ? (
               <button type="button" className="empty-action" onClick={onSavedOnlyToggle}>
-                Show all summits
+                {t('empty.showAll')}
               </button>
             ) : noNamedButUnnamed ? (
               <button type="button" className="empty-action" onClick={() => onIncludeUnnamedChange(true)}>
-                Show unnamed summits
+                {t('empty.showUnnamed')}
               </button>
             ) : (
               <button type="button" className="empty-action" onClick={onResetFilters}>
-                Reset filters
+                {t('empty.reset')}
               </button>
             )}
           </div>
@@ -464,18 +483,18 @@ function SidebarComponent({
                   className={`peak-row${selected ? ' is-selected' : ''}${isUnnamedPeak(peak.name) ? ' is-unnamed' : ''}`}
                   onClick={() => onSelect(peak)}
                   aria-current={selected ? 'true' : undefined}
-                  title={`${peak.name} · ${fmtInt(peak.ele)} m · ${rowLocation(peak)}${distance != null ? ` · ${fmtDistance(distance)} away` : ''}`}
+                  title={`${peak.name} · ${fmtInt(peak.ele)} m · ${rowLocation(peak)}${distance != null ? ` · ${fmtDistance(distance)} ${t('common.away')}` : ''}`}
                 >
                   <span className="peak-rank">{String(index + 1).padStart(2, '0')}</span>
                   <span className="peak-main">
                     <span className="peak-name-line">
                       <span className="peak-name">{peak.name}</span>
-                      {saved && <Bookmark size={11} className="peak-saved" fill="currentColor" aria-label="Saved" />}
+                      {saved && <Bookmark size={11} className="peak-saved" fill="currentColor" aria-label={t('saved.label')} />}
                     </span>
                     <span className="peak-meta">
-                      {distance != null ? `${fmtDistance(distance)} away · ` : ''}
+                      {distance != null ? `${fmtDistance(distance)} ${t('common.away')} · ` : ''}
                       {rowLocation(peak)}
-                      {peak.volcano && <span className="peak-volcano">Volcano</span>}
+                      {peak.volcano && <span className="peak-volcano">{t('peak.volcano')}</span>}
                     </span>
                   </span>
                   <span className="peak-ele">
@@ -488,14 +507,14 @@ function SidebarComponent({
             {remaining > 0 ? (
               <div className="list-more">
                 <button type="button" className="show-more" onClick={onShowMore}>
-                  <span>Show more</span>
-                  <small>{fmtInt(remaining)} remaining</small>
+                  <span>{t('list.showMore')}</span>
+                  <small>{t('list.remaining', { count: fmtInt(remaining) })}</small>
                   <ChevronDown size={14} />
                 </button>
               </div>
             ) : (
               <div className="list-end">
-                End of results · {fmtInt(listPeaks.length)} {listPeaks.length === 1 ? 'summit' : 'summits'}
+                {t('list.end', { count: fmtInt(listPeaks.length), noun: listPeaks.length === 1 ? t('common.summit') : t('common.summits') })}
               </div>
             )}
           </>
@@ -504,10 +523,10 @@ function SidebarComponent({
         </>
       ) : (
         <>
-          <section className="sidebar-kicker" aria-label="Routes coverage">
+          <section className="sidebar-kicker" aria-label={t('coverage.routes')}>
             <p className="eyebrow">
               <span className="eyebrow-mark" />
-              Canada · Trails, climbing, ski &amp; mountain routes
+              {t('coverage.routes')}
             </p>
           </section>
 
@@ -518,24 +537,24 @@ function SidebarComponent({
               type="search"
               value={routeQuery}
               onChange={(event) => onRouteQueryChange(event.target.value)}
-              placeholder="Search routes, grades, peaks…"
-              aria-label="Search routes"
+              placeholder={t('search.routes.placeholder')}
+              aria-label={t('search.routes.aria')}
               autoComplete="off"
               spellCheck={false}
               enterKeyHint="search"
             />
             {routeQuery ? (
-              <button type="button" className="search-clear" onClick={() => onRouteQueryChange('')} aria-label="Clear route search">
+              <button type="button" className="search-clear" onClick={() => onRouteQueryChange('')} aria-label={t('search.clearRoutes')}>
                 <X size={13} />
               </button>
             ) : (
-              <kbd className="search-kbd" title="Press / to search">
+              <kbd className="search-kbd" title={t('search.kbd')}>
                 /
               </kbd>
             )}
           </form>
 
-          <div className="route-activity-grid" role="group" aria-label="Filter routes by activity">
+          <div className="route-activity-grid" role="group" aria-label={t('routes.activity.aria')}>
             {ROUTE_OPTIONS.map((option) => (
               <button
                 key={option.value}
@@ -543,12 +562,12 @@ function SidebarComponent({
                 className={`route-activity-btn${option.value === 'all' ? ' is-all' : ''}${routeActivity === option.value ? ' is-active' : ''}`}
                 onClick={() => onRouteActivityChange(option.value)}
                 aria-pressed={routeActivity === option.value}
-                title={option.title}
+                title={t(`routes.option.title.${option.key}`)}
               >
                 {option.value !== 'all' && (
                   <span className="route-activity-dot" style={{ background: ROUTE_COLORS[option.value] }} />
                 )}
-                <span>{option.label}</span>
+                <span>{t(`routes.option.${option.key}`)}</span>
                 <span className="route-activity-count">{fmtInt(routeCounts[option.value] ?? 0)}</span>
               </button>
             ))}
@@ -557,13 +576,13 @@ function SidebarComponent({
           {(routeRegions.length > 0 || routeGradeOptions.length > 0) && (
             <div className="filters">
               {routeRegions.length > 0 && (
-                <label className="select-wrap country-select" title="Filter routes by province or territory">
+                <label className="select-wrap country-select" title={t('routes.region.title')}>
                   <select
                     value={routeRegion}
                     onChange={(event) => onRouteRegionChange(event.target.value)}
-                    aria-label="Filter routes by province or territory"
+                    aria-label={t('routes.region.title')}
                   >
-                    <option value="all">All provinces &amp; territories</option>
+                    <option value="all">{t('filter.allRegions')}</option>
                     {routeRegions.map((name) => (
                       <option key={name} value={name}>
                         {name}
@@ -574,26 +593,31 @@ function SidebarComponent({
                 </label>
               )}
               {routeGradeOptions.length > 0 && (
-                <label className="select-wrap country-select" title="Filter routes by grade">
+                <label className="select-wrap country-select" title={t('routes.grade.title')}>
                   <select
                     value={routeGrade}
                     onChange={(event) => onRouteGradeChange(event.target.value)}
-                    aria-label="Filter routes by grade"
+                    aria-label={t('routes.grade.title')}
                   >
-                    <option value="all">All grades</option>
+                    <option value="all">{t('routes.grade.all')}</option>
                     {gradeGroups.map((group) =>
                       routeActivity === 'all' ? (
-                        <optgroup key={group.label} label={group.label}>
+                        <optgroup key={group.label} label={t(GRADE_GROUP_KEYS[group.label] ?? group.label)}>
                           {group.options.map((option) => (
                             <option key={option.value} value={option.value}>
-                              {option.label} ({option.count})
+                              {option.label === 'No grade listed'
+                                ? t('grade.noGrade')
+                                : option.group === 'Ski'
+                                  ? levelLabel(option.label, lang)
+                                  : option.label}{' '}
+                              ({option.count})
                             </option>
                           ))}
                         </optgroup>
                       ) : (
                         group.options.map((option) => (
                           <option key={option.value} value={option.value}>
-                            {option.label} ({option.count})
+                            {option.label === 'No grade listed' ? t('grade.noGrade') : option.label} ({option.count})
                           </option>
                         ))
                       ),
@@ -613,31 +637,31 @@ function SidebarComponent({
               aria-pressed={routeRoadAccess}
               title={
                 routeRoadAccess
-                  ? 'Show all trails and routes'
-                  : 'Show only trails and routes within 1 km of a road'
+                  ? t('routes.road.title.on')
+                  : t('routes.road.title.off')
               }
             >
               <Car size={13} />
-              <span>Road access</span>
+              <span>{t('routes.road.label')}</span>
               <span className="quick-count">{fmtInt(routeRoadCount)}</span>
             </button>
           </div>
 
           <div className="list-toolbar">
             <span className="results-count" aria-live="polite">
-              <strong>{fmtInt(routeList.length)}</strong> {routeList.length === 1 ? 'route' : 'routes'}
-              {routeFiltersActive && routeList.length > 0 && <span className="results-tag">found</span>}
+              <strong>{fmtInt(routeList.length)}</strong> {routeList.length === 1 ? t('common.route') : t('common.routes')}
+              {routeFiltersActive && routeList.length > 0 && <span className="results-tag">{t('common.found')}</span>}
             </span>
           </div>
 
-          <div className="peak-list" ref={listRef} role="list" aria-label="Routes">
+          <div className="peak-list" ref={listRef} role="list" aria-label={t('list.routes.aria')}>
             {routeStatus === 'loading' && (
               <div className="list-empty">
                 <span className="empty-icon">
                   <SearchX size={20} strokeWidth={1.6} />
                 </span>
-                <strong>Loading routes…</strong>
-                <p>Reading climbing, ski, and mountain routes from OpenStreetMap.</p>
+                <strong>{t('routes.loading')}</strong>
+                <p>{t('routes.loadingBody')}</p>
               </div>
             )}
             {routeStatus === 'error' && (
@@ -645,8 +669,8 @@ function SidebarComponent({
                 <span className="empty-icon">
                   <SearchX size={20} strokeWidth={1.6} />
                 </span>
-                <strong>Routes could not load</strong>
-                <p>Check your connection and reload the page.</p>
+                <strong>{t('routes.error')}</strong>
+                <p>{t('routes.errorBody')}</p>
               </div>
             )}
             {routeStatus === 'ready' && routeList.length === 0 && (
@@ -654,8 +678,8 @@ function SidebarComponent({
                 <span className="empty-icon">
                   <SearchX size={20} strokeWidth={1.6} />
                 </span>
-                <strong>No routes match</strong>
-                <p>Try a different name, activity, grade, or region.</p>
+                <strong>{t('routes.empty')}</strong>
+                <p>{t('routes.emptyBody')}</p>
                 <button
                   type="button"
                   className="empty-action"
@@ -667,7 +691,7 @@ function SidebarComponent({
                     onRouteRoadAccessChange(false);
                   }}
                 >
-                  Reset route filters
+                  {t('routes.reset')}
                 </button>
               </div>
             )}
@@ -680,12 +704,12 @@ function SidebarComponent({
                     role="listitem"
                     className="route-row"
                     onClick={() => onSelectRoute(route)}
-                    title={`${route.name} · ${route.kind}${route.grade ? ` · ${route.grade}` : ''}${route.peakName ? ` · Near ${route.peakName}` : ''}`}
+                    title={`${route.name} · ${kindLabel(route.kind, lang)}${route.grade ? ` · ${route.grade}` : ''}${route.peakName ? ` · ${t('routes.near', { name: route.peakName })}` : ''}`}
                   >
                     <span className="route-row-swatch" style={{ background: ROUTE_COLORS[route.activity] ?? '#d4572b' }} />
                     <span className="route-row-main">
                       <span className="route-row-name">{route.name}</span>
-                      <span className="route-row-meta">{routeMeta(route)}</span>
+                      <span className="route-row-meta">{routeMeta(route, lang, t)}</span>
                     </span>
                     <ChevronRight size={14} className="route-row-chevron" aria-hidden="true" />
                   </button>
@@ -693,14 +717,14 @@ function SidebarComponent({
                 {remainingRoutes > 0 ? (
                   <div className="list-more">
                     <button type="button" className="show-more" onClick={onShowMoreRoutes}>
-                      <span>Show more</span>
-                      <small>{fmtInt(remainingRoutes)} remaining</small>
+                      <span>{t('list.showMore')}</span>
+                      <small>{t('list.remaining', { count: fmtInt(remainingRoutes) })}</small>
                       <ChevronDown size={14} />
                     </button>
                   </div>
                 ) : (
                   <div className="list-end">
-                    End of results · {fmtInt(routeList.length)} {routeList.length === 1 ? 'route' : 'routes'}
+                    {t('list.end', { count: fmtInt(routeList.length), noun: routeList.length === 1 ? t('common.route') : t('common.routes') })}
                   </div>
                 )}
               </>
@@ -710,7 +734,7 @@ function SidebarComponent({
       )}
 
       <footer className="sidebar-foot">
-        <span>Data</span>
+        <span>{t('footer.data')}</span>
         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
           OpenStreetMap
         </a>

@@ -1,4 +1,5 @@
 import type { NearbyTrail } from '../types';
+import { accessValueLabel, kindLabel, styleLabel, surfaceLabel } from './i18n';
 
 export interface RouteTagFields {
   description: string | null;
@@ -8,6 +9,7 @@ export interface RouteTagFields {
   style: string | null;
   pitches: number | null;
   lengthKm: number | null;
+  mountainProjectUrl: string | null;
 }
 
 function clean(value: string | undefined): string | null {
@@ -55,6 +57,8 @@ export function routeFieldsFromTags(tags: Record<string, string>, activity?: Nea
   const pitches = Number.parseInt(tags['climbing:pitches'] ?? '', 10);
   const description = clean(tags.description) ?? clean(tags.note);
   const isSki = activity === 'ski' || tags['piste:type'] !== undefined;
+  const mpTag = clean(tags['climbing:url:mountainproject']) ?? clean(tags.url);
+  const mountainProjectUrl = mpTag && /^https?:\/\/(www\.)?mountainproject\.com\//i.test(mpTag) ? mpTag : null;
   return {
     description: description && description.length >= 8 && description.toLowerCase() !== 'editathon' ? description : null,
     surface: normalizeWord(tags.surface),
@@ -63,21 +67,47 @@ export function routeFieldsFromTags(tags: Record<string, string>, activity?: Nea
     style: isSki ? skiStyle(tags) : climbingStyle(tags),
     pitches: Number.isFinite(pitches) && pitches > 0 ? pitches : null,
     lengthKm,
+    mountainProjectUrl,
   };
 }
 
 /** Short, factual route description used when the source has no description. */
-export function describeRoute(trail: NearbyTrail, peakName: string, region: string | null): string {
-  const activity = trail.activity === 'hike' ? 'Trail' : trail.kind;
+export function describeRoute(trail: NearbyTrail, peakName: string, region: string | null, lang: 'en' | 'fr' = 'en'): string {
   const place = region ? `${peakName}, ${region}` : peakName;
+  const lengthText = trail.lengthKm > 0
+    ? trail.lengthKm < 1
+      ? `${Math.max(10, Math.round((trail.lengthKm * 1000) / 10) * 10)} m`
+      : `${trail.lengthKm.toFixed(1)} km`
+    : null;
+  if (lang === 'fr') {
+    const activity = trail.activity === 'hike' ? 'Sentier' : kindLabel(trail.kind, 'fr');
+    const sentences: string[] = [];
+    const first: string[] = [`${activity} près de ${place}.`];
+    if (trail.grade) first.push(`Cotation ${trail.grade}.`);
+    if (trail.style) first.push(`${styleLabel(trail.style, 'fr')}.`);
+    if (lengthText) first.push(`${lengthText} de long.`);
+    if (trail.pitches) first.push(`${trail.pitches} longueur${trail.pitches === 1 ? '' : 's'}.`);
+    sentences.push(first.join(' '));
+    const extra: string[] = [];
+    if (trail.oneway) extra.push('Itinéraire à sens unique.');
+    if (trail.access) extra.push(`Accès : ${accessValueLabel(trail.access, 'fr')}.`);
+    if (trail.surface) extra.push(`Surface : ${surfaceLabel(trail.surface, 'fr')}.`);
+    if (trail.roadAccessKm != null) {
+      extra.push(
+        trail.roadAccessKm < 0.05
+          ? 'Commence au bord d’une route.'
+          : `La route la plus proche est à ${Math.round((trail.roadAccessKm * 1000) / 50) * 50} m.`,
+      );
+    }
+    if (extra.length) sentences.push(extra.join(' '));
+    return sentences.join(' ');
+  }
+  const activity = trail.activity === 'hike' ? 'Trail' : trail.kind;
   const sentences: string[] = [];
   const first: string[] = [`${activity} near ${place}.`];
   if (trail.grade) first.push(`Grade ${trail.grade}.`);
   if (trail.style) first.push(`${trail.style}.`);
-  if (trail.lengthKm > 0) {
-    const length = trail.lengthKm < 1 ? `${Math.max(10, Math.round((trail.lengthKm * 1000) / 10) * 10)} m` : `${trail.lengthKm.toFixed(1)} km`;
-    first.push(`${length} long.`);
-  }
+  if (lengthText) first.push(`${lengthText} long.`);
   if (trail.pitches) first.push(`${trail.pitches} ${trail.pitches === 1 ? 'pitch' : 'pitches'}.`);
   sentences.push(first.join(' '));
   const extra: string[] = [];

@@ -179,6 +179,10 @@ for (const route of routes) {
   const style = route.activity === 'ski' ? skiStyle(tags) : climbingStyle(tags);
   if (style) route.style = style;
 
+  const mpUrl = cleanText(tags['climbing:url:mountainproject']) ?? cleanText(tags.url);
+  if (mpUrl && /^https?:\/\/(www\.)?mountainproject\.com\//i.test(mpUrl)) route.mountainProjectUrl = mpUrl;
+  if (MOUNTAIN_PROJECT_GRADES[route.name]) route.mountainProjectUrl = MOUNTAIN_PROJECT_GRADES[route.name].url;
+
   const pitches = Number.parseInt(tags['climbing:pitches'] ?? '', 10);
   if (Number.isFinite(pitches) && pitches > 0) route.pitches = pitches;
 }

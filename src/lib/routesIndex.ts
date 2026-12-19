@@ -26,6 +26,7 @@ export interface IndexedRoute {
   lengthKm?: number;
   gradeSource?: string | null;
   gradeSourceUrl?: string | null;
+  mountainProjectUrl?: string | null;
 }
 
 interface PackedRoutes {
@@ -38,7 +39,7 @@ let routeIndexPromise: Promise<IndexedRoute[]> | null = null;
 /** Load the searchable route index built from OpenStreetMap. */
 export function loadRouteIndex(): Promise<IndexedRoute[]> {
   if (!routeIndexPromise) {
-    routeIndexPromise = fetch(`${import.meta.env.BASE_URL}data/routes.json?v=4`)
+    routeIndexPromise = fetch(`${import.meta.env.BASE_URL}data/routes.json?v=5`)
       .then((response) => {
         if (!response.ok) throw new Error(`Route data failed to load (${response.status}).`);
         return response.json() as Promise<PackedRoutes>;
@@ -92,5 +93,6 @@ export function indexedRouteToTrail(route: IndexedRoute): NearbyTrail {
     pitches: route.pitches ?? null,
     gradeSource: route.gradeSource ?? null,
     gradeSourceUrl: route.gradeSourceUrl ?? null,
+    mountainProjectUrl: route.mountainProjectUrl ?? null,
   };
 }

@@ -19,6 +19,7 @@ import {
   type SavedTrailEntry,
 } from './lib/saved';
 import { applyTheme, readTheme, saveTheme, type Theme } from './lib/theme';
+import { useI18n } from './lib/i18n';
 
 const PAGE_SIZE = 60;
 const ROUTE_GRADE_GROUP: Record<string, string> = {
@@ -121,6 +122,7 @@ function nameRelevance(foldedName: string, needle: string, tokens: string[]): nu
 }
 
 export default function App() {
+  const { t, lang } = useI18n();
   const [atlas, setAtlas] = useState<Atlas | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [theme, setTheme] = useState<Theme>(readTheme);
@@ -128,6 +130,10 @@ export default function App() {
   useEffect(() => {
     applyTheme(theme);
   }, [theme]);
+
+  useEffect(() => {
+    document.title = lang === 'fr' ? 'Many Peaks Canada — Explorateur de sommets canadiens' : 'Many Peaks Canada — Canadian summit explorer';
+  }, [lang]);
 
   const toggleTheme = useCallback(() => {
     setTheme((current) => {
@@ -168,7 +174,7 @@ export default function App() {
         });
       })
       .catch((err: unknown) => {
-        if (alive) setError(err instanceof Error ? err.message : 'The summit data could not load.');
+        if (alive) setError(err instanceof Error ? err.message : t('boot.error'));
       });
     return () => {
       alive = false;
@@ -182,10 +188,10 @@ export default function App() {
           <BrandMark size={46} />
           <span className="boot-name">Many Peaks Canada</span>
           {error ? (
-            <p className="boot-error">{error} Check your connection and reload the page.</p>
+            <p className="boot-error">{error} {t('boot.reload')}</p>
           ) : (
             <>
-              <span className="boot-sub">Loading Canadian summits</span>
+              <span className="boot-sub">{t('boot.loading')}</span>
               <span className="boot-bar" aria-hidden="true">
                 <i />
               </span>
@@ -200,6 +206,7 @@ export default function App() {
 }
 
 function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme; onToggleTheme: () => void }) {
+  const { t } = useI18n();
   const {
     peaks: ALL_PEAKS,
     byId: PEAK_BY_ID,
@@ -400,6 +407,8 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
       oneway: base.oneway || tagFields.oneway,
       style: base.style ?? tagFields.style,
       pitches: base.pitches ?? tagFields.pitches,
+      mountainProjectUrl: base.mountainProjectUrl ?? tagFields.mountainProjectUrl,
+      lines: selectedRouteDetail.lines,
     };
   }, [selectedIndexedRoute, selectedRouteDetail]);
 
@@ -446,7 +455,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
                 route.peakName ?? '',
                 route.region ?? '',
                 route.activity,
-                route.roadAccessKm != null ? 'road access' : '',
+                route.roadAccessKm != null ? 'road access accès routier' : '',
               ].join(' '),
             ),
           )
@@ -607,7 +616,12 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     setSavedTrails((current) => {
       const next = { ...current };
       if (next[key]) delete next[key];
-      else next[key] = { trail, peakId: peak.id, peakName: peak.name };
+      else {
+        // Keep saved trails small: route line geometry is only needed while a route is open.
+        const savedTrail = { ...trail };
+        delete savedTrail.lines;
+        next[key] = { trail: savedTrail, peakId: peak.id, peakName: peak.name };
+      }
       saveSavedTrails(next);
       return next;
     });
@@ -621,7 +635,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
       return;
     }
     if (!('geolocation' in navigator)) {
-      setNearMeError('Location is not available in this browser.');
+      setNearMeError(t('near.error.unavailable'));
       return;
     }
     setNearMeStatus('loading');
@@ -635,11 +649,11 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
       },
       (error) => {
         setNearMeStatus('idle');
-        setNearMeError(error.code === 1 ? 'Location permission was denied.' : 'Could not find your location.');
+        setNearMeError(error.code === 1 ? t('near.error.denied') : t('near.error.failed'));
       },
       { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 },
     );
-  }, [nearMe, sort]);
+  }, [nearMe, sort, t]);
 
   const handleSortChange = useCallback((value: SortMode) => {
     setSort(value);

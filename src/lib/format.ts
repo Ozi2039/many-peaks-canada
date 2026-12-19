@@ -3,8 +3,15 @@ export function isUnnamedPeak(name: string): boolean {
   return name === 'Unnamed summit' || /^Unnamed peak \d+$/.test(name);
 }
 
+let numberLocale = 'en-US';
+
+/** Set number formatting for the active language. */
+export function setNumberLocale(lang: 'en' | 'fr') {
+  numberLocale = lang === 'fr' ? 'fr-CA' : 'en-US';
+}
+
 export function fmtInt(n: number): string {
-  return Math.round(n).toLocaleString('en-US');
+  return Math.round(n).toLocaleString(numberLocale);
 }
 
 export function metersToFeet(m: number): number {
@@ -13,7 +20,7 @@ export function metersToFeet(m: number): number {
 
 export function fmtCoord(lat: number, lon: number): string {
   const ns = lat >= 0 ? 'N' : 'S';
-  const ew = lon >= 0 ? 'E' : 'W';
+  const ew = lon >= 0 ? 'E' : numberLocale.startsWith('fr') ? 'O' : 'W';
   return `${Math.abs(lat).toFixed(4)}° ${ns}, ${Math.abs(lon).toFixed(4)}° ${ew}`;
 }
 

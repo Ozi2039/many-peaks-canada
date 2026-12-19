@@ -14,6 +14,7 @@ import { buildTrailPath, fetchNearbyTrails, type TrailLookup } from '../lib/trai
 import { buildFocusRouteCollection, type RouteDetail } from '../lib/routeDetail';
 import type { IndexedRoute } from '../lib/routesIndex';
 import type { Theme } from '../lib/theme';
+import { qualityLabel, useI18n } from '../lib/i18n';
 import {
   applyMapTheme,
   buildMapStyle,
@@ -324,10 +325,13 @@ function MapViewComponent({
   walkTrailId,
   onWalkFinish,
 }: MapViewProps) {
+  const { t, lang } = useI18n();
+  const langRef = useRef(lang);
+  langRef.current = lang;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const [loaded, setLoaded] = useState(false);
-  const [mapError, setMapError] = useState<string | null>(null);
+  const [mapError, setMapError] = useState(false);
   const [renderMode, setRenderMode] = useState<RenderMode>(readRenderMode);
   const [autoProfile] = useState<RenderProfileId>(detectRenderProfile);
   const activeProfile: RenderProfileId = renderMode === 'auto' ? autoProfile : renderMode;
@@ -483,7 +487,7 @@ function MapViewComponent({
       });
     } catch (err) {
       console.error('Map failed to start', err);
-      setMapError('The 3D map could not start. WebGL may be turned off in this browser.');
+      setMapError(true);
       return;
     }
     mapRef.current = map;
@@ -590,7 +594,7 @@ function MapViewComponent({
             if (tooltipNameRef.current) tooltipNameRef.current.textContent = peak.name;
             if (tooltipMetaRef.current) {
               const place = [peak.region, peak.country].filter(Boolean).join(', ');
-              tooltipMetaRef.current.textContent = `${peak.ele.toLocaleString('en-US')} m${place ? ` · ${place}` : ''}`;
+              tooltipMetaRef.current.textContent = `${peak.ele.toLocaleString(langRef.current === 'fr' ? 'fr-CA' : 'en-US')} m${place ? ` · ${place}` : ''}`;
             }
             tip.classList.remove('is-visible');
             void tip.offsetWidth;
@@ -1533,7 +1537,10 @@ function MapViewComponent({
     setQualityOpen(false);
     setHintVisible(false);
   };
-  const qualityTitle = renderMode === 'auto' ? `Auto (${RENDER_PROFILES[autoProfile].label} on this device)` : profile.label;
+  const qualityTitle =
+    renderMode === 'auto'
+      ? t('map.autoOn', { label: qualityLabel(autoProfile, lang).label })
+      : qualityLabel(activeProfile, lang).label;
   const zoomBy = (delta: number) => {
     const map = mapRef.current;
     if (map) {
@@ -1550,14 +1557,14 @@ function MapViewComponent({
   };
 
   return (
-    <section className={`map-panel${detailOpen ? ' has-detail' : ''}`} aria-label="3D summit map">
+    <section className={`map-panel${detailOpen ? ' has-detail' : ''}`} aria-label={t('map.aria')}>
       <div ref={containerRef} className="map-canvas" />
 
       {/* Loading veil */}
       <div className={`map-loader${loaded ? ' is-done' : ''}`} aria-live="polite">
         <div className="loader-card">
           <span className="loader-kicker">Many Peaks Canada</span>
-          <span className="loader-title">{mapError ?? 'Loading the map'}</span>
+          <span className="loader-title">{mapError ? t('map.error') : t('map.loading')}</span>
           {!mapError && (
             <span className="loader-bar">
               <i />
@@ -1570,17 +1577,17 @@ function MapViewComponent({
         <>
           {empty && (
             <div className="map-empty" role="status">
-              <strong>No summits match</strong>
-              <span>Change your search or filters to see summits again.</span>
+              <strong>{t('map.noMatch')}</strong>
+              <span>{t('map.noMatchBody')}</span>
               <button type="button" onClick={onResetFilters}>
-                Reset filters
+                {t('map.reset')}
               </button>
             </div>
           )}
 
           <button type="button" className="mobile-browse-btn" onClick={onBrowse}>
             <Menu size={16} />
-            <span>Explore summits</span>
+            <span>{t('map.explore')}</span>
           </button>
 
           <div className="map-top-actions">
@@ -1593,11 +1600,11 @@ function MapViewComponent({
                 clearHover();
               }}
               aria-pressed={satellite}
-              title={satellite ? 'Switch to map view' : 'Switch to satellite view'}
-              aria-label={satellite ? 'Switch to map view' : 'Switch to satellite view'}
+              title={satellite ? t('map.toMap') : t('map.toSatellite')}
+              aria-label={satellite ? t('map.toMap') : t('map.toSatellite')}
             >
               <Satellite size={15} />
-              <span>Satellite</span>
+              <span>{t('map.satellite')}</span>
             </button>
             <button
               type="button"
@@ -1607,10 +1614,10 @@ function MapViewComponent({
                 onRandom();
               }}
               disabled={!canRandom}
-              title="Fly to a random summit in the current results"
+              title={t('map.randomTitle')}
             >
               <Dices size={15} />
-              <span>Random summit</span>
+              <span>{t('map.random')}</span>
             </button>
           </div>
 
@@ -1625,17 +1632,17 @@ function MapViewComponent({
 
           {hintVisible && !detailOpen && (
             <div className="map-hint" aria-hidden="true">
-              Drag to orbit <span>·</span> Scroll to zoom <span>·</span> Click a summit
+              {t('map.hint')}
             </div>
           )}
 
-          <div className="map-legend" aria-label="Elevation colour legend">
-            <span className="legend-title">Elevation</span>
+          <div className="map-legend" aria-label={t('map.legendAria')}>
+            <span className="legend-title">{t('map.legend')}</span>
             <ul>
-              {elevationLegend(theme).map((item) => (
+              {elevationLegend(theme).map((item, index) => (
                 <li key={item.label}>
                   <span className="legend-dot" style={{ background: item.color }} />
-                  {item.label}
+                  {t(['band.under1000', 'band.1000', 'band.2000', 'band.3000', 'band.4000', 'band.5000'][index] ?? item.label)}
                 </li>
               ))}
             </ul>
@@ -1646,19 +1653,19 @@ function MapViewComponent({
             · <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a> ·{' '}
             {satellite && (
               <>
-                Imagery:{' '}
+                {t('map.imagery')}{' '}
                 <a href="https://www.esri.com/" target="_blank" rel="noreferrer">
                   Esri, Maxar, Earthstar Geographics, GIS User Community
                 </a>{' '}
                 ·{' '}
               </>
             )}
-            Relief:{' '}
+            {t('map.relief')}{' '}
             <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noreferrer">Mapzen</a>
           </div>
 
-          <div className="map-controls" role="group" aria-label="Map controls">
-            <button type="button" onClick={showOverview} title="Show all of Canada" aria-label="Overview">
+          <div className="map-controls" role="group" aria-label={t('map.controls')}>
+            <button type="button" onClick={showOverview} title={t('map.overview')} aria-label={t('map.overviewAria')}>
               <Maximize2 size={16} />
             </button>
             <button
@@ -1667,17 +1674,17 @@ function MapViewComponent({
               className={is3D ? 'is-active' : ''}
               title={
                 !profile.terrain
-                  ? '3D is off in Lite render quality'
+                  ? t('map.3dOff')
                   : is3D
-                    ? 'Switch to flat map'
-                    : 'Switch to 3D terrain'
+                    ? t('map.flat')
+                    : t('map.3d')
               }
               aria-label={
                 !profile.terrain
-                  ? '3D is off in Lite render quality'
+                  ? t('map.3dOff')
                   : is3D
-                    ? 'Switch to flat map'
-                    : 'Switch to 3D terrain'
+                    ? t('map.flat')
+                    : t('map.3d')
               }
               aria-pressed={is3D}
               disabled={!profile.terrain}
@@ -1687,8 +1694,8 @@ function MapViewComponent({
             <button
               type="button"
               onClick={resetNorth}
-              title="Reset north"
-              aria-label="Reset north"
+              title={t('map.resetNorth')}
+              aria-label={t('map.resetNorth')}
               className="compass-btn"
             >
               <span className="compass-needle" ref={needleRef}>
@@ -1702,25 +1709,26 @@ function MapViewComponent({
               ref={qualityBtnRef}
               onClick={() => setQualityOpen((open) => !open)}
               className={qualityOpen ? 'is-active' : ''}
-              title={`Render quality: ${qualityTitle}`}
-              aria-label={`Render quality: ${qualityTitle}`}
+              title={t('map.qualityTitle', { title: qualityTitle })}
+              aria-label={t('map.qualityTitle', { title: qualityTitle })}
               aria-expanded={qualityOpen}
               aria-haspopup="menu"
             >
               <Gauge size={16} />
             </button>
             <span className="controls-divider" />
-            <button type="button" onClick={() => zoomBy(1)} title="Zoom in" aria-label="Zoom in">
+            <button type="button" onClick={() => zoomBy(1)} title={t('map.zoomIn')} aria-label={t('map.zoomIn')}>
               <Plus size={17} />
             </button>
-            <button type="button" onClick={() => zoomBy(-1)} title="Zoom out" aria-label="Zoom out">
+            <button type="button" onClick={() => zoomBy(-1)} title={t('map.zoomOut')} aria-label={t('map.zoomOut')}>
               <Minus size={17} />
             </button>
             {qualityOpen && (
-              <div className="quality-pop" role="menu" aria-label="Render quality" ref={qualityPopRef}>
-                <span className="quality-title">Render quality</span>
+              <div className="quality-pop" role="menu" aria-label={t('map.quality')} ref={qualityPopRef}>
+                <span className="quality-title">{t('map.quality')}</span>
                 {RENDER_MODE_OPTIONS.map((mode) => {
                   const option = mode === 'auto' ? RENDER_PROFILES[autoProfile] : RENDER_PROFILES[mode];
+                  const q = qualityLabel(option.id, lang);
                   const active = renderMode === mode;
                   return (
                     <button
@@ -1732,8 +1740,8 @@ function MapViewComponent({
                       onClick={() => chooseRenderMode(mode)}
                     >
                       <span className="quality-copy">
-                        <strong>{mode === 'auto' ? `Auto · ${option.label}` : option.label}</strong>
-                        <span>{mode === 'auto' ? `For this device: ${option.hint}` : option.hint}</span>
+                        <strong>{mode === 'auto' ? t('map.autoOption', { label: q.label }) : q.label}</strong>
+                        <span>{mode === 'auto' ? t('map.forDevice', { hint: q.hint }) : q.hint}</span>
                       </span>
                       <span className="quality-check">{active && <Check size={13} strokeWidth={2.6} />}</span>
                     </button>

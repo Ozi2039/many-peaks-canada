@@ -29,38 +29,43 @@ import {
   metersToFeet,
   wikipediaUrl,
 } from '../lib/format';
-import { peakColors, ROUTE_ACTIVITY_LABELS } from '../map/mapStyle';
+import { peakColors } from '../map/mapStyle';
 import type { Theme } from '../lib/theme';
+import { kindLabel, levelLabel, useI18n } from '../lib/i18n';
 
 export interface NearbySummit {
   peak: Summit;
   distance: number;
 }
 
-const ACTIVITY_OPTIONS: Array<{ value: RouteActivity | 'all'; label: string }> = [
-  { value: 'all', label: 'All' },
-  { value: 'hike', label: 'Hike' },
-  { value: 'rock', label: 'Rock' },
-  { value: 'ice', label: 'Ice' },
-  { value: 'mixed', label: 'Mixed' },
-  { value: 'ski', label: 'Ski' },
-  { value: 'mountaineering', label: 'Mountaineering' },
+const ACTIVITY_OPTIONS: Array<{ value: RouteActivity | 'all'; key: string }> = [
+  { value: 'all', key: 'all' },
+  { value: 'hike', key: 'hike' },
+  { value: 'rock', key: 'rock' },
+  { value: 'ice', key: 'ice' },
+  { value: 'mixed', key: 'mixed' },
+  { value: 'ski', key: 'ski' },
+  { value: 'mountaineering', key: 'mountaineering' },
 ];
 
-function routeRowMeta(trail: NearbyTrail): string {
+function routeRowMeta(
+  trail: NearbyTrail,
+  lang: 'en' | 'fr',
+  t: (key: string, vars?: Record<string, string | number>) => string,
+): string {
   if (trail.activity === 'rock' || trail.activity === 'ice' || trail.activity === 'mixed' || trail.activity === 'ski') {
-    const parts = [trail.kind];
+    const parts = [kindLabel(trail.kind, lang)];
     if (trail.grade) parts.push(trail.grade);
-    parts.push(`${fmtTrailDistance(trail.distanceKm)} away`);
+    parts.push(`${fmtTrailDistance(trail.distanceKm)} ${t('detail.away')}`);
     if (trail.lengthKm > 0) parts.push(fmtTrailDistance(trail.lengthKm));
     return parts.join(' · ');
   }
-  const level = trailLevel(trail);
+  const level = levelLabel(trailLevel(trail), lang);
   const time = fmtTrailTime(estimateTrailMinutes(trail));
   if (trail.unnamed) {
-    return `${trail.count} ${trail.count === 1 ? 'way' : 'ways'} · ${level} · ${time} · nearest ${fmtTrailDistance(trail.distanceKm)}`;
+    return `${trail.count} ${trail.count === 1 ? t('common.way') : t('common.ways')} · ${level} · ${time} · ${t('detail.nearest')} ${fmtTrailDistance(trail.distanceKm)}`;
   }
-  return `${trail.kind} · ${level} · ${time} · ${fmtTrailDistance(trail.distanceKm)} away · ${fmtTrailDistance(trail.lengthKm)}`;
+  return `${kindLabel(trail.kind, lang)} · ${level} · ${time} · ${fmtTrailDistance(trail.distanceKm)} ${t('detail.away')} · ${fmtTrailDistance(trail.lengthKm)}`;
 }
 
 interface DetailCardProps {
@@ -114,6 +119,7 @@ export function DetailCard({
   onChooseNearby,
   onChooseTrail,
 }: DetailCardProps) {
+  const { t, lang } = useI18n();
   const [photo, setPhoto] = useState<PeakPhoto | null>(null);
   const [photoFailed, setPhotoFailed] = useState(false);
   const [info, setInfo] = useState<PeakInfo | null>(null);
@@ -195,22 +201,22 @@ export function DetailCard({
   const osm = peak.osmId ? `https://www.openstreetmap.org/node/${peak.osmId}` : null;
   const wikidata = peak.wikidata ? `https://www.wikidata.org/wiki/${encodeURIComponent(peak.wikidata)}` : null;
   const feet = metersToFeet(peak.ele);
-  const typeLabel = peak.volcano ? 'Volcano' : 'Summit';
+  const typeLabel = peak.volcano ? t('detail.volcano') : t('detail.summit');
   const sun = getSunTimes(peak.lat, peak.lon);
   const daylight = sun.polar === 'day' ? '24h' : sun.polar === 'night' ? '0h' : fmtDaylight(sun.daylightMinutes);
 
   return (
-    <aside className="detail-card" aria-label={`Summit profile: ${peak.name}`}>
+    <aside className="detail-card" aria-label={`${t('detail.summitProfile')}: ${peak.name}`}>
       <header className="detail-top">
-        <span className="detail-eyebrow">Summit profile</span>
+        <span className="detail-eyebrow">{t('detail.summitProfile')}</span>
         <div className="detail-top-actions">
           <button
             type="button"
             className={`icon-action${saved ? ' is-saved' : ''}`}
             onClick={onToggleSaved}
             aria-pressed={saved}
-            aria-label={saved ? `Remove ${peak.name} from saved summits` : `Save ${peak.name}`}
-            title={saved ? 'Remove from saved' : 'Save summit'}
+            aria-label={saved ? t('detail.removeSavedAria', { name: peak.name }) : t('detail.saveAria', { name: peak.name })}
+            title={saved ? t('detail.removeSaved') : t('detail.saveSummit')}
           >
             <Bookmark size={15} fill={saved ? 'currentColor' : 'none'} />
           </button>
@@ -218,12 +224,12 @@ export function DetailCard({
             type="button"
             className={`icon-action${copied ? ' is-copied' : ''}`}
             onClick={handleCopyLink}
-            aria-label={copied ? 'Link copied' : `Copy link to ${peak.name}`}
-            title={copied ? 'Link copied' : 'Copy link to this summit'}
+            aria-label={copied ? t('detail.copied') : t('detail.copyAria', { name: peak.name })}
+            title={copied ? t('detail.copied') : t('detail.copy')}
           >
             {copied ? <Check size={15} /> : <Link2 size={15} />}
           </button>
-          <button type="button" className="icon-close" onClick={onClose} aria-label="Close summit profile">
+          <button type="button" className="icon-close" onClick={onClose} aria-label={t('detail.closeSummit')}>
             <X size={16} />
           </button>
         </div>
@@ -236,7 +242,7 @@ export function DetailCard({
             href={photo.sourceUrl}
             target="_blank"
             rel="noreferrer"
-            aria-label={`View the ${peak.name} photo source`}
+            aria-label={t('detail.photoSourcePeak', { name: peak.name })}
           >
             <img
               src={photo.url}
@@ -260,28 +266,28 @@ export function DetailCard({
 
       <h2 className="detail-name">{peak.name}</h2>
 
-      <div className="detail-height" aria-label={`Elevation ${fmtInt(peak.ele)} metres, ${fmtInt(feet)} feet`}>
+      <div className="detail-height" aria-label={t('detail.altAria', { m: fmtInt(peak.ele), ft: fmtInt(feet) })}>
         <span className="detail-elev-num">{fmtInt(peak.ele)}</span>
         <span className="detail-elev-unit">m</span>
         <span className="detail-elev-feet">{fmtInt(feet)} ft</span>
       </div>
 
-      <div className="sun-strip" aria-label="Sunrise and sunset today in your local time" title="Sunrise and sunset today in your local time">
+      <div className="sun-strip" aria-label={t('detail.sunAria')} title={t('detail.sunAria')}>
         <div className="sun-item">
           <span>
-            <Sunrise size={12} /> Sunrise
+            <Sunrise size={12} /> {t('detail.sunrise')}
           </span>
-          <strong>{sun.polar === 'day' ? 'Polar day' : sun.polar === 'night' ? 'Polar night' : fmtSunTime(sun.sunrise)}</strong>
+          <strong>{sun.polar === 'day' ? t('detail.polarDay') : sun.polar === 'night' ? t('detail.polarNight') : fmtSunTime(sun.sunrise)}</strong>
         </div>
         <div className="sun-item">
           <span>
-            <Sunset size={12} /> Sunset
+            <Sunset size={12} /> {t('detail.sunset')}
           </span>
           <strong>{sun.polar ? '—' : fmtSunTime(sun.sunset)}</strong>
         </div>
         <div className="sun-item">
           <span>
-            <Sun size={12} /> Daylight
+            <Sun size={12} /> {t('detail.daylight')}
           </span>
           <strong>{daylight}</strong>
         </div>
@@ -289,34 +295,34 @@ export function DetailCard({
 
       <dl className="detail-facts">
         <div>
-          <dt>Prominence</dt>
+          <dt>{t('detail.prominence')}</dt>
           <dd>{peak.prominence ? `${fmtInt(peak.prominence)} m` : '—'}</dd>
         </div>
         <div>
-          <dt>Range</dt>
+          <dt>{t('detail.range')}</dt>
           <dd>{peak.range ?? '—'}</dd>
         </div>
         <div>
-          <dt>Region</dt>
+          <dt>{t('detail.region')}</dt>
           <dd>{peak.region ?? peak.country}</dd>
         </div>
         <div>
-          <dt>Type</dt>
+          <dt>{t('detail.type')}</dt>
           <dd>{typeLabel}</dd>
         </div>
         <div className="fact-wide">
-          <dt>Coordinates</dt>
+          <dt>{t('detail.coordinates')}</dt>
           <dd className="mono">{fmtCoord(peak.lat, peak.lon)}</dd>
         </div>
       </dl>
 
       {info?.description && (
-        <section className="peak-about" aria-label={`About ${peak.name}`}>
-          <h3>About {peak.name}</h3>
+        <section className="peak-about" aria-label={t('detail.about', { name: peak.name })}>
+          <h3>{t('detail.about', { name: peak.name })}</h3>
           <p>{info.description}</p>
           {info.wikiUrl && (
             <a href={info.wikiUrl} target="_blank" rel="noreferrer">
-              Read on Wikipedia <ExternalLink size={11} />
+              {t('detail.readWiki')} <ExternalLink size={11} />
             </a>
           )}
         </section>
@@ -330,26 +336,26 @@ export function DetailCard({
           aria-pressed={orbit}
         >
           <Orbit size={15} />
-          <span>{orbit ? 'Stop orbit' : 'Orbit summit'}</span>
+          <span>{orbit ? t('detail.stopOrbit') : t('detail.orbit')}</span>
         </button>
         <button type="button" className="detail-btn ghost" onClick={onZoomCloser}>
           <ZoomIn size={15} />
-          <span>Zoom closer</span>
+          <span>{t('detail.zoomCloser')}</span>
         </button>
       </div>
 
-      <section className="trails" aria-label="Routes nearby">
+      <section className="trails" aria-label={t('detail.routesNearby')}>
         <div className="trails-head">
-          <h3>Routes nearby</h3>
+          <h3>{t('detail.routesNearby')}</h3>
         </div>
-        {trailStatus === 'loading' && <p className="trails-note">Finding trails and routes near this summit…</p>}
-        {trailStatus === 'error' && <p className="trails-note">Trails and routes could not load. Try again.</p>}
+        {trailStatus === 'loading' && <p className="trails-note">{t('detail.finding')}</p>}
+        {trailStatus === 'error' && <p className="trails-note">{t('detail.trailsError')}</p>}
         {trailStatus === 'ready' && trails.length === 0 && (
-          <p className="trails-note">No mapped trails or routes within 15 km.</p>
+          <p className="trails-note">{t('detail.noTrails')}</p>
         )}
         {trailStatus === 'ready' && trails.length > 0 && (
           <>
-            <div className="route-filter-grid" role="group" aria-label="Filter routes by activity">
+            <div className="route-filter-grid" role="group" aria-label={t('routes.activity.aria')}>
               {ACTIVITY_OPTIONS.map((option) => {
                 const count = activityCount(option.value);
                 return (
@@ -364,57 +370,57 @@ export function DetailCard({
                     aria-pressed={activityFilter === option.value}
                     title={
                       option.value === 'all'
-                        ? 'Show all routes'
-                        : `Show ${ROUTE_ACTIVITY_LABELS[option.value].toLowerCase()} routes`
+                        ? t('detail.showAllRoutes')
+                        : t('detail.showActivity', { activity: t(`detail.activity.${option.key}`).toLowerCase() })
                     }
                   >
-                    <span className="route-filter-label">{option.label}</span>
+                    <span className="route-filter-label">{t(`detail.activity.${option.key}`)}</span>
                     <span className="route-filter-count">{count}</span>
                   </button>
                 );
               })}
             </div>
             {(gradeOptions.length > 0 || hasUngraded) && (
-              <label className="nearby-grade" title="Filter nearby routes by grade">
-                <span>Grade</span>
+              <label className="nearby-grade" title={t('routes.grade.title')}>
+                <span>{t('detail.grade')}</span>
                 <span className="select-wrap nearby-grade-select">
                   <select
                     value={gradeFilter}
                     onChange={(event) => setGradeFilter(event.target.value)}
-                    aria-label="Filter nearby routes by grade"
+                    aria-label={t('routes.grade.title')}
                   >
-                    <option value="all">All grades</option>
+                    <option value="all">{t('detail.allGrades')}</option>
                     {gradeOptions.map((grade) => (
                       <option key={grade} value={grade}>
                         {grade}
                       </option>
                     ))}
-                    {hasUngraded && <option value="__none__">No grade listed</option>}
+                    {hasUngraded && <option value="__none__">{t('detail.noGrade')}</option>}
                   </select>
                   <ChevronDown size={11} className="select-chevron" aria-hidden="true" />
                 </span>
               </label>
             )}
-            <div className="trails-tools" role="group" aria-label="Route display options">
+            <div className="trails-tools" role="group" aria-label={t('detail.routesNearby')}>
               <button
                 type="button"
                 className={`trails-tool${summitTrailsOnly ? ' is-active' : ''}`}
                 onClick={onSummitTrailsToggle}
                 aria-pressed={summitTrailsOnly}
-                title={summitTrailsOnly ? 'Show all nearby trails' : 'Show only trails that reach the summit'}
+                title={summitTrailsOnly ? t('detail.summitOnlyTitleOn') : t('detail.summitOnlyTitleOff')}
               >
                 <Mountain size={11} />
-                <span>Summit only</span>
+                <span>{t('detail.summitOnly')}</span>
               </button>
               <button
                 type="button"
                 className={`trails-tool${savedOnly ? ' is-active' : ''}`}
                 onClick={() => setSavedOnly((value) => !value)}
                 aria-pressed={savedOnly}
-                title={savedOnly ? 'Show all nearby routes' : 'Show only saved routes'}
+                title={savedOnly ? t('detail.savedTitleOn') : t('detail.savedTitleOff')}
               >
                 <Bookmark size={11} fill={savedOnly ? 'currentColor' : 'none'} />
-                <span>Saved</span>
+                <span>{t('detail.saved')}</span>
                 {savedNearby.length > 0 && <span className="trails-tool-count">{savedNearby.length}</span>}
               </button>
               <button
@@ -422,16 +428,16 @@ export function DetailCard({
                 className={`trails-tool${trailsOn ? ' is-active' : ''}`}
                 onClick={onTrailsToggle}
                 aria-pressed={trailsOn}
-                title={trailsOn ? 'Hide trails on the map' : 'Show trails on the map'}
+                title={trailsOn ? t('detail.trailsOnTitleOn') : t('detail.trailsOnTitleOff')}
               >
                 <Route size={12} />
-                <span>{trailsOn ? 'On map' : 'Show map'}</span>
+                <span>{trailsOn ? t('detail.onMap') : t('detail.showMap')}</span>
               </button>
             </div>
           </>
         )}
         {trailStatus === 'ready' && trails.length > 0 && savedOnly && savedNearby.length === 0 && (
-          <p className="trails-note">No saved routes within 15 km. Tap the bookmark on a route to save it.</p>
+          <p className="trails-note">{t('detail.noSavedNearby')}</p>
         )}
         {trailStatus === 'ready' &&
           trails.length > 0 &&
@@ -439,18 +445,19 @@ export function DetailCard({
           activityTrails.length === 0 &&
           !(savedOnly && savedNearby.length === 0) && (
             <p className="trails-note">
-              No {savedOnly ? 'saved ' : ''}
-              {ROUTE_ACTIVITY_LABELS[activityFilter].toLowerCase()} routes within 15 km.
+              {t('detail.noActivity', { saved: savedOnly ? (lang === 'fr' ? 'enregistré ' : 'saved ') : '' })}
             </p>
           )}
         {trailStatus === 'ready' && trails.length > 0 && gradeFilter !== 'all' && gradeScopedTrails.length === 0 && (
-          <p className="trails-note">No {savedOnly ? 'saved ' : ''}routes match this grade near this summit.</p>
+          <p className="trails-note">
+            {t('detail.noGradeMatch', { saved: savedOnly ? (lang === 'fr' ? 'enregistré ' : 'saved ') : '' })}
+          </p>
         )}
         {trailStatus === 'ready' && activityTrails.length > 0 && summitTrailsOnly && directTrails.length === 0 && (
-          <p className="trails-note">No mapped trail or route reaches this summit. Turn off Summit only to see nearby routes.</p>
+          <p className="trails-note">{t('detail.noReach')}</p>
         )}
         {trailStatus === 'ready' && summitTrailsOnly && directTrails.length > 0 && (
-          <p className="trails-note">Showing trails and routes that reach the summit (within 250 m).</p>
+          <p className="trails-note">{t('detail.showingReach')}</p>
         )}
         {listedTrails.length > 0 && (
           <>
@@ -464,12 +471,12 @@ export function DetailCard({
                       <span className="trail-copy">
                         <span className="trail-name-row">
                           <strong>{trail.name}</strong>
-                          {trail.reachesSummit && <span className="trail-summit-tag">Summit</span>}
+                          {trail.reachesSummit && <span className="trail-summit-tag">{t('detail.summitTag')}</span>}
                           {isSaved && (
-                            <Bookmark size={10} className="trail-saved" fill="currentColor" aria-label="Saved route" />
+                            <Bookmark size={10} className="trail-saved" fill="currentColor" aria-label={t('detail.savedRouteAria')} />
                           )}
                         </span>
-                        <span>{routeRowMeta(trail)}</span>
+                        <span>{routeRowMeta(trail, lang, t)}</span>
                       </span>
                       <ChevronRight size={14} className="trail-row-chevron" aria-hidden="true" />
                     </button>
@@ -479,17 +486,17 @@ export function DetailCard({
             </ul>
             {moreTrails > 0 && (
               <p className="trails-note">
-                +{moreTrails} more on the map. Select a trail line or route point to open it.
+                {t('detail.more', { count: moreTrails })}
               </p>
             )}
-            <p className="trails-source">Trails & routes from OpenStreetMap and OpenBeta · routes within 15 km</p>
+            <p className="trails-source">{t('detail.source')}</p>
           </>
         )}
       </section>
 
       {nearby.length > 0 && (
-        <section className="nearby" aria-label="Nearby summits">
-          <h3>Nearby summits</h3>
+        <section className="nearby" aria-label={t('detail.nearbySummits')}>
+          <h3>{t('detail.nearbySummits')}</h3>
           <ul>
             {nearby.map(({ peak: other, distance }) => (
               <li key={other.id}>
@@ -498,7 +505,7 @@ export function DetailCard({
                   <span className="nearby-copy">
                     <strong>{other.name}</strong>
                     <span>
-                      {fmtDistance(distance)} away
+                      {fmtDistance(distance)} {t('detail.away')}
                       {other.region ? ` · ${other.region}` : ''}
                     </span>
                   </span>

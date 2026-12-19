@@ -83,4 +83,8 @@ export interface NearbyTrail {
   /** Where a filled grade came from, e.g. Mountain Project. */
   gradeSource?: string | null;
   gradeSourceUrl?: string | null;
+  /** Mountain Project page for this route, when one is known. */
+  mountainProjectUrl?: string | null;
+  /** Route line segments as [lon, lat] pairs, used for elevation gain. */
+  lines?: Array<Array<[number, number]>>;
 }
