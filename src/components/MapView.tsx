@@ -452,6 +452,8 @@ function MapViewComponent({
   const [hintVisible, setHintVisible] = useState(true);
   const [focusLocal, setFocusLocal] = useState(false);
   const focusLocalRef = useRef(false);
+  const routeFocusRef = useRef<{ id: string; floorZoom: number } | null>(null);
+  const trailFocusRef = useRef<{ id: string; floorZoom: number } | null>(null);
   const [viewport, setViewport] = useState<Viewport | null>(null);
 
   // Latest values available to map event handlers and async effects.
@@ -461,9 +463,11 @@ function MapViewComponent({
   selectedRef.current = selected;
   const selectedRouteRef = useRef(selectedRoute);
   selectedRouteRef.current = selectedRoute;
-  /* A selected route must not highlight its nearest summit. Keep the summit
-     in the route card, but draw it as an ordinary map dot. */
-  const mapSelected = selectedRoute ? null : selected;
+  const selectedTrailIdRef = useRef(selectedTrailId);
+  selectedTrailIdRef.current = selectedTrailId;
+  /* A selected route or trail must not highlight its nearest summit. Keep the
+     summit in the detail card, but draw it as an ordinary map dot. */
+  const mapSelected = selectedRoute || selectedTrailId ? null : selected;
   const mapSelectedRef = useRef(mapSelected);
   mapSelectedRef.current = mapSelected;
   const detailOpenRef = useRef(detailOpen);
@@ -638,7 +642,11 @@ function MapViewComponent({
       lastPeaksRef.current = EMPTY_PEAKS;
       const selectedSource = map.getSource('selected-summit') as GeoJSONSource | undefined;
       selectedSource?.setData(
-        selectedRouteRef.current ? EMPTY_FC : selectedRef.current ? toCollection([selectedRef.current]) : EMPTY_FC,
+        selectedRouteRef.current || selectedTrailIdRef.current
+          ? EMPTY_FC
+          : selectedRef.current
+            ? toCollection([selectedRef.current])
+            : EMPTY_FC,
       );
 
       // Remember the layers under the satellite image so they can be hidden
@@ -1257,6 +1265,7 @@ function MapViewComponent({
       map.setPaintProperty('selected-trails-line', 'line-opacity', hasFocus ? 0.34 : 0.96);
     }
     if (!hasFocus) {
+      trailFocusRef.current = null;
       focus?.setData(EMPTY_TRAILS as any);
       return;
     }
@@ -1333,31 +1342,53 @@ function MapViewComponent({
     const padding = small
       ? { top: 40, bottom: detailOpenRef.current ? mobileDetailBottomPad() : 26, left: 24, right: 24 }
       : { top: 60, bottom: 60, left: 410, right: 48 };
-    // Let the trail card paint first, then fit the map to the trail or route.
+    const pitch = is3DRef.current ? 48 : 0;
+    const bearing = is3DRef.current ? -12 : 0;
+    if (!trailFocusRef.current || trailFocusRef.current.id !== selectedTrailId) {
+      trailFocusRef.current = { id: selectedTrailId, floorZoom: map.getZoom() };
+    }
+    const floorZoom = trailFocusRef.current.floorZoom;
+    const focusPoint: [number, number] | null =
+      selectedTrail?.point ?? selectedTrail?.nearest ?? point ?? (w < e && s < n ? [(w + e) / 2, (s + n) / 2] : null);
+    // Let the trail card paint first, then focus the map without zooming out.
     const raf = requestAnimationFrame(() => {
       if (mapRef.current !== map) return;
+      map.stop();
       if (w < e && s < n) {
-        map.fitBounds(
+        const camera = map.cameraForBounds(
           [
             [w, s],
             [e, n],
           ],
-          {
+          { padding, absolutePadding: true, maxZoom: 13.8, bearing, pitch },
+        );
+        const fitZoom = camera?.zoom ?? floorZoom;
+        if (fitZoom > floorZoom + 0.05) {
+          map.fitBounds(
+            [
+              [w, s],
+              [e, n],
+            ],
+            { padding, maxZoom: 13.8, pitch, bearing, duration: 600, essential: true },
+          );
+        } else if (focusPoint) {
+          map.easeTo({
+            center: focusPoint,
+            zoom: floorZoom,
             padding,
-            maxZoom: 13.8,
-            pitch: is3DRef.current ? 48 : 0,
-            bearing: is3DRef.current ? -12 : 0,
+            pitch,
+            bearing,
             duration: 600,
             essential: true,
-          },
-        );
-      } else if (point) {
+          });
+        }
+      } else if (focusPoint) {
         map.easeTo({
-          center: point,
-          zoom: 13.5,
+          center: focusPoint,
+          zoom: Math.max(floorZoom, 13.5),
           padding,
-          pitch: is3DRef.current ? 48 : 0,
-          bearing: is3DRef.current ? -12 : 0,
+          pitch,
+          bearing,
           duration: 600,
           essential: true,
         });
@@ -1376,7 +1407,10 @@ function MapViewComponent({
     const source = map.getSource('focus-route') as GeoJSONSource | undefined;
     const collection = buildFocusRouteCollection(selectedRoute, routeDetail);
     source?.setData(collection as any);
-    if (!selectedRoute) return;
+    if (!selectedRoute) {
+      routeFocusRef.current = null;
+      return;
+    }
 
     let w = 180;
     let s = 90;
@@ -1407,31 +1441,51 @@ function MapViewComponent({
     const padding = small
       ? { top: 40, bottom: detailOpenRef.current ? mobileDetailBottomPad() : 26, left: 24, right: 24 }
       : { top: 60, bottom: 60, left: 410, right: 48 };
+    const pitch = is3DRef.current ? 48 : 0;
+    const bearing = is3DRef.current ? -12 : 0;
+    if (!routeFocusRef.current || routeFocusRef.current.id !== selectedRoute.id) {
+      routeFocusRef.current = { id: selectedRoute.id, floorZoom: map.getZoom() };
+    }
+    const floorZoom = routeFocusRef.current.floorZoom;
+    const routePoint: [number, number] = [selectedRoute.lon, selectedRoute.lat];
     const raf = requestAnimationFrame(() => {
       if (mapRef.current !== map) return;
       map.stop();
       if (hasLine && w < e && s < n) {
-        map.fitBounds(
+        const camera = map.cameraForBounds(
           [
             [w, s],
             [e, n],
           ],
-          {
+          { padding, absolutePadding: true, maxZoom: 14.2, bearing, pitch },
+        );
+        const fitZoom = camera?.zoom ?? floorZoom;
+        if (fitZoom > floorZoom + 0.05) {
+          map.fitBounds(
+            [
+              [w, s],
+              [e, n],
+            ],
+            { padding, maxZoom: 14.2, pitch, bearing, duration: 600, essential: true },
+          );
+        } else {
+          map.easeTo({
+            center: routePoint,
+            zoom: floorZoom,
             padding,
-            maxZoom: 14.2,
-            pitch: is3DRef.current ? 48 : 0,
-            bearing: is3DRef.current ? -12 : 0,
+            pitch,
+            bearing,
             duration: 600,
             essential: true,
-          },
-        );
+          });
+        }
       } else {
         map.easeTo({
-          center: [selectedRoute.lon, selectedRoute.lat],
-          zoom: 13.2,
+          center: routePoint,
+          zoom: Math.max(floorZoom, 13.2),
           padding,
-          pitch: is3DRef.current ? 48 : 0,
-          bearing: is3DRef.current ? -12 : 0,
+          pitch,
+          bearing,
           duration: 600,
           essential: true,
         });
