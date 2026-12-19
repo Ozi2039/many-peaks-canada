@@ -65,7 +65,7 @@ export function TrailCard({ trail, peak, walking, onWalkToggle, onBack, onClose 
   const activityLabel = ROUTE_ACTIVITY_LABELS[trail.activity] ?? 'Route';
   const eyebrow = trail.activity === 'hike' ? 'Trail profile' : 'Route profile';
   const lengthLabel = trail.unnamed ? 'Total length' : trail.activity === 'hike' ? 'Trail length' : 'Route length';
-  const statGrade = trail.grade ?? (isSki ? level : '—');
+  const statGrade = trail.grade ?? (isSki && hasLength ? level : '—');
   const statsLabel = isHikeLike
     ? hasLength
       ? `${fmtTrailDistance(trail.distanceKm)} from summit, ${fmtTrailDistance(trail.lengthKm)} long, about ${timeLabel} one way, ${level} difficulty`

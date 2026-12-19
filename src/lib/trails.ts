@@ -130,20 +130,27 @@ function firstTag(tags: Record<string, string>, keys: string[]): string | null {
 function isIceClimb(tags: Record<string, string>): boolean {
   return (
     tags['climbing:ice'] !== undefined ||
+    tags['climbing:grade:ice'] !== undefined ||
     tags.ice_rating !== undefined ||
     tags['climbing:ice_rating'] !== undefined ||
     tags.sport === 'ice_climbing' ||
-    tags.climbing === 'ice'
+    tags.climbing === 'ice' ||
+    (tags['climbing:mixed'] !== undefined && tags['climbing:mixed'] !== 'no') ||
+    tags['climbing:grade:mixed'] !== undefined
   );
 }
 
 function climbingGrade(tags: Record<string, string>): string | null {
   return firstTag(tags, [
+    'climbing:grade:yds_class',
     'climbing:grade:yds',
     'climbing:yds',
     'climbing:grade:french',
     'climbing:grade:uiaa',
+    'climbing:grade:ice',
     'climbing:grade:wi',
+    'climbing:grade:ai',
+    'climbing:grade:mixed',
     'climbing:ice_rating',
     'ice_rating',
     'climbing:grade',
