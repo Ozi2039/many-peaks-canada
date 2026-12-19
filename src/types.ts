@@ -70,4 +70,17 @@ export interface NearbyTrail {
   difficulty: string | null;
   /** Distance to the nearest road in km, or null when no road is within 1 km. Omitted on local trails. */
   roadAccessKm?: number | null;
+  /** Route description from OpenStreetMap, when mapped. */
+  description?: string | null;
+  /** Access tag from OpenStreetMap, e.g. private or permit. */
+  access?: string | null;
+  /** True when the route is one-way. */
+  oneway?: boolean;
+  /** Climbing or ski style, e.g. Sport · Multi-pitch. */
+  style?: string | null;
+  /** Number of pitches for a climbing route. */
+  pitches?: number | null;
+  /** Where a filled grade came from, e.g. Mountain Project. */
+  gradeSource?: string | null;
+  gradeSourceUrl?: string | null;
 }

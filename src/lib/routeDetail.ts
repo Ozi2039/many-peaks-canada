@@ -253,14 +253,10 @@ function emptyDetail(route: IndexedRoute): RouteDetail {
 
 async function requestRouteDetail(route: IndexedRoute): Promise<RouteDetail> {
   const base = emptyDetail(route);
-  if (route.osmType === 'node' && route.activity !== 'ski') return base;
 
   const lat = route.lat.toFixed(5);
   const lon = route.lon.toFixed(5);
-  const parts: string[] = [];
-  if (route.osmType === 'way' || route.osmType === 'relation') {
-    parts.push(`${route.osmType}(id:${route.osmId});`);
-  }
+  const parts: string[] = [`${route.osmType}(id:${route.osmId});`];
   if (route.activity === 'ski') {
     parts.push(`way["landuse"="winter_sports"](around:${SKI_AREA_RADIUS_M},${lat},${lon});`);
     parts.push(`relation["landuse"="winter_sports"](around:${SKI_AREA_RADIUS_M},${lat},${lon});`);

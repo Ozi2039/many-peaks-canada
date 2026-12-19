@@ -8,6 +8,7 @@ import { BrandMark } from './components/BrandMark';
 import { loadAtlas, loadLowAtlas } from './lib/atlas';
 import { indexedRouteToTrail, loadRouteIndex, type IndexedRoute } from './lib/routesIndex';
 import { loadRouteDetail, type RouteDetail } from './lib/routeDetail';
+import { routeFieldsFromTags } from './lib/routeInfo';
 import { foldText, haversineKm, isUnnamedPeak } from './lib/format';
 import {
   readSavedIds,
@@ -310,7 +311,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   const savedTrailKeys = useMemo(() => new Set(Object.keys(savedTrails)), [savedTrails]);
   const hasFilters = region !== 'all' || band !== 'all' || tokens.length > 0 || savedOnly;
 
-  const countMatching = (searchText: string, regionValue: string, bandValue: ElevationBand): number => {
+  const countMatching = useCallback((searchText: string, regionValue: string, bandValue: ElevationBand): number => {
     const searchTokens = foldText(searchText).split(/\s+/).filter(Boolean);
     let count = 0;
     for (let i = 0; i < ALL_PEAKS.length; i++) {
@@ -332,7 +333,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
       count++;
     }
     return count;
-  };
+  }, [ALL_PEAKS, SEARCH_INDEX, savedOnly, savedSet]);
 
   const filteredSummits = useMemo(() => {
     // No search or filter: reuse the full atlas array so the map is not rebuilt.
@@ -389,10 +390,16 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     if (!selectedIndexedRoute) return null;
     const base = indexedRouteToTrail(selectedIndexedRoute);
     if (!selectedRouteDetail) return base;
+    const tagFields = routeFieldsFromTags(selectedRouteDetail.tags, selectedIndexedRoute.activity);
     return {
       ...base,
-      lengthKm: selectedRouteDetail.lengthKm || base.lengthKm,
-      surface: selectedRouteDetail.tags.surface ?? base.surface,
+      lengthKm: selectedRouteDetail.lengthKm || base.lengthKm || tagFields.lengthKm || 0,
+      surface: base.surface ?? tagFields.surface,
+      description: base.description ?? tagFields.description,
+      access: base.access ?? tagFields.access,
+      oneway: base.oneway || tagFields.oneway,
+      style: base.style ?? tagFields.style,
+      pitches: base.pitches ?? tagFields.pitches,
     };
   }, [selectedIndexedRoute, selectedRouteDetail]);
 
@@ -634,18 +641,18 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     );
   }, [nearMe, sort]);
 
-  const handleSortChange = (value: SortMode) => {
+  const handleSortChange = useCallback((value: SortMode) => {
     setSort(value);
     if (value !== 'near') setNearMe(false);
-  };
+  }, []);
 
-  const handleSavedOnlyToggle = () => {
+  const handleSavedOnlyToggle = useCallback(() => {
     const next = !savedOnly;
     setSavedOnly(next);
     setSelectedId(null);
     setOrbit(false);
     if (next ? savedIds.length > 0 : true) setFitNonce((n) => n + 1);
-  };
+  }, [savedOnly, savedIds.length]);
 
   /* Each summit starts with its trails shown and a fresh trail lookup. */
   useEffect(() => {
@@ -796,28 +803,28 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   /* ------------------------------------------------------------------ */
   /* Handlers                                                            */
   /* ------------------------------------------------------------------ */
-  const handleRegionChange = (value: string) => {
+  const handleRegionChange = useCallback((value: string) => {
     setRegion(value);
     setSelectedId(null);
     setOrbit(false);
     if (countMatching(query, value, band) > 0) setFitNonce((n) => n + 1);
-  };
+  }, [countMatching, query, band]);
 
-  const handleBandChange = (value: ElevationBand) => {
+  const handleBandChange = useCallback((value: ElevationBand) => {
     setBand(value);
     setSelectedId(null);
     setOrbit(false);
     if (countMatching(query, region, value) > 0) setFitNonce((n) => n + 1);
-  };
+  }, [countMatching, query, region]);
 
-  const handleFitMap = () => {
+  const handleFitMap = useCallback(() => {
     if (!filteredAllCount) return;
     setSelectedId(null);
     setOrbit(false);
     setFitNonce((n) => n + 1);
-  };
+  }, [filteredAllCount]);
 
-  const handleSearchSubmit = () => {
+  const handleSearchSubmit = useCallback(() => {
     if (!filteredAllCount) return;
     if (filteredAllCount === 1) {
       choosePeak(filteredSummits[0]);
@@ -826,7 +833,11 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     setSelectedId(null);
     setOrbit(false);
     setFitNonce((n) => n + 1);
-  };
+  }, [filteredAllCount, filteredSummits, choosePeak]);
+
+  const handleShowMoreRoutes = useCallback(() => setRouteVisibleCount((n) => n + PAGE_SIZE), []);
+  const handleShowMorePeaks = useCallback(() => setVisibleCount((n) => n + PAGE_SIZE), []);
+  const handleCloseMobile = useCallback(() => setBrowseOpen(false), []);
 
   const handleResetFilters = useCallback(() => {
     setQuery('');
@@ -949,7 +960,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
         routeList={filteredRoutes}
         routeStatus={routeStatus}
         routeVisibleCount={routeVisibleCount}
-        onShowMoreRoutes={() => setRouteVisibleCount((n) => n + PAGE_SIZE)}
+        onShowMoreRoutes={handleShowMoreRoutes}
         onSelectRoute={handleSelectIndexedRoute}
         routeCounts={routeCounts}
         totalCount={ALL_PEAKS.length}
@@ -986,10 +997,10 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
         onFitMap={handleFitMap}
         onResetFilters={handleResetFilters}
         open={browseOpen}
-        onCloseMobile={() => setBrowseOpen(false)}
+        onCloseMobile={handleCloseMobile}
         searchInputRef={searchInputRef}
         listRef={listRef}
-        onShowMore={() => setVisibleCount((n) => n + PAGE_SIZE)}
+        onShowMore={handleShowMorePeaks}
       />
 
       <main className="stage">

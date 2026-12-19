@@ -417,6 +417,13 @@ a {
   opacity: 0.65;
 }
 
+.peak-row,
+.route-row,
+.trail-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
+}
+
 .route-row {
   position: relative;
   display: flex;
@@ -2357,6 +2364,54 @@ a {
 .detail-btn.ghost:hover {
   background: rgba(255, 255, 255, 0.8);
   border-color: rgba(var(--ink-rgb), 0.3);
+}
+
+.route-about,
+.peak-about {
+  margin-top: 12px;
+  padding-top: 11px;
+  border-top: 1px solid var(--line);
+}
+
+.route-about h3,
+.peak-about h3 {
+  margin: 0 0 5px;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.route-about p,
+.peak-about p {
+  margin: 0;
+  color: var(--ink-soft);
+  font-family: var(--sans);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.route-about .route-about-source {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 9.5px;
+}
+
+.route-about-source a,
+.peak-about a {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--ink-soft);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.peak-about a {
+  margin-top: 6px;
+  font-size: 10px;
 }
 
 .ski-detail {

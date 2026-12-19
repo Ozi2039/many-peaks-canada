@@ -17,6 +17,7 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import { loadPeakPhoto, type PeakPhoto } from '../lib/photo';
+import { loadPeakInfo, type PeakInfo } from '../lib/peakInfo';
 import { fmtDaylight, fmtSunTime, getSunTimes } from '../lib/sun';
 import { estimateTrailMinutes, fmtTrailTime, trailLevel } from '../lib/trailInfo';
 import type { NearbyTrail, RouteActivity, Summit, TrailStatus } from '../types';
@@ -115,6 +116,7 @@ export function DetailCard({
 }: DetailCardProps) {
   const [photo, setPhoto] = useState<PeakPhoto | null>(null);
   const [photoFailed, setPhotoFailed] = useState(false);
+  const [info, setInfo] = useState<PeakInfo | null>(null);
   const [copied, setCopied] = useState(false);
   const [activityFilter, setActivityFilter] = useState<RouteActivity | 'all'>('all');
   const [gradeFilter, setGradeFilter] = useState('all');
@@ -148,10 +150,14 @@ export function DetailCard({
 
   useEffect(() => {
     let alive = true;
-    if (!peak.wikipedia && !peak.wikidata) return;
-    loadPeakPhoto(peak).then((next) => {
-      if (alive) setPhoto(next);
+    loadPeakInfo(peak).then((next) => {
+      if (alive) setInfo(next);
     });
+    if (peak.wikipedia || peak.wikidata) {
+      loadPeakPhoto(peak).then((next) => {
+        if (alive) setPhoto(next);
+      });
+    }
     return () => {
       alive = false;
     };
@@ -303,6 +309,18 @@ export function DetailCard({
           <dd className="mono">{fmtCoord(peak.lat, peak.lon)}</dd>
         </div>
       </dl>
+
+      {info?.description && (
+        <section className="peak-about" aria-label={`About ${peak.name}`}>
+          <h3>About {peak.name}</h3>
+          <p>{info.description}</p>
+          {info.wikiUrl && (
+            <a href={info.wikiUrl} target="_blank" rel="noreferrer">
+              Read on Wikipedia <ExternalLink size={11} />
+            </a>
+          )}
+        </section>
+      )}
 
       <div className="detail-actions">
         <button

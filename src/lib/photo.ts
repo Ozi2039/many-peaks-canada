@@ -1,5 +1,6 @@
 import type { NearbyTrail, Summit } from '../types';
 import { foldText, wikipediaUrl } from './format';
+import { loadPeakInfo } from './peakInfo';
 
 export interface PeakPhoto {
   url: string;
@@ -119,12 +120,10 @@ async function fetchWikipediaPhoto(tag: string, peakName: string): Promise<PeakP
   if (!response.ok) return null;
   const data = (await response.json()) as WikiResponse;
   const pages = Object.values(data.query?.pages ?? {});
+  // The lead image of the summit's own Wikipedia article is reliable even when
+  // its file name does not repeat the summit name.
   const page = pages.find(
-    (entry) =>
-      entry.thumbnail?.source &&
-      entry.pageimage &&
-      !isNonPhoto(entry.pageimage) &&
-      fileNameMatchesPeak(entry.pageimage, peakName),
+    (entry) => entry.thumbnail?.source && entry.pageimage && !isNonPhoto(entry.pageimage),
   );
   if (!page?.thumbnail?.source || !page.pageimage) return null;
 
@@ -159,7 +158,6 @@ async function fetchWikidataPhoto(qid: string, peakName: string): Promise<PeakPh
     claims[0];
   const fileName = claim?.mainsnak?.datavalue?.value;
   if (typeof fileName !== 'string' || !fileName || isNonPhoto(fileName)) return null;
-  if (!fileNameMatchesPeak(fileName, peakName)) return null;
 
   const infoParams = new URLSearchParams({
     action: 'query',
@@ -224,6 +222,8 @@ async function fetchCommonsGeosearchPhoto(lat: number, lon: number, peakName: st
 }
 
 async function fetchPeakPhoto(peak: Summit): Promise<PeakPhoto | null> {
+  const precomputed = await loadPeakInfo(peak);
+  if (precomputed?.photo) return precomputed.photo;
   if (peak.wikipedia) {
     try {
       const photo = await fetchWikipediaPhoto(peak.wikipedia, peak.name);

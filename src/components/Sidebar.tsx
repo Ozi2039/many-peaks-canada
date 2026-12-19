@@ -1,4 +1,4 @@
-import type { RefObject } from 'react';
+import { memo, type RefObject } from 'react';
 import { Bookmark, Car, ChevronDown, ChevronRight, LocateFixed, Moon, Mountain, Route, Search, SearchX, Scan, Sun, X } from 'lucide-react';
 import type { ElevationBand, RouteActivity, SortMode, Summit, TrailStatus } from '../types';
 import type { IndexedRoute } from '../lib/routesIndex';
@@ -104,7 +104,7 @@ function rowLocation(peak: Summit): string {
   return peak.region ?? peak.country;
 }
 
-export function Sidebar({
+function SidebarComponent({
   theme,
   onToggleTheme,
   tab,
@@ -734,3 +734,5 @@ export function Sidebar({
     </aside>
   );
 }
+
+export const Sidebar = memo(SidebarComponent);

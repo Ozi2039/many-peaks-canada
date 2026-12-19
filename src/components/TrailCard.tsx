@@ -6,6 +6,7 @@ import { loadRoutePhoto, type PeakPhoto } from '../lib/photo';
 import { estimateTrailMinutes, fmtTrailTime, trailLevel } from '../lib/trailInfo';
 import { ROUTE_ACTIVITY_LABELS } from '../map/mapStyle';
 import type { RouteDetail } from '../lib/routeDetail';
+import { describeRoute } from '../lib/routeInfo';
 
 interface TrailCardProps {
   trail: NearbyTrail;
@@ -59,13 +60,15 @@ export function TrailCard({ trail, peak, routeDetail, walking, saved, onToggleSa
   const sourceLabel = trail.source === 'openbeta' ? 'OpenBeta' : 'OpenStreetMap';
   const linkLabel = trail.source === 'openbeta' ? 'OpenBeta' : 'OpenStreetMap';
   const osmUrl = trail.url ?? (trail.wayIds[0] ? `https://www.openstreetmap.org/way/${trail.wayIds[0]}` : null);
-  const surface = trail.surface ? sentence(trail.surface) : '—';
+  const surface = trail.surface ? sentence(trail.surface.replace(/;/g, ' / ').replace(/_/g, ' ')) : '—';
   const accessParts = [
+    trail.access ? sentence(trail.access) : null,
     trail.foot ? `Foot: ${trail.foot}` : null,
     trail.bicycle ? `Bicycle: ${trail.bicycle}` : null,
     trail.horse ? `Horse: ${trail.horse}` : null,
   ].filter(Boolean);
   const access = accessParts.join(' · ');
+  const about = trail.description?.trim() || describeRoute(trail, peak.name, peak.region ?? peak.country);
   const official = trail.official === null ? '—' : trail.official ? 'Yes' : 'No';
   const waysLabel = `${trail.count} mapped ${trail.count === 1 ? 'way' : 'ways'}`;
   const nearestLabel = trail.unnamed ? 'Nearest point' : 'From summit';
@@ -243,6 +246,24 @@ export function TrailCard({ trail, peak, routeDetail, walking, saved, onToggleSa
             <dd>{trail.grade}</dd>
           </div>
         )}
+        {trail.style && (
+          <div>
+            <dt>Style</dt>
+            <dd>{trail.style}</dd>
+          </div>
+        )}
+        {trail.pitches ? (
+          <div>
+            <dt>Pitches</dt>
+            <dd>{trail.pitches}</dd>
+          </div>
+        ) : null}
+        {trail.oneway && (
+          <div>
+            <dt>Direction</dt>
+            <dd>One-way</dd>
+          </div>
+        )}
         {trail.lengthKm > 0 && (
           <div>
             <dt>Length</dt>
@@ -280,6 +301,23 @@ export function TrailCard({ trail, peak, routeDetail, walking, saved, onToggleSa
           </div>
         )}
       </dl>
+
+      <section className="route-about" aria-label="About this route">
+        <h3>About this route</h3>
+        <p>{about}</p>
+        {trail.gradeSource && (
+          <p className="route-about-source">
+            Grade source:{' '}
+            {trail.gradeSourceUrl ? (
+              <a href={trail.gradeSourceUrl} target="_blank" rel="noreferrer">
+                {trail.gradeSource} <ExternalLink size={10} />
+              </a>
+            ) : (
+              trail.gradeSource
+            )}
+          </p>
+        )}
+      </section>
 
       {isSki && routeDetail?.areaKind && (
         <section className="ski-detail" aria-label="Ski terrain and descent sections">

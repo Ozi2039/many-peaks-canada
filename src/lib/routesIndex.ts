@@ -17,6 +17,15 @@ export interface IndexedRoute {
   distanceKm: number;
   /** Distance to the nearest road in km, or null when no road is within 1 km. */
   roadAccessKm?: number | null;
+  description?: string | null;
+  surface?: string | null;
+  access?: string | null;
+  oneway?: boolean;
+  style?: string | null;
+  pitches?: number | null;
+  lengthKm?: number;
+  gradeSource?: string | null;
+  gradeSourceUrl?: string | null;
 }
 
 interface PackedRoutes {
@@ -29,7 +38,7 @@ let routeIndexPromise: Promise<IndexedRoute[]> | null = null;
 /** Load the searchable route index built from OpenStreetMap. */
 export function loadRouteIndex(): Promise<IndexedRoute[]> {
   if (!routeIndexPromise) {
-    routeIndexPromise = fetch(`${import.meta.env.BASE_URL}data/routes.json?v=3`)
+    routeIndexPromise = fetch(`${import.meta.env.BASE_URL}data/routes.json?v=4`)
       .then((response) => {
         if (!response.ok) throw new Error(`Route data failed to load (${response.status}).`);
         return response.json() as Promise<PackedRoutes>;
@@ -60,14 +69,14 @@ export function indexedRouteToTrail(route: IndexedRoute): NearbyTrail {
     imageCredit: null,
     imageSourceUrl: null,
     distanceKm: route.distanceKm,
-    lengthKm: 0,
+    lengthKm: route.lengthKm ?? 0,
     count: 1,
     unnamed: false,
     wayIds: [String(route.osmId)],
     reachesSummit: route.distanceKm <= 0.25,
     nearest: [route.lon, route.lat],
     bbox: null,
-    surface: null,
+    surface: route.surface ?? null,
     foot: null,
     bicycle: null,
     horse: null,
@@ -76,5 +85,12 @@ export function indexedRouteToTrail(route: IndexedRoute): NearbyTrail {
     ref: null,
     difficulty: route.activity === 'mountaineering' ? route.grade : null,
     roadAccessKm: route.roadAccessKm ?? null,
+    description: route.description ?? null,
+    access: route.access ?? null,
+    oneway: route.oneway ?? false,
+    style: route.style ?? null,
+    pitches: route.pitches ?? null,
+    gradeSource: route.gradeSource ?? null,
+    gradeSourceUrl: route.gradeSourceUrl ?? null,
   };
 }

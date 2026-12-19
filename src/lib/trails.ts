@@ -3,6 +3,7 @@ import { PbfReader } from 'pbf';
 import type { Feature, FeatureCollection, LineString, MultiLineString, Point } from 'geojson';
 import type { NearbyTrail, RouteActivity, RouteSource } from '../types';
 import { haversineKm } from './format';
+import { routeFieldsFromTags } from './routeInfo';
 import {
   ROUTE_COLORS,
   ROUTE_KIND_LABELS,
@@ -68,6 +69,12 @@ interface RawWay {
   network: string | null;
   ref: string | null;
   difficulty: string | null;
+  description: string | null;
+  access: string | null;
+  oneway: boolean;
+  style: string | null;
+  pitches: number | null;
+  tagLengthKm: number | null;
 }
 
 interface TrailGroup {
@@ -99,6 +106,11 @@ interface TrailGroup {
   network: string | null;
   ref: string | null;
   difficulty: string | null;
+  description: string | null;
+  access: string | null;
+  oneway: boolean;
+  style: string | null;
+  pitches: number | null;
 }
 
 const SAC_SCALE_LABELS: Record<string, string> = {
@@ -170,10 +182,18 @@ function climbingGrade(tags: Record<string, string>): string | null {
   ]);
 }
 
+const SKI_SAC_GRADES: Record<string, string> = {
+  hiking: 'Easy',
+  mountain_hiking: 'Intermediate',
+  demanding_mountain_hiking: 'Advanced',
+  alpine_hiking: 'Expert',
+  difficult_alpine_hiking: 'Expert',
+};
+
 function pisteGrade(tags: Record<string, string>): string | null {
   const value = tags['piste:difficulty'];
-  if (!value) return null;
-  return value.charAt(0).toUpperCase() + value.slice(1);
+  if (value) return value.charAt(0).toUpperCase() + value.slice(1);
+  return SKI_SAC_GRADES[tags.sac_scale] ?? null;
 }
 
 interface OverpassWay {
@@ -411,6 +431,12 @@ function parseTile(buffer: Uint8Array, x: number, y: number, z: number): RawWay[
       network: stringProp(props, 'network'),
       ref: stringProp(props, 'ref'),
       difficulty: difficultyLabel(stringProp(props, 'sac_scale')),
+      description: null,
+      access: null,
+      oneway: false,
+      style: null,
+      pitches: null,
+      tagLengthKm: null,
     });
   }
   return ways;
@@ -437,6 +463,7 @@ function parseOverpassWays(json: OverpassResponse): RawWay[] {
       }
       if (!activity) continue;
       seen.add(key);
+      const fields = routeFieldsFromTags(tags, activity);
       ways.push({
         id: String(element.id),
         cls: activity,
@@ -447,7 +474,7 @@ function parseOverpassWays(json: OverpassResponse): RawWay[] {
         source: 'osm',
         grade: climbingGrade(tags),
         url: `https://www.openstreetmap.org/node/${element.id}`,
-        surface: null,
+        surface: fields.surface,
         foot: null,
         bicycle: null,
         horse: null,
@@ -455,6 +482,12 @@ function parseOverpassWays(json: OverpassResponse): RawWay[] {
         network: null,
         ref: null,
         difficulty: null,
+        description: fields.description,
+        access: fields.access,
+        oneway: fields.oneway,
+        style: fields.style,
+        pitches: fields.pitches,
+        tagLengthKm: fields.lengthKm,
       });
       continue;
     }
@@ -494,6 +527,7 @@ function parseOverpassWays(json: OverpassResponse): RawWay[] {
       element.geometry.map((point) => [point.lon, point.lat] as [number, number]),
     ];
     const official = tags.official === 'yes' ? true : tags.official === 'no' ? false : null;
+    const fields = routeFieldsFromTags(tags, activity);
     seen.add(key);
     ways.push({
       id: String(element.id),
@@ -505,7 +539,7 @@ function parseOverpassWays(json: OverpassResponse): RawWay[] {
       source: 'osm',
       grade,
       url: `https://www.openstreetmap.org/way/${element.id}`,
-      surface: (tags.surface ?? '').trim() || null,
+      surface: fields.surface ?? ((tags.surface ?? '').trim() || null),
       foot: (tags.foot ?? '').trim() || null,
       bicycle: (tags.bicycle ?? '').trim() || null,
       horse: (tags.horse ?? '').trim() || null,
@@ -513,6 +547,12 @@ function parseOverpassWays(json: OverpassResponse): RawWay[] {
       network: (tags.network ?? '').trim() || null,
       ref: (tags.ref ?? '').trim() || null,
       difficulty: difficultyLabel((tags.sac_scale ?? '').trim() || null),
+      description: fields.description,
+      access: fields.access,
+      oneway: fields.oneway,
+      style: fields.style,
+      pitches: fields.pitches,
+      tagLengthKm: fields.lengthKm,
     });
   }
   return ways;
@@ -782,7 +822,7 @@ function buildLookup(peak: { lat: number; lon: number }, rawWays: Iterable<RawWa
         imageCredit: null,
         imageSourceUrl: null,
         distanceKm: measured.distanceKm,
-        lengthKm: 0,
+        lengthKm: way.tagLengthKm ?? 0,
         count: 0,
         unnamed,
         wayIds: new Set<string>(),
@@ -796,6 +836,11 @@ function buildLookup(peak: { lat: number; lon: number }, rawWays: Iterable<RawWa
         network: way.network,
         ref: way.ref,
         difficulty: way.difficulty,
+        description: way.description,
+        access: way.access,
+        oneway: way.oneway,
+        style: way.style,
+        pitches: way.pitches,
       };
       groups.set(key, group);
     } else {
@@ -822,13 +867,19 @@ function buildLookup(peak: { lat: number; lon: number }, rawWays: Iterable<RawWa
       if (!group.network && way.network) group.network = way.network;
       if (!group.ref && way.ref) group.ref = way.ref;
       if (!group.difficulty && way.difficulty) group.difficulty = way.difficulty;
+      if (!group.description && way.description) group.description = way.description;
+      if (!group.access && way.access) group.access = way.access;
+      if (!group.oneway && way.oneway) group.oneway = way.oneway;
+      if (!group.style && way.style) group.style = way.style;
+      if (!group.pitches && way.pitches) group.pitches = way.pitches;
       if (!group.grade && way.grade) group.grade = way.grade;
       if (!group.url && way.url) group.url = way.url;
       if (!group.point && way.point) group.point = way.point;
       if (way.segments.length) group.hasGeometry = true;
     }
     group.wayIds.add(way.id);
-    group.lengthKm += measured.lengthKm;
+    if (measured.lengthKm > 0) group.lengthKm += measured.lengthKm;
+    else if (way.tagLengthKm && group.lengthKm === 0) group.lengthKm = way.tagLengthKm;
     group.count += 1;
   }
 
