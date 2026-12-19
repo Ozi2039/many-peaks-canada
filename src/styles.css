@@ -2826,6 +2826,10 @@ a {
   border-bottom: 1px solid var(--line);
 }
 
+.trail-stats.is-two {
+  grid-template-columns: 1fr 1fr;
+}
+
 .trail-stat {
   display: flex;
   flex-direction: column;

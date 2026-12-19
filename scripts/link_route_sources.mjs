@@ -16,6 +16,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { buildLinkedPeakIndex } from './route_peak_link.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const ROUTES_PATH = path.join(ROOT, 'public/data/routes.json');
@@ -132,19 +133,6 @@ function loadPeaks(file) {
     });
   }
   return peaks;
-}
-
-function nearestPeak(point, peaks) {
-  let best = null;
-  let bestDistance = Infinity;
-  for (const peak of peaks) {
-    const distance = haversineKm(point.lat, point.lon, peak.lat, peak.lon);
-    if (distance < bestDistance) {
-      bestDistance = distance;
-      best = peak;
-    }
-  }
-  return { peak: best, distanceKm: bestDistance };
 }
 
 function asArray(value) {
@@ -331,6 +319,7 @@ const siteHasNearbyRoute = (group) => {
   return false;
 };
 
+const peakIndex = buildLinkedPeakIndex(peaks);
 const addedSites = [];
 let addedSiteCount = 0;
 let skippedNearby = 0;
@@ -343,8 +332,9 @@ for (const [norm, group] of siteGroups) {
   const withPage = group.find((site) => site.pageUrl) ?? primary;
   const point = primary.sectors[0] ?? { lat: primary.latitude, lon: primary.longitude };
   if (!validCoord(point.lat, point.lon)) continue;
-  const { peak, distanceKm } = nearestPeak(point, peaks);
-  if (!peak || distanceKm > 100) continue;
+  const link = peakIndex.nearest(point.lat, point.lon);
+  const peak = link?.peak ?? null;
+  const distanceKm = link?.distanceKm ?? null;
   const types = [...new Set(group.flatMap((site) => site.types))];
   const activity = primary.siteActivity === 'ice' ? 'ice' : types.includes('mixed') && !types.some((t) => t !== 'mixed') ? 'mixed' : 'rock';
   const eqUrl = group.map((site) => site.eqUrl).find(Boolean) ?? eqUrlForSite(primary.name, activity, toposByPath);
@@ -358,10 +348,10 @@ for (const [norm, group] of siteGroups) {
     grade: null,
     lat: rounded(point.lat, 6),
     lon: rounded(point.lon, 6),
-    peakId: peak.id,
-    peakName: peak.name,
-    region: peak.region ?? 'Quebec',
-    distanceKm: rounded(distanceKm, 2),
+    peakId: peak?.id ?? null,
+    peakName: peak?.name ?? null,
+    region: peak?.region ?? 'Quebec',
+    distanceKm: distanceKm == null ? null : rounded(distanceKm, 2),
   };
   const style = fqmeStyle(types, activity);
   if (style) route.style = style;
@@ -391,8 +381,9 @@ for (const site of allSites) {
         skippedExistingRoutes++;
         continue;
       }
-      const { peak, distanceKm } = nearestPeak(sector, peaks);
-      if (!peak || distanceKm > 100) continue;
+      const link = peakIndex.nearest(sector.lat, sector.lon);
+      const peak = link?.peak ?? null;
+      const distanceKm = link?.distanceKm ?? null;
       const voieTypes = asArray(voie.types);
       const types = [...new Set(voieTypes.length ? voieTypes : sector.types)];
       const activity = site.siteActivity === 'ice' ? 'ice' : types.includes('mixed') && !types.includes('traditional') && !types.includes('sport') ? 'mixed' : 'rock';
@@ -405,10 +396,10 @@ for (const site of allSites) {
         grade: voie.difficulte ? String(voie.difficulte).trim() : null,
         lat: rounded(sector.lat, 6),
         lon: rounded(sector.lon, 6),
-        peakId: peak.id,
-        peakName: peak.name,
-        region: peak.region ?? 'Quebec',
-        distanceKm: rounded(distanceKm, 2),
+        peakId: peak?.id ?? null,
+        peakName: peak?.name ?? null,
+        region: peak?.region ?? 'Quebec',
+        distanceKm: distanceKm == null ? null : rounded(distanceKm, 2),
       };
       const style = fqmeStyle(types, activity);
       if (style) route.style = style;

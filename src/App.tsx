@@ -632,10 +632,6 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     if (tab === 'routes') listRef.current?.scrollTo({ top: 0 });
   }, [routeQuery, routeActivity, routeStyle, routeRegion, routeGrade, routeRoadAccess, routeNearMe, tab]);
 
-  useEffect(() => {
-    if (!selectedId) setSelectedIndexedRoute(null);
-  }, [selectedId]);
-
   /* Keep the address bar in step so any view can be shared as a link. */
   useEffect(() => {
     const params = new URLSearchParams();
@@ -842,8 +838,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   const handleSelectIndexedRoute = useCallback(
     (route: IndexedRoute) => {
       const peak = route.peakId ? (PEAK_BY_ID.get(route.peakId) ?? null) : null;
-      if (!peak) return;
-      setSelectedId(peak.id);
+      setSelectedId(peak?.id ?? null);
       setSelectedTrailId(null);
       setWalkTrailId(null);
       setSelectedIndexedRoute(route);
@@ -1023,7 +1018,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
       if (event.key === 'Escape') {
         if (window.innerWidth <= 820 && browseOpen) {
           setBrowseOpen(false);
-        } else if (selectedId) {
+        } else if (selectedId || selectedIndexedRoute) {
           closeDetail();
         } else if (tab === 'routes' && routeQuery) {
           setRouteQuery('');
@@ -1036,7 +1031,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [browseOpen, selectedId, query, tab, routeQuery, closeDetail]);
+  }, [browseOpen, selectedId, selectedIndexedRoute, query, tab, routeQuery, closeDetail]);
 
   return (
     <div className="app">
@@ -1123,7 +1118,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
           fitNonce={fitNonce}
           overviewNonce={overviewNonce}
           orbit={orbit}
-          detailOpen={selected !== null && !panelHidden}
+          detailOpen={(selected !== null || selectedIndexedRoute !== null) && !panelHidden}
           isFiltered={hasFilters}
           empty={filteredAllCount === 0}
           peakById={PEAK_BY_ID}
@@ -1143,32 +1138,32 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
           onWalkFinish={handleWalkFinish}
         />
 
-        {selected && panelHidden && (
+        {(selected || selectedIndexedRoute) && panelHidden && (
           <button
             type="button"
             className="mobile-detail-reopen"
             onClick={() => setPanelHidden(false)}
             aria-label={t('detail.showPanelFor', {
-              name: selectedIndexedTrail?.name ?? selectedTrail?.name ?? selected.name,
+              name: selectedIndexedTrail?.name ?? selectedTrail?.name ?? selected?.name ?? selectedIndexedRoute?.name ?? '',
             })}
             title={t('detail.showPanel')}
           >
             <ChevronUp size={15} />
-            <span>{selectedIndexedTrail?.name ?? selectedTrail?.name ?? selected.name}</span>
+            <span>{selectedIndexedTrail?.name ?? selectedTrail?.name ?? selected?.name ?? selectedIndexedRoute?.name}</span>
           </button>
         )}
 
-        {selected && !panelHidden && selectedIndexedTrail && (
+        {!panelHidden && selectedIndexedTrail && (
           <TrailCard
             key={selectedIndexedTrail.id}
             trail={selectedIndexedTrail}
             peak={selected}
             routeDetail={selectedRouteDetail}
             walking={false}
-            saved={savedTrailKeys.has(trailSaveKey(selected.id, selectedIndexedTrail.id))}
-            onToggleSaved={() => handleToggleTrailSaved(selectedIndexedTrail, selected)}
+            saved={selected ? savedTrailKeys.has(trailSaveKey(selected.id, selectedIndexedTrail.id)) : false}
+            onToggleSaved={selected ? () => handleToggleTrailSaved(selectedIndexedTrail, selected) : undefined}
             onWalkToggle={() => {}}
-            onBack={handleBackToSummit}
+            onBack={selected ? handleBackToSummit : undefined}
             onClose={closeDetail}
             onHide={handleHidePanel}
           />

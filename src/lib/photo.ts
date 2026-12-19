@@ -263,8 +263,8 @@ export function loadPeakPhoto(peak: Summit): Promise<PeakPhoto | null> {
 }
 
 /** Load a photo that belongs to the route itself, or no photo when none exists. */
-export function loadRoutePhoto(trail: NearbyTrail, peak: Summit): Promise<PeakPhoto | null> {
-  const key = `route:${peak.id}:${trail.id}`;
+export function loadRoutePhoto(trail: NearbyTrail, peak: Summit | null): Promise<PeakPhoto | null> {
+  const key = `route:${peak?.id ?? 'standalone'}:${trail.id}`;
   const cached = routePhotoCache.get(key);
   if (cached) return cached;
   const request = (async () => {

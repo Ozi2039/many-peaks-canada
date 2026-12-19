@@ -15,7 +15,8 @@ export interface IndexedRoute {
   peakId: string | null;
   peakName: string | null;
   region: string | null;
-  distanceKm: number;
+  /** Distance to the linked summit in km, or null when no summit is linked. */
+  distanceKm: number | null;
   /** Distance to the nearest road in km, or null when no road is within 1 km. */
   roadAccessKm?: number | null;
   description?: string | null;
@@ -46,7 +47,7 @@ let routeIndexPromise: Promise<IndexedRoute[]> | null = null;
 /** Load the searchable route index built from OpenStreetMap. */
 export function loadRouteIndex(): Promise<IndexedRoute[]> {
   if (!routeIndexPromise) {
-    routeIndexPromise = fetch(`${import.meta.env.BASE_URL}data/routes.json?v=15`)
+    routeIndexPromise = fetch(`${import.meta.env.BASE_URL}data/routes.json?v=16`)
       .then((response) => {
         if (!response.ok) throw new Error(`Route data failed to load (${response.status}).`);
         return response.json() as Promise<PackedRoutes>;
@@ -84,17 +85,18 @@ export function indexedRouteToTrail(route: IndexedRoute): NearbyTrail {
       : route.osmType && route.osmId != null
         ? `https://www.openstreetmap.org/${route.osmType}/${route.osmId}`
         : route.fqmeUrl ?? null,
+    region: route.region ?? null,
     hasGeometry: false,
     point: [route.lon, route.lat],
     imageUrl: route.imageUrl ?? null,
     imageCredit: route.imageCredit ?? null,
     imageSourceUrl: route.imageSourceUrl ?? null,
-    distanceKm: route.distanceKm,
+    distanceKm: route.distanceKm ?? 0,
     lengthKm: route.lengthKm ?? 0,
     count: 1,
     unnamed: false,
     wayIds: route.osmId != null ? [String(route.osmId)] : [],
-    reachesSummit: route.distanceKm <= 0.25,
+    reachesSummit: route.distanceKm != null && route.distanceKm <= 0.25,
     nearest: [route.lon, route.lat],
     bbox: null,
     surface: route.surface ?? null,

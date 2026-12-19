@@ -378,6 +378,8 @@ function MapViewComponent({
   peaksRef.current = peaks;
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
+  const selectedRouteRef = useRef(selectedRoute);
+  selectedRouteRef.current = selectedRoute;
   const detailOpenRef = useRef(detailOpen);
   detailOpenRef.current = detailOpen;
   const is3DRef = useRef(is3D);
@@ -570,7 +572,7 @@ function MapViewComponent({
           onSelectTrailRef.current(trailId);
           return;
         }
-        if (selectedRef.current) onSelectRef.current(null);
+        if (selectedRef.current || selectedRouteRef.current) onSelectRef.current(null);
       });
 
       // Hover lookup runs at most once per frame. It stops during drags and

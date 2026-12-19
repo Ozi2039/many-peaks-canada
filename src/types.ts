@@ -39,6 +39,8 @@ export interface NearbyTrail {
   grade: string | null;
   /** External page for the route. */
   url: string | null;
+  /** Province or region for standalone route cards. */
+  region?: string | null;
   /** True when the route has line geometry that can be drawn and walked. */
   hasGeometry: boolean;
   /** Point location for routes without line geometry, as [lon, lat]. */

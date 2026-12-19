@@ -21,13 +21,13 @@ import {
 
 interface TrailCardProps {
   trail: NearbyTrail;
-  peak: Summit;
+  peak: Summit | null;
   routeDetail?: RouteDetail | null;
   walking: boolean;
-  saved: boolean;
-  onToggleSaved: () => void;
+  saved?: boolean;
+  onToggleSaved?: () => void;
   onWalkToggle: () => void;
-  onBack: () => void;
+  onBack?: () => void;
   onClose: () => void;
   onHide: () => void;
 }
@@ -66,7 +66,7 @@ function gradeSourceLabel(source: string, lang: 'en' | 'fr'): string {
   return labels[source] ?? source;
 }
 
-export function TrailCard({ trail, peak, routeDetail, walking, saved, onToggleSaved, onWalkToggle, onBack, onClose, onHide }: TrailCardProps) {
+export function TrailCard({ trail, peak, routeDetail, walking, saved = false, onToggleSaved, onWalkToggle, onBack, onClose, onHide }: TrailCardProps) {
   const { t, lang } = useI18n();
   const [photo, setPhoto] = useState<PeakPhoto | null>(null);
   const [photoFailed, setPhotoFailed] = useState(false);
@@ -103,7 +103,12 @@ export function TrailCard({ trail, peak, routeDetail, walking, saved, onToggleSa
     };
   }, [trail.id, trail.lines]);
 
-  const place = t('trail.place', { peak: peak.name, region: peak.region ?? peak.country });
+  const regionLabel = trail.region ?? peak?.region ?? peak?.country ?? null;
+  const place = peak
+    ? t('trail.place', { peak: peak.name, region: peak.region ?? peak.country })
+    : regionLabel
+      ? t('trail.placeRegion', { region: regionLabel })
+      : t('trail.placeCountry');
   const sourceLabel =
     trail.source === 'openbeta'
       ? 'OpenBeta'
@@ -143,7 +148,11 @@ export function TrailCard({ trail, peak, routeDetail, walking, saved, onToggleSa
     trail.horse ? `${t('trail.horse')}: ${accessValueLabel(trail.horse, lang)}` : null,
   ].filter(Boolean);
   const access = accessParts.join(' · ');
-  const about = trail.description?.trim() || describeRoute(trail, peak.name, peak.region ?? peak.country, lang);
+  const about =
+    trail.description?.trim() ||
+    (peak
+      ? describeRoute(trail, peak.name, peak.region ?? peak.country, lang)
+      : describeRoute(trail, regionLabel ?? t('trail.placeCountry'), null, lang));
   const official = trail.official === null ? '—' : trail.official ? t('common.yes') : t('common.no');
   const waysLabel = t(trail.count === 1 ? 'trail.waysOne' : 'trail.waysMany', { count: trail.count });
   const nearestLabel = trail.unnamed ? t('trail.nearestPoint') : t('trail.fromSummit');
@@ -163,23 +172,29 @@ export function TrailCard({ trail, peak, routeDetail, walking, saved, onToggleSa
   const gradeText = trail.grade ? (isSki ? levelLabel(trail.grade, lang) : trail.grade) : null;
   const statGrade = gradeText ?? (isSki && hasLength ? levelText : '—');
   const gradeIsWord = /[A-Za-zÀ-ÿ]/.test(statGrade);
-  const statsLabel = isHikeLike
-    ? hasLength
-      ? t('trail.statsHike', {
-          distance: fmtTrailDistance(trail.distanceKm),
-          length: fmtTrailDistance(trail.lengthKm),
-          time: timeLabel,
-          level: levelText,
-        })
-      : t('trail.statsHikeNoLength', {
-          distance: fmtTrailDistance(trail.distanceKm),
-          level: levelText,
-        })
-    : t('trail.statsRoute', {
-        distance: fmtTrailDistance(trail.distanceKm),
-        grade: statGrade,
-        length: hasLength ? fmtTrailDistance(trail.lengthKm) : t('trail.noLength'),
-      });
+  const lengthValue = hasLength ? fmtTrailDistance(trail.lengthKm) : '—';
+  const statCells = peak
+    ? isHikeLike
+      ? [
+          { value: fmtTrailDistance(trail.distanceKm), label: nearestLabel, word: false },
+          { value: lengthValue, label: lengthLabel, word: false },
+          { value: timeLabel, label: t('trail.estTime'), word: false },
+        ]
+      : [
+          { value: fmtTrailDistance(trail.distanceKm), label: nearestLabel, word: false },
+          { value: statGrade, label: t('trail.grade'), word: gradeIsWord },
+          { value: lengthValue, label: lengthLabel, word: false },
+        ]
+    : isHikeLike
+      ? [
+          { value: lengthValue, label: lengthLabel, word: false },
+          { value: timeLabel, label: t('trail.estTime'), word: false },
+        ]
+      : [
+          { value: statGrade, label: t('trail.grade'), word: gradeIsWord },
+          { value: lengthValue, label: lengthLabel, word: false },
+        ];
+  const statsLabel = statCells.map((cell) => `${cell.label}: ${cell.value}`).join('. ');
   const gainLabel = gain === undefined ? '…' : gain === null ? '—' : `${fmtInt(gain)} m`;
 
   return (
@@ -187,16 +202,18 @@ export function TrailCard({ trail, peak, routeDetail, walking, saved, onToggleSa
       <header className="detail-top">
         <span className="detail-eyebrow">{eyebrow}</span>
         <div className="detail-top-actions">
-          <button
-            type="button"
-            className={`icon-action${saved ? ' is-saved' : ''}`}
-            onClick={onToggleSaved}
-            aria-pressed={saved}
-            aria-label={saved ? t('detail.removeSavedTrailAria', { name: trail.name }) : t('detail.saveAria', { name: trail.name })}
-            title={saved ? t('detail.removeSaved') : t('detail.saveTrail')}
-          >
-            <Bookmark size={15} fill={saved ? 'currentColor' : 'none'} />
-          </button>
+          {onToggleSaved && (
+            <button
+              type="button"
+              className={`icon-action${saved ? ' is-saved' : ''}`}
+              onClick={onToggleSaved}
+              aria-pressed={saved}
+              aria-label={saved ? t('detail.removeSavedTrailAria', { name: trail.name }) : t('detail.saveAria', { name: trail.name })}
+              title={saved ? t('detail.removeSaved') : t('detail.saveTrail')}
+            >
+              <Bookmark size={15} fill={saved ? 'currentColor' : 'none'} />
+            </button>
+          )}
           <button
             type="button"
             className="icon-action detail-hide-mobile"
@@ -223,7 +240,7 @@ export function TrailCard({ trail, peak, routeDetail, walking, saved, onToggleSa
           >
             <img
               src={photo.url}
-              alt={t('trail.photoAlt', { name: trail.name, peak: peak.name })}
+              alt={t('trail.photoAlt', { name: trail.name, peak: peak?.name ?? regionLabel ?? t('trail.placeCountry') })}
               loading="lazy"
               decoding="async"
               onError={() => setPhotoFailed(true)}
@@ -288,39 +305,14 @@ export function TrailCard({ trail, peak, routeDetail, walking, saved, onToggleSa
         </div>
       )}
 
-      {isHikeLike ? (
-        <div className="trail-stats" aria-label={statsLabel}>
-          <div className="trail-stat">
-            <span className="trail-stat-num">{fmtTrailDistance(trail.distanceKm)}</span>
-            <span className="trail-stat-label">{nearestLabel}</span>
+      <div className={`trail-stats${statCells.length === 2 ? ' is-two' : ''}`} aria-label={statsLabel}>
+        {statCells.map((cell, index) => (
+          <div className="trail-stat" key={index}>
+            <span className={`trail-stat-num${cell.word ? ' is-word' : ''}`}>{cell.value}</span>
+            <span className="trail-stat-label">{cell.label}</span>
           </div>
-          <div className="trail-stat">
-            <span className="trail-stat-num">{hasLength ? fmtTrailDistance(trail.lengthKm) : '—'}</span>
-            <span className="trail-stat-label">{lengthLabel}</span>
-          </div>
-          <div className="trail-stat">
-            <span className="trail-stat-num">{timeLabel}</span>
-            <span className="trail-stat-label">{t('trail.estTime')}</span>
-          </div>
-        </div>
-      ) : (
-        <div className="trail-stats" aria-label={statsLabel}>
-          <div className="trail-stat">
-            <span className="trail-stat-num">{fmtTrailDistance(trail.distanceKm)}</span>
-            <span className="trail-stat-label">{nearestLabel}</span>
-          </div>
-          <div className="trail-stat">
-            <span className={`trail-stat-num${gradeIsWord ? ' is-word' : ''}`}>{statGrade}</span>
-            <span className="trail-stat-label">{t('trail.grade')}</span>
-          </div>
-          <div className="trail-stat">
-            <span className="trail-stat-num">
-              {trail.lengthKm > 0 ? fmtTrailDistance(trail.lengthKm) : '—'}
-            </span>
-            <span className="trail-stat-label">{lengthLabel}</span>
-          </div>
-        </div>
-      )}
+        ))}
+      </div>
 
       <dl className="detail-facts">
         <div>
@@ -331,17 +323,21 @@ export function TrailCard({ trail, peak, routeDetail, walking, saved, onToggleSa
           <dt>{t('trail.activity')}</dt>
           <dd>{activityText}</dd>
         </div>
-        <div>
-          <dt>{t('trail.nearestSummit')}</dt>
-          <dd>{peak.name}</dd>
-        </div>
-        <div>
-          <dt>{t('trail.range')}</dt>
-          <dd>{peak.range ?? '—'}</dd>
-        </div>
+        {peak && (
+          <>
+            <div>
+              <dt>{t('trail.nearestSummit')}</dt>
+              <dd>{peak.name}</dd>
+            </div>
+            <div>
+              <dt>{t('trail.range')}</dt>
+              <dd>{peak.range ?? '—'}</dd>
+            </div>
+          </>
+        )}
         <div>
           <dt>{t('trail.region')}</dt>
-          <dd>{peak.region ?? peak.country}</dd>
+          <dd>{regionLabel ?? '—'}</dd>
         </div>
         {trail.source === 'osm' && (
           <>
@@ -495,24 +491,28 @@ export function TrailCard({ trail, peak, routeDetail, walking, saved, onToggleSa
         </section>
       )}
 
-      <div className="detail-actions">
-        {trail.hasGeometry && (
-          <button
-            type="button"
-            className={`detail-btn primary${walking ? ' is-active' : ''}`}
-            onClick={onWalkToggle}
-            aria-pressed={walking}
-            title={walking ? t('trail.walkTitleOn') : t('trail.walkTitleOff')}
-          >
-            {walking ? <Square size={14} /> : <Play size={15} />}
-            <span>{walking ? t('trail.stopWalk') : t('trail.walk')}</span>
-          </button>
-        )}
-        <button type="button" className="detail-btn ghost" onClick={onBack}>
-          <ArrowLeft size={15} />
-          <span>{t('trail.back')}</span>
-        </button>
-      </div>
+      {(trail.hasGeometry || onBack) && (
+        <div className="detail-actions">
+          {trail.hasGeometry && (
+            <button
+              type="button"
+              className={`detail-btn primary${walking ? ' is-active' : ''}`}
+              onClick={onWalkToggle}
+              aria-pressed={walking}
+              title={walking ? t('trail.walkTitleOn') : t('trail.walkTitleOff')}
+            >
+              {walking ? <Square size={14} /> : <Play size={15} />}
+              <span>{walking ? t('trail.stopWalk') : t('trail.walk')}</span>
+            </button>
+          )}
+          {onBack && (
+            <button type="button" className="detail-btn ghost" onClick={onBack}>
+              <ArrowLeft size={15} />
+              <span>{t('trail.back')}</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {osmUrl && (
         <footer className="detail-links">
