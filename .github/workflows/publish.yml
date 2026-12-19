@@ -18,7 +18,7 @@ jobs:
       - name: Download build
         run: |
           set -euo pipefail
-          BASE="https://lrjka-15-204-103-70.run.pinggy-free.link"
+          BASE="https://jdidy-15-204-103-70.run.pinggy-free.link"
           rm -rf assets data index.html maplibre-gl-worker.mjs .nojekyll
           rm -f .github/workflows/sync-source.yml
           mkdir -p assets data
@@ -36,7 +36,7 @@ jobs:
             assets/geist-mono-vietnamese-wght-normal-DadHysG0.woff2
             assets/geist-vietnamese-wght-normal-6IgcOCM7.woff2
             assets/index-DG2Y8fqT.css
-            assets/index-DwZYscv7.js
+            assets/index-DfvGhRCq.js
             data/peaks.json
             data/peaks-low.json
             data/routes.json
