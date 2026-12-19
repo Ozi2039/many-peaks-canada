@@ -28,6 +28,7 @@ export interface IndexedRoute {
   gradeSource?: string | null;
   gradeSourceUrl?: string | null;
   mountainProjectUrl?: string | null;
+  rating?: number | null;
   imageUrl?: string | null;
   imageCredit?: string | null;
   imageSourceUrl?: string | null;
@@ -43,7 +44,7 @@ let routeIndexPromise: Promise<IndexedRoute[]> | null = null;
 /** Load the searchable route index built from OpenStreetMap. */
 export function loadRouteIndex(): Promise<IndexedRoute[]> {
   if (!routeIndexPromise) {
-    routeIndexPromise = fetch(`${import.meta.env.BASE_URL}data/routes.json?v=12`)
+    routeIndexPromise = fetch(`${import.meta.env.BASE_URL}data/routes.json?v=13`)
       .then((response) => {
         if (!response.ok) throw new Error(`Route data failed to load (${response.status}).`);
         return response.json() as Promise<PackedRoutes>;
@@ -103,5 +104,6 @@ export function indexedRouteToTrail(route: IndexedRoute): NearbyTrail {
     gradeSource: route.gradeSource ?? null,
     gradeSourceUrl: route.gradeSourceUrl ?? null,
     mountainProjectUrl: route.mountainProjectUrl ?? null,
+    rating: route.rating ?? null,
   };
 }

@@ -85,6 +85,8 @@ export interface NearbyTrail {
   gradeSourceUrl?: string | null;
   /** Mountain Project page for this route, when one is known. */
   mountainProjectUrl?: string | null;
+  /** Mountain Project star rating on a 5-star scale, when rated. */
+  rating?: number | null;
   /** Route line segments as [lon, lat] pairs, used for elevation gain. */
   lines?: Array<Array<[number, number]>>;
 }

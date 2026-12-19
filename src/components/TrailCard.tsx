@@ -44,6 +44,17 @@ function roadAccessLabel(km: number | null, t: (key: string, vars?: Record<strin
   return t('trail.fromRoad', { metres });
 }
 
+function StarRating({ rating, label }: { rating: number; label: string }) {
+  const clamped = Math.max(0, Math.min(5, rating));
+  const percent = (clamped / 5) * 100;
+  return (
+    <span className="mp-rating-stars" role="img" aria-label={label} title={label}>
+      <span className="mp-rating-stars-base" aria-hidden="true">★★★★★</span>
+      <span className="mp-rating-stars-fill" style={{ width: `${percent}%` }} aria-hidden="true">★★★★★</span>
+    </span>
+  );
+}
+
 function gradeSourceLabel(source: string, lang: 'en' | 'fr'): string {
   if (lang !== 'fr') return source;
   const labels: Record<string, string> = {
@@ -105,6 +116,10 @@ export function TrailCard({ trail, peak, routeDetail, walking, saved, onToggleSa
     [trail.mountainProjectUrl, trail.gradeSourceUrl, trail.imageSourceUrl].find((url) =>
       /^https?:\/\/(www\.)?mountainproject\.com\/route\/\d+/i.test(url ?? ''),
     ) ?? null;
+  const rating = typeof trail.rating === 'number' && trail.rating > 0 ? Math.min(5, trail.rating) : null;
+  const ratingText = rating != null
+    ? rating.toLocaleString(lang === 'fr' ? 'fr-CA' : 'en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+    : null;
   const surface = trail.surface ? sentence(surfaceLabel(trail.surface, lang)) : '—';
   const accessParts = [
     trail.access ? sentence(accessValueLabel(trail.access, lang)) : null,
@@ -231,6 +246,15 @@ export function TrailCard({ trail, peak, routeDetail, walking, saved, onToggleSa
           </>
         )}
       </p>
+
+      {rating != null && ratingText != null && (
+        <div className="mp-rating-row" title={t('trail.mountainProjectRatingTitle')}>
+          <StarRating rating={rating} label={t('trail.mountainProjectRating', { rating: ratingText })} />
+          <strong className="mp-rating-score">{ratingText}</strong>
+          <span className="mp-rating-outof">/ 5</span>
+          <span className="mp-rating-source">Mountain Project</span>
+        </div>
+      )}
 
       {mpUrl && (
         <a className="mp-pill" href={mpUrl} target="_blank" rel="noreferrer">

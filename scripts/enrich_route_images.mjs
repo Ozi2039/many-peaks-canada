@@ -319,20 +319,27 @@ const summary = {
 const isFullRun = !Number.isFinite(LIMIT);
 const routeImages = {};
 for (const route of routes) {
-  if (!route.imageUrl || !/^osm-(?:node|way|relation)-\d+$/.test(route.id ?? '')) continue;
-  routeImages[route.id] = {
-    u: route.imageUrl,
-    c: route.imageCredit ?? 'Mountain Project',
-    s: route.imageSourceUrl ?? null,
-    mp: ROUTE_URL.test(route.mountainProjectUrl ?? '') ? route.mountainProjectUrl : null,
-  };
+  if (!/^osm-(?:node|way|relation)-\d+$/.test(route.id ?? '')) continue;
+  const mp = ROUTE_URL.test(route.mountainProjectUrl ?? '') ? route.mountainProjectUrl : null;
+  const rating = typeof route.rating === 'number' && route.rating > 0 ? route.rating : null;
+  const hasImage = Boolean(route.imageUrl);
+  if (!hasImage && !mp && !rating) continue;
+  const entry = {};
+  if (hasImage) {
+    entry.u = route.imageUrl;
+    entry.c = route.imageCredit ?? 'Mountain Project';
+    entry.s = route.imageSourceUrl ?? null;
+  }
+  if (mp) entry.mp = mp;
+  if (rating != null) entry.r = rating;
+  if (Object.keys(entry).length) routeImages[route.id] = entry;
 }
 if (WRITE_ROUTES && isFullRun) {
   const tmp = `${ROUTES_PATH}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(packed));
   fs.renameSync(tmp, ROUTES_PATH);
   const imagesTmp = `${ROUTE_IMAGES_PATH}.tmp`;
-  fs.writeFileSync(imagesTmp, JSON.stringify({ v: 1, images: routeImages }));
+  fs.writeFileSync(imagesTmp, JSON.stringify({ v: 2, images: routeImages }));
   fs.renameSync(imagesTmp, ROUTE_IMAGES_PATH);
 }
 console.log('Done:', JSON.stringify({ ...summary, localImageIndex: Object.keys(routeImages).length }));

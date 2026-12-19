@@ -3912,6 +3912,65 @@ body {
   color: #141713;
 }
 
+.mp-rating-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  color: var(--ink-soft);
+  font-size: 11px;
+  line-height: 1;
+}
+
+.mp-rating-stars {
+  position: relative;
+  display: inline-block;
+  flex-shrink: 0;
+  color: rgba(var(--ink-rgb), 0.18);
+  font-size: 14px;
+  line-height: 1;
+  letter-spacing: 1.5px;
+}
+
+.mp-rating-stars-base,
+.mp-rating-stars-fill {
+  display: block;
+  white-space: nowrap;
+}
+
+.mp-rating-stars-fill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+  color: #de9a22;
+}
+
+.mp-rating-score {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.mp-rating-outof {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 550;
+}
+
+.mp-rating-source {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+[data-theme="dark"] .mp-rating-stars-fill {
+  color: #f0b54a;
+}
+
 .mp-pill {
   display: inline-flex;
   align-items: center;
