@@ -68,4 +68,6 @@ export interface NearbyTrail {
   ref: string | null;
   /** Hiking difficulty from the OSM sac_scale tag. */
   difficulty: string | null;
+  /** Distance to the nearest road in km, or null when no road is within 1 km. Omitted on local trails. */
+  roadAccessKm?: number | null;
 }

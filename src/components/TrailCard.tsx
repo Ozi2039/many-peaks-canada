@@ -29,6 +29,14 @@ function networkLabel(value: string): string {
   return labels[value] ?? sentence(value);
 }
 
+function roadAccessLabel(km: number | null): string {
+  if (km === null) return 'No road within 1 km';
+  if (km < 0.05) return 'Yes · at a road';
+  const metres = Math.round((km * 1000) / 50) * 50;
+  if (metres >= 1000) return 'Yes · within 1 km of a road';
+  return `Yes · ${metres} m from a road`;
+}
+
 export function TrailCard({ trail, peak, walking, onWalkToggle, onBack, onClose }: TrailCardProps) {
   const [photo, setPhoto] = useState<PeakPhoto | null>(null);
   const [photoFailed, setPhotoFailed] = useState(false);
@@ -234,6 +242,12 @@ export function TrailCard({ trail, peak, walking, onWalkToggle, onBack, onClose 
           <div>
             <dt>Route network</dt>
             <dd>{networkLabel(trail.network)}</dd>
+          </div>
+        )}
+        {trail.roadAccessKm !== undefined && (
+          <div className="fact-wide">
+            <dt>Road access</dt>
+            <dd className="fact-value-right">{roadAccessLabel(trail.roadAccessKm)}</dd>
           </div>
         )}
         {trail.source === 'osm' && access && (

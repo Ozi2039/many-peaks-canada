@@ -15,6 +15,8 @@ export interface IndexedRoute {
   peakName: string | null;
   region: string | null;
   distanceKm: number;
+  /** Distance to the nearest road in km, or null when no road is within 1 km. */
+  roadAccessKm?: number | null;
 }
 
 interface PackedRoutes {
@@ -73,5 +75,6 @@ export function indexedRouteToTrail(route: IndexedRoute): NearbyTrail {
     network: null,
     ref: null,
     difficulty: route.activity === 'mountaineering' ? route.grade : null,
+    roadAccessKm: route.roadAccessKm ?? null,
   };
 }

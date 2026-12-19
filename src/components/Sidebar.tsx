@@ -1,5 +1,5 @@
 import type { RefObject } from 'react';
-import { Bookmark, ChevronDown, ChevronRight, LocateFixed, Moon, Mountain, Route, Search, SearchX, Scan, Sun, X } from 'lucide-react';
+import { Bookmark, Car, ChevronDown, ChevronRight, LocateFixed, Moon, Mountain, Route, Search, SearchX, Scan, Sun, X } from 'lucide-react';
 import type { ElevationBand, RouteActivity, SortMode, Summit, TrailStatus } from '../types';
 import type { IndexedRoute } from '../lib/routesIndex';
 import { fmtDistance, fmtInt, haversineKm, isUnnamedPeak } from '../lib/format';
@@ -40,6 +40,9 @@ interface SidebarProps {
   routeRegion: string;
   onRouteRegionChange: (value: string) => void;
   routeRegions: string[];
+  routeRoadAccess: boolean;
+  onRouteRoadAccessChange: (value: boolean) => void;
+  routeRoadCount: number;
   routeList: IndexedRoute[];
   routeStatus: TrailStatus;
   routeVisibleCount: number;
@@ -102,6 +105,9 @@ export function Sidebar({
   routeRegion,
   onRouteRegionChange,
   routeRegions,
+  routeRoadAccess,
+  onRouteRoadAccessChange,
+  routeRoadCount,
   routeList,
   routeStatus,
   routeVisibleCount,
@@ -167,7 +173,8 @@ export function Sidebar({
   const noSavedMatch = savedOnly && savedCount > 0 && listPeaks.length === 0;
   const shownRoutes = routeList.slice(0, routeVisibleCount);
   const remainingRoutes = routeList.length - shownRoutes.length;
-  const routeFiltersActive = routeQuery.trim() !== '' || routeActivity !== 'all' || routeRegion !== 'all';
+  const routeFiltersActive =
+    routeQuery.trim() !== '' || routeActivity !== 'all' || routeRegion !== 'all' || routeRoadAccess;
 
   return (
     <aside className={`sidebar${open ? ' is-open' : ''}`} aria-label="Summit browser">
@@ -475,7 +482,7 @@ export function Sidebar({
           <section className="sidebar-kicker" aria-label="Routes coverage">
             <p className="eyebrow">
               <span className="eyebrow-mark" />
-              Canada · Climbing, ski &amp; mountain routes
+              Canada · Trails, climbing, ski &amp; mountain routes
             </p>
           </section>
 
@@ -542,6 +549,24 @@ export function Sidebar({
             </div>
           )}
 
+          <div className="quick-row">
+            <button
+              type="button"
+              className={`quick-btn${routeRoadAccess ? ' is-active' : ''}`}
+              onClick={() => onRouteRoadAccessChange(!routeRoadAccess)}
+              aria-pressed={routeRoadAccess}
+              title={
+                routeRoadAccess
+                  ? 'Show all trails and routes'
+                  : 'Show only trails and routes within 1 km of a road'
+              }
+            >
+              <Car size={13} />
+              <span>Road access</span>
+              <span className="quick-count">{fmtInt(routeRoadCount)}</span>
+            </button>
+          </div>
+
           <div className="list-toolbar">
             <span className="results-count" aria-live="polite">
               <strong>{fmtInt(routeList.length)}</strong> {routeList.length === 1 ? 'route' : 'routes'}
@@ -582,6 +607,7 @@ export function Sidebar({
                     onRouteQueryChange('');
                     onRouteActivityChange('all');
                     onRouteRegionChange('all');
+                    onRouteRoadAccessChange(false);
                   }}
                 >
                   Reset route filters
