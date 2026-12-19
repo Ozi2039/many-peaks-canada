@@ -1097,15 +1097,51 @@ function MapViewComponent({
     const features = lookup
       ? lookup.geojson.features.filter((feature) => feature.properties?.trailId === selectedTrailId)
       : [];
-    focus?.setData({ type: 'FeatureCollection', features } as any);
-    if (!features.length) return;
+    if (!features.length) {
+      focus?.setData(EMPTY_TRAILS as any);
+      return;
+    }
+    const selectedTrail = lookup?.trails.find((trail) => trail.id === selectedTrailId);
+    const focusFeatures = [...features];
+    // Line-only routes get a dot at their closest point to the summit. Point
+    // routes already carry their point feature and use the same dot layers.
+    if (selectedTrail && !features.some((feature) => feature.geometry.type === 'Point')) {
+      let marker: [number, number] | null = selectedTrail.point ?? selectedTrail.nearest ?? null;
+      if (!marker) {
+        for (const feature of features) {
+          const geom = feature.geometry;
+          if (geom.type === 'LineString' && geom.coordinates.length) {
+            marker = geom.coordinates[0] as [number, number];
+            break;
+          }
+          if (geom.type === 'MultiLineString' && geom.coordinates.length && geom.coordinates[0].length) {
+            marker = geom.coordinates[0][0] as [number, number];
+            break;
+          }
+        }
+      }
+      if (marker) {
+        focusFeatures.push({
+          type: 'Feature',
+          properties: {
+            id: selectedTrail.id,
+            trailId: selectedTrail.id,
+            name: selectedTrail.name,
+            kind: selectedTrail.kind,
+            color: selectedTrail.color,
+          },
+          geometry: { type: 'Point', coordinates: marker },
+        });
+      }
+    }
+    focus?.setData({ type: 'FeatureCollection', features: focusFeatures } as any);
 
     let w = 180;
     let s = 90;
     let e = -180;
     let n = -90;
     let point: [number, number] | null = null;
-    for (const feature of features) {
+    for (const feature of focusFeatures) {
       const geom = feature.geometry;
       if (geom.type === 'Point') {
         point = geom.coordinates as [number, number];
