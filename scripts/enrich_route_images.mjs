@@ -1,29 +1,44 @@
 #!/usr/bin/env node
 /**
- * Find route-specific photos on Mountain Project for indexed routes.
+ * Add route pictures from Mountain Project for every route in the index.
  *
- * For each climbing route (rock, ice, mixed), search Mountain Project by name,
- * keep only exact name matches within 10 km of the route point, then read the
- * route page. Routes with no photos are skipped so the card does not show a
- * nearby mountain or area photo instead. Routes that already have a Mountain
- * Project route URL are read directly.
+ * Each route with a Mountain Project route URL is read from the small route
+ * API endpoint, which returns the route's main photo or topo image as
+ * `thumbnail`. Routes without a Mountain Project link are searched by exact
+ * name within 10 km. A ski route is linked only to a Mountain Project snow
+ * route. Existing route pictures are kept.
  *
- * Results are written to public/data/routes.json as imageUrl, imageCredit and
- * imageSourceUrl. A cache in /tmp lets the script resume after a restart.
+ * Output: public/data/routes.json
+ * Cache:  /tmp/mp-route-images-cache.json (or MP_CACHE)
  */
 import fs from 'node:fs';
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const ROUTES_PATH = path.join(ROOT, 'public/data/routes.json');
+const ROUTE_IMAGES_PATH = path.join(ROOT, 'public/data/route-images.json');
 const CACHE_PATH = process.env.MP_CACHE || '/tmp/mp-route-images-cache.json';
-const CONCURRENCY = Math.max(1, Number(process.env.MP_CONCURRENCY || 5));
+const CONCURRENCY = Math.max(1, Number(process.env.MP_CONCURRENCY || 12));
+const RATE = Math.max(0.1, Number(process.env.MP_RATE || 8));
 const LIMIT = process.env.MP_LIMIT ? Number(process.env.MP_LIMIT) : Infinity;
+const WRITE_ROUTES = process.env.MP_WRITE !== '0';
 const SEARCH_DISTANCE_KM = 10;
 const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124 Safari/537.36';
-const CLIMBING = new Set(['rock', 'ice', 'mixed']);
+const ROUTE_URL = /^https?:\/\/(?:www\.)?mountainproject\.com\/route\/(\d+)/i;
+const CLIMBING = new Set(['rock', 'ice', 'mixed', 'mountaineering']);
+const PHOTO_ID = /\/climb\/(\d+)_/;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+let nextSlot = 0;
+let pauseUntil = 0;
+async function waitSlot() {
+  const now = Date.now();
+  const at = Math.max(now, nextSlot, pauseUntil);
+  nextSlot = at + 1000 / RATE;
+  const wait = at - now;
+  if (wait > 0) await sleep(wait);
+}
 
 function normalize(value) {
   return String(value ?? '')
@@ -47,8 +62,9 @@ function haversineKm(lat1, lon1, lat2, lon2) {
 
 async function request(url, options = {}) {
   let lastError = null;
-  for (let attempt = 0; attempt < 4; attempt++) {
+  for (let attempt = 0; attempt < 10; attempt++) {
     try {
+      await waitSlot();
       const response = await fetch(url, {
         ...options,
         headers: { 'User-Agent': UA, ...(options.headers ?? {}) },
@@ -56,37 +72,73 @@ async function request(url, options = {}) {
       });
       if (response.status === 429 || response.status >= 500) {
         lastError = new Error(`HTTP ${response.status}`);
-        await sleep((response.status === 429 ? 3500 : 1200) * 2 ** attempt);
+        const retryAfter = Number(response.headers.get('retry-after'));
+        if (response.status === 429) {
+          const wait = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 90000;
+          pauseUntil = Math.max(pauseUntil, Date.now() + wait);
+          console.warn(`Rate limited. Pausing ${Math.round(wait / 1000)}s.`);
+        } else {
+          await sleep(1500 * 2 ** attempt);
+        }
         continue;
       }
       return response;
-    } catch (error) {
-      lastError = error;
-      if (attempt < 3) await sleep(800 * 2 ** attempt);
-    }
+          } catch (error) {
+        lastError = error;
+        if (attempt < 9) await sleep(800 * 2 ** attempt);
+      }
   }
   throw lastError ?? new Error('Request failed');
 }
 
-let cache = { search: {}, pages: {} };
+let cache = { routes: {}, search: {} };
 if (fs.existsSync(CACHE_PATH)) {
   try {
     const loaded = JSON.parse(fs.readFileSync(CACHE_PATH, 'utf8'));
-    cache = { search: loaded.search ?? {}, pages: loaded.pages ?? {} };
+    cache = {
+      routes: loaded.routes ?? {},
+      search: loaded.search ?? {},
+    };
   } catch {
-    cache = { search: {}, pages: {} };
+    cache = { routes: {}, search: {} };
   }
 }
 
 let dirty = 0;
 function saveCache(force = false) {
-  if (!force && dirty < 15) return;
+  if (!force && dirty < 500) return;
   try {
-    fs.writeFileSync(CACHE_PATH, JSON.stringify(cache));
+    const tmp = `${CACHE_PATH}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(cache));
+    fs.renameSync(tmp, CACHE_PATH);
     dirty = 0;
   } catch {
-    // Cache writes are optional; the route data file is the real output.
+    // Cache writes are optional; routes.json is the real output.
   }
+}
+
+async function fetchRoutePicture(routeId) {
+  if (Object.prototype.hasOwnProperty.call(cache.routes, routeId)) return cache.routes[routeId];
+  const response = await request(`https://www.mountainproject.com/api/v2/routes/${routeId}`, {
+    headers: { Accept: 'application/json' },
+  });
+  if (response.status === 404) {
+    const result = { thumbnail: '', missing: true };
+    cache.routes[routeId] = result;
+    dirty++;
+    saveCache();
+    return result;
+  }
+  if (!response.ok) throw new Error(`Route API HTTP ${response.status}`);
+  const data = await response.json();
+  const thumbnail = typeof data.thumbnail === 'string' ? data.thumbnail.trim() : '';
+  const result = {
+    thumbnail: /^https?:\/\/(?:www\.)?mountainproject\.com\/assets\/photos\//i.test(thumbnail) ? thumbnail : '',
+  };
+  cache.routes[routeId] = result;
+  dirty++;
+  saveCache();
+  return result;
 }
 
 async function searchRoutes(name) {
@@ -95,7 +147,7 @@ async function searchRoutes(name) {
     `https://www.mountainproject.com/api/v2/search?q=${encodeURIComponent(name)}&from=0`,
     {
       method: 'POST',
-      headers: { 'Content-Type': 'text/plain' },
+      headers: { 'Content-Type': 'text/plain', Accept: 'application/json' },
       body: JSON.stringify({ types: ['Route'], filter: [], sort: [] }),
     },
   );
@@ -109,6 +161,7 @@ async function searchRoutes(name) {
       title: source.title ?? '',
       lat: Array.isArray(source.location) ? source.location[1] : null,
       lon: Array.isArray(source.location) ? source.location[0] : null,
+      tags: Array.isArray(source.tags) ? source.tags : [],
     }));
   cache.search[name] = hits;
   dirty++;
@@ -116,44 +169,18 @@ async function searchRoutes(name) {
   return hits;
 }
 
-function parseRoutePage(html, url) {
-  if (/- No Photos -/i.test(html) || !/carousel-item-1/.test(html)) return null;
-  const rawImage = html.match(/<meta property="og:image" content="([^"]+)"/)?.[1];
-  if (!rawImage) return null;
-  const imageUrl = rawImage.replace(/&amp;/g, '&');
-  if (!/mountainproject\.com\/assets\/photos\//i.test(imageUrl)) return null;
-
-  let imageSourceUrl = url;
-  const photoId = imageUrl.match(/\/(\d+)_medium/i)?.[1];
-  if (photoId) {
-    const match = html.match(
-      new RegExp(`href="(https://www\\.mountainproject\\.com/photo/${photoId}/[^"]+)"`),
-    );
-    if (match) imageSourceUrl = match[1].replace(/&amp;/g, '&');
-  }
-  return { imageUrl, imageSourceUrl };
-}
-
-async function fetchPageImage(url) {
-  if (Object.prototype.hasOwnProperty.call(cache.pages, url)) return cache.pages[url];
-  const response = await request(url, { redirect: 'follow' });
-  if (!response.ok) throw new Error(`Page HTTP ${response.status}`);
-  const html = await response.text();
-  const result = parseRoutePage(html, url);
-  cache.pages[url] = result;
-  dirty++;
-  saveCache();
-  return result;
-}
-
 function pickMatch(route, hits) {
   const wanted = normalize(route.name);
   if (wanted.length < 2) return null;
+  const isSki = route.activity === 'ski';
   let best = null;
   let bestDistance = Infinity;
-  for (const hit of hits) {
+  for (const hit of hits ?? []) {
     if (hit.lat == null || hit.lon == null) continue;
     if (normalize(hit.title) !== wanted) continue;
+    if (!ROUTE_URL.test(hit.url ?? '')) continue;
+    if (isSki && !(hit.tags ?? []).some((tag) => /^snow$/i.test(tag))) continue;
+    if (!isSki && !CLIMBING.has(route.activity)) continue;
     const distance = haversineKm(route.lat, route.lon, hit.lat, hit.lon);
     if (distance <= SEARCH_DISTANCE_KM && distance < bestDistance) {
       best = hit;
@@ -163,36 +190,45 @@ function pickMatch(route, hits) {
   return best;
 }
 
-const packed = JSON.parse(fs.readFileSync(ROUTES_PATH, 'utf8'));
-const routes = packed.routes;
-for (const route of routes) {
-  delete route.imageUrl;
-  delete route.imageCredit;
-  delete route.imageSourceUrl;
+function pictureSourceUrl(route, mpUrl, thumbnail) {
+  const photoId = thumbnail.match(PHOTO_ID)?.[1] ?? null;
+  const existing = route.imageSourceUrl ?? '';
+  if (/\/photo\/\d+/.test(existing) && (!photoId || existing.includes(`/photo/${photoId}`))) {
+    return existing;
+  }
+  if (photoId) return `https://www.mountainproject.com/photo/${photoId}`;
+  return mpUrl;
 }
 
-const candidates = routes
-  .filter((route) => CLIMBING.has(route.activity) || /\/route\/\d+/.test(route.mountainProjectUrl ?? ''))
-  .slice(0, LIMIT);
+const packed = JSON.parse(fs.readFileSync(ROUTES_PATH, 'utf8'));
+const routes = packed.routes;
+const initialWithImage = routes.filter((route) => route.imageUrl).length;
+
+const candidates = routes.slice(0, LIMIT);
 
 const stats = {
   candidates: candidates.length,
+  direct: 0,
   searched: 0,
   searchMiss: 0,
   matched: 0,
-  images: 0,
+  addedLinks: 0,
+  addedImages: 0,
+  updatedImages: 0,
+  keptExisting: 0,
   noPhotos: 0,
+  notFound: 0,
   errors: 0,
-  byActivity: { rock: 0, ice: 0, mixed: 0 },
+  byActivity: {},
 };
+
 let processed = 0;
 let completed = 0;
 const started = Date.now();
 
 async function processRoute(route) {
-  let mpUrl = /\/route\/\d+/.test(route.mountainProjectUrl ?? '') ? route.mountainProjectUrl : null;
+  let mpUrl = ROUTE_URL.test(route.mountainProjectUrl ?? '') ? route.mountainProjectUrl : null;
   if (!mpUrl) {
-    if (!CLIMBING.has(route.activity)) return;
     stats.searched++;
     let hits;
     try {
@@ -207,28 +243,42 @@ async function processRoute(route) {
       stats.searchMiss++;
       return;
     }
+    const before = route.mountainProjectUrl ?? null;
     mpUrl = match.url;
+    route.mountainProjectUrl = mpUrl;
+    if (before !== mpUrl) stats.addedLinks++;
+  } else {
+    stats.direct++;
   }
+
   stats.matched++;
-  // Keep the specific Mountain Project route page, even when no photo exists.
-  if (/^https?:\/\/(www\.)?mountainproject\.com\/route\/\d+/i.test(mpUrl)) route.mountainProjectUrl = mpUrl;
-  let image;
+  const routeId = mpUrl.match(ROUTE_URL)?.[1];
+  if (!routeId) return;
+
+  let result;
   try {
-    image = await fetchPageImage(mpUrl);
+    result = await fetchRoutePicture(routeId);
   } catch (error) {
     stats.errors++;
-    console.warn('Page error:', route.name, mpUrl, error.message);
+    console.warn('Route error:', route.name, routeId, error.message);
     return;
   }
-  if (!image) {
-    stats.noPhotos++;
+
+  if (result.missing) stats.notFound++;
+  const thumbnail = result.thumbnail;
+  if (!thumbnail) {
+    if (route.imageUrl) stats.keptExisting++;
+    else stats.noPhotos++;
     return;
   }
-  route.imageUrl = image.imageUrl;
+
+  const hadImage = Boolean(route.imageUrl);
+  if (!hadImage) stats.addedImages++;
+  else if (route.imageUrl !== thumbnail) stats.updatedImages++;
+  route.imageUrl = thumbnail;
   route.imageCredit = 'Mountain Project';
-  route.imageSourceUrl = image.imageSourceUrl;
-  stats.images++;
-  stats.byActivity[route.activity]++;
+  route.imageSourceUrl = pictureSourceUrl(route, mpUrl, thumbnail);
+  stats.byActivity[route.activity] = (stats.byActivity[route.activity] ?? 0) + 1;
 }
 
 async function worker() {
@@ -239,10 +289,12 @@ async function worker() {
     const route = candidates[index];
     await processRoute(route);
     completed++;
-    if (completed % 100 === 0 || completed === candidates.length) {
+    if (completed % 500 === 0 || completed === candidates.length) {
       const seconds = Math.round((Date.now() - started) / 1000);
       console.log(
-        `[${completed}/${candidates.length}] images=${stats.images} matched=${stats.matched} noPhotos=${stats.noPhotos} miss=${stats.searchMiss} errors=${stats.errors} (${seconds}s)`,
+        `[${completed}/${candidates.length}] images+${stats.addedImages} links+${stats.addedLinks} ` +
+          `matched=${stats.matched} noPhotos=${stats.noPhotos} notFound=${stats.notFound} ` +
+          `errors=${stats.errors} (${seconds}s)`,
       );
       saveCache(true);
     }
@@ -251,6 +303,40 @@ async function worker() {
 
 await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
 saveCache(true);
-fs.writeFileSync(ROUTES_PATH, JSON.stringify(packed));
-console.log('Done:', JSON.stringify({ ...stats, byActivity: stats.byActivity, routes: routes.length }));
-console.log('Routes file bytes:', fs.statSync(ROUTES_PATH).size);
+
+const finalWithImage = routes.filter((route) => route.imageUrl).length;
+const summary = {
+  ...stats,
+  initialWithImage,
+  finalWithImage,
+  routes: routes.length,
+  routesWithMountainProjectUrl: routes.filter((route) => ROUTE_URL.test(route.mountainProjectUrl ?? '')).length,
+  skiRoutesWithoutLink: routes.filter(
+    (route) => route.activity === 'ski' && !ROUTE_URL.test(route.mountainProjectUrl ?? ''),
+  ).length,
+};
+
+const isFullRun = !Number.isFinite(LIMIT);
+const routeImages = {};
+for (const route of routes) {
+  if (!route.imageUrl || !/^osm-(?:node|way|relation)-\d+$/.test(route.id ?? '')) continue;
+  routeImages[route.id] = {
+    u: route.imageUrl,
+    c: route.imageCredit ?? 'Mountain Project',
+    s: route.imageSourceUrl ?? null,
+    mp: ROUTE_URL.test(route.mountainProjectUrl ?? '') ? route.mountainProjectUrl : null,
+  };
+}
+if (WRITE_ROUTES && isFullRun) {
+  const tmp = `${ROUTES_PATH}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(packed));
+  fs.renameSync(tmp, ROUTES_PATH);
+  const imagesTmp = `${ROUTE_IMAGES_PATH}.tmp`;
+  fs.writeFileSync(imagesTmp, JSON.stringify({ v: 1, images: routeImages }));
+  fs.renameSync(imagesTmp, ROUTE_IMAGES_PATH);
+}
+console.log('Done:', JSON.stringify({ ...summary, localImageIndex: Object.keys(routeImages).length }));
+if (WRITE_ROUTES && isFullRun) {
+  console.log('Routes file bytes:', fs.statSync(ROUTES_PATH).size);
+  console.log('Route image index bytes:', fs.statSync(ROUTE_IMAGES_PATH).size);
+}

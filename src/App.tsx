@@ -7,6 +7,7 @@ import { TrailCard } from './components/TrailCard';
 import { BrandMark } from './components/BrandMark';
 import { loadAtlas, loadLowAtlas } from './lib/atlas';
 import { indexedRouteToTrail, loadRouteIndex, type IndexedRoute } from './lib/routesIndex';
+import { enrichTrailWithRouteImage, loadRouteImageIndex, type RouteImageEntry } from './lib/routeImages';
 import { loadRouteDetail, type RouteDetail } from './lib/routeDetail';
 import { routeFieldsFromTags } from './lib/routeInfo';
 import { foldText, haversineKm, isUnnamedPeak } from './lib/format';
@@ -275,6 +276,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   const [routeGrade, setRouteGrade] = useState(initial.routeGradeValue);
   const [routeRoadAccess, setRouteRoadAccess] = useState(initial.routeRoadAccessValue);
   const [routeIndex, setRouteIndex] = useState<IndexedRoute[] | null>(null);
+  const [routeImageIndex, setRouteImageIndex] = useState<Record<string, RouteImageEntry> | null>(null);
   const [routeStatus, setRouteStatus] = useState<TrailStatus>('idle');
   const [routeVisibleCount, setRouteVisibleCount] = useState(PAGE_SIZE);
   const [selectedIndexedRoute, setSelectedIndexedRoute] = useState<IndexedRoute | null>(null);
@@ -395,7 +397,11 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   }, [filteredSummits, includeUnnamed, ALL_PEAKS, NAMED_PEAKS, savedOnly]);
 
   const selected = selectedId ? (PEAK_BY_ID.get(selectedId) ?? null) : null;
-  const selectedTrail = selectedTrailId ? (trails.find((trail) => trail.id === selectedTrailId) ?? null) : null;
+  const displayTrails = useMemo(
+    () => (routeImageIndex ? trails.map((trail) => enrichTrailWithRouteImage(trail, routeImageIndex)) : trails),
+    [trails, routeImageIndex],
+  );
+  const selectedTrail = selectedTrailId ? (displayTrails.find((trail) => trail.id === selectedTrailId) ?? null) : null;
   const selectedIndexedTrail = useMemo(() => {
     if (!selectedIndexedRoute) return null;
     const base = indexedRouteToTrail(selectedIndexedRoute);
@@ -429,6 +435,20 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
       alive = false;
     };
   }, [selectedIndexedRoute]);
+
+  useEffect(() => {
+    if (!selectedId || selectedIndexedRoute || routeImageIndex) return;
+    let alive = true;
+    loadRouteImageIndex()
+      .then((images) => {
+        if (alive) setRouteImageIndex(images);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [selectedId, selectedIndexedRoute, routeImageIndex]);
+
   const savedTrailIdsForPeak = useMemo(
     () =>
       new Set(
@@ -1129,7 +1149,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
             peak={selected}
             nearby={nearby}
             orbit={orbit}
-            trails={trails}
+            trails={displayTrails}
             trailStatus={trailStatus}
             trailsOn={trailsOn}
             summitTrailsOnly={summitTrailsOnly}
