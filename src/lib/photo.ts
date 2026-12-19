@@ -262,27 +262,18 @@ export function loadPeakPhoto(peak: Summit): Promise<PeakPhoto | null> {
   return request;
 }
 
-/** Load a photo for a route: source media first, then the summit photo or a nearby Commons photo. */
+/** Load a photo that belongs to the route itself, or no photo when none exists. */
 export function loadRoutePhoto(trail: NearbyTrail, peak: Summit): Promise<PeakPhoto | null> {
   const key = `route:${peak.id}:${trail.id}`;
   const cached = routePhotoCache.get(key);
   if (cached) return cached;
   const request = (async () => {
-    if (trail.imageUrl) {
-      return {
-        url: trail.imageUrl,
-        sourceUrl: trail.imageSourceUrl ?? trail.url ?? '',
-        credit: trail.imageCredit ?? 'OpenBeta',
-      };
-    }
-    const peakPhoto = await loadPeakPhoto(peak);
-    if (peakPhoto) return { ...peakPhoto, caption: `Near ${peak.name}` };
-    const point = trail.nearest ?? trail.point;
-    if (point) {
-      const photo = await fetchCommonsGeosearchPhoto(point[1], point[0], peak.name);
-      if (photo) return { ...photo, caption: `Near ${peak.name}` };
-    }
-    return null;
+    if (!trail.imageUrl) return null;
+    return {
+      url: trail.imageUrl,
+      sourceUrl: trail.imageSourceUrl ?? trail.url ?? '',
+      credit: trail.imageCredit ?? 'Route source',
+    };
   })().catch(() => {
     routePhotoCache.delete(key);
     return null;

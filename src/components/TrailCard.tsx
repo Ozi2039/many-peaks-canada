@@ -62,6 +62,8 @@ export function TrailCard({ trail, peak, routeDetail, walking, saved, onToggleSa
 
   useEffect(() => {
     let alive = true;
+    setPhoto(null);
+    setPhotoFailed(false);
     loadRoutePhoto(trail, peak).then((next) => {
       if (alive) setPhoto(next);
     });
