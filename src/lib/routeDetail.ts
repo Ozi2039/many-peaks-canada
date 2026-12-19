@@ -8,7 +8,10 @@ const OVERPASS_TIMEOUT_MS = 14000;
 const SKI_AREA_RADIUS_M = 3500;
 const DESCENT_RADIUS_M = 2200;
 const MAX_DESCENTS = 12;
-const BOWL_RADIUS_KM = 0.38;
+const BOWL_MIN_RADIUS_KM = 0.08;
+const BOWL_MAX_RADIUS_KM = 0.18;
+const BOWL_RADIUS_RATIO = 0.04;
+const BOWL_COVERAGE_MIN = 0.6;
 
 export interface DescentSection {
   id: string;
@@ -195,40 +198,145 @@ function ringsFromAreaElement(element: OverpassElement): LonLat[][] {
   return [];
 }
 
-function circleRing(lon: number, lat: number, radiusKm: number): LonLat[] {
-  const cosLat = Math.cos((lat * Math.PI) / 180);
-  const dLat = radiusKm / 110.574;
-  const dLon = radiusKm / (111.32 * Math.max(0.2, cosLat));
-  const ring: LonLat[] = [];
-  for (let i = 0; i <= 20; i++) {
-    const angle = (i / 20) * Math.PI * 2;
-    ring.push([lon + Math.cos(angle) * dLon, lat + Math.sin(angle) * dLat]);
+type LocalPoint = [number, number];
+
+function unitVector(dx: number, dy: number): LocalPoint | null {
+  const length = Math.hypot(dx, dy);
+  if (length < 1e-9) return null;
+  return [dx / length, dy / length];
+}
+
+/** Build a clean, round-ended corridor around one straight-ish line run. */
+function bufferRun(points: LocalPoint[], radius: number): LocalPoint[] | null {
+  const count = points.length;
+  if (count < 2) return null;
+  const normals: LocalPoint[] = [];
+  for (let i = 0; i < count - 1; i++) {
+    const direction = unitVector(points[i + 1][0] - points[i][0], points[i + 1][1] - points[i][1]);
+    if (!direction) continue;
+    normals.push([-direction[1], direction[0]]);
   }
+  if (normals.length !== count - 1) return null;
+
+  const left: LocalPoint[] = [];
+  const right: LocalPoint[] = [];
+  for (let i = 0; i < count; i++) {
+    let nx: number;
+    let ny: number;
+    if (i === 0) {
+      [nx, ny] = normals[0];
+    } else if (i === count - 1) {
+      [nx, ny] = normals[normals.length - 1];
+    } else {
+      const previous = normals[i - 1];
+      const next = normals[i];
+      const sum = unitVector(previous[0] + next[0], previous[1] + next[1]);
+      if (!sum) {
+        [nx, ny] = next;
+      } else {
+        const denominator = Math.max(0.35, sum[0] * previous[0] + sum[1] * previous[1]);
+        nx = sum[0] / denominator;
+        ny = sum[1] / denominator;
+      }
+    }
+    left.push([points[i][0] + nx * radius, points[i][1] + ny * radius]);
+    right.push([points[i][0] - nx * radius, points[i][1] - ny * radius]);
+  }
+
+  const ring: LocalPoint[] = [...left];
+  const arcs = 6;
+  const endStart = Math.atan2(normals[normals.length - 1][1], normals[normals.length - 1][0]);
+  const endCenter = points[count - 1];
+  for (let step = 1; step < arcs; step++) {
+    const angle = endStart - (step / arcs) * Math.PI;
+    ring.push([endCenter[0] + Math.cos(angle) * radius, endCenter[1] + Math.sin(angle) * radius]);
+  }
+  ring.push(...right.reverse());
+  const startNormal = normals[0];
+  const startCenter = points[0];
+  const startRight = Math.atan2(-startNormal[1], -startNormal[0]);
+  for (let step = 1; step < arcs; step++) {
+    const angle = startRight - (step / arcs) * Math.PI;
+    ring.push([startCenter[0] + Math.cos(angle) * radius, startCenter[1] + Math.sin(angle) * radius]);
+  }
+  ring.push([ring[0][0], ring[0][1]]);
   return ring;
 }
 
-/** Make a bowl-shaped corridor around a ski route line. */
-function bufferLine(line: LonLat[], radiusKm: number): LonLat[] | null {
-  if (line.length < 2) return null;
-  const lat0 = line.reduce((sum, point) => sum + point[1], 0) / line.length;
-  const cosLat = Math.max(0.2, Math.cos((lat0 * Math.PI) / 180));
-  const left: LonLat[] = [];
-  const right: LonLat[] = [];
-  for (let i = 0; i < line.length; i++) {
-    const prev = line[Math.max(0, i - 1)];
-    const next = line[Math.min(line.length - 1, i + 1)];
-    const dx = (next[0] - prev[0]) * cosLat;
-    const dy = next[1] - prev[1];
-    const len = Math.hypot(dx, dy);
-    const nx = len > 1e-9 ? -dy / len : 0;
-    const ny = len > 1e-9 ? dx / len : 1;
-    const offsetLat = (ny * radiusKm) / 110.574;
-    const offsetLon = (nx * radiusKm) / (111.32 * cosLat);
-    left.push([line[i][0] + offsetLon, line[i][1] + offsetLat]);
-    right.push([line[i][0] - offsetLon, line[i][1] - offsetLat]);
+/** Make a fitted corridor around a ski route line. Sharp turns split the corridor. */
+function bufferLine(line: LonLat[], radiusKm: number): LonLat[][] {
+  if (line.length < 2) return [];
+  const cleaned: LonLat[] = [];
+  for (const point of line) {
+    const previous = cleaned[cleaned.length - 1];
+    if (!previous || Math.abs(point[0] - previous[0]) > 1e-9 || Math.abs(point[1] - previous[1]) > 1e-9) {
+      cleaned.push(point);
+    }
   }
-  const ring = [...left, ...right.reverse(), left[0]];
-  return closeRing(ring);
+  if (cleaned.length < 2) return [];
+
+  const lat0 = cleaned.reduce((sum, point) => sum + point[1], 0) / cleaned.length;
+  const lon0 = cleaned.reduce((sum, point) => sum + point[0], 0) / cleaned.length;
+  const cosLat = Math.max(0.2, Math.cos((lat0 * Math.PI) / 180));
+  const metresPerLon = 111320 * cosLat;
+  const metresPerLat = 110574;
+  const local: LocalPoint[] = cleaned.map(([lon, lat]) => [
+    (lon - lon0) * metresPerLon,
+    (lat - lat0) * metresPerLat,
+  ]);
+  const radius = radiusKm * 1000;
+
+  const runs: LocalPoint[][] = [];
+  let current: LocalPoint[] = [local[0]];
+  for (let i = 1; i < local.length - 1; i++) {
+    const previous = local[i - 1];
+    const point = local[i];
+    const next = local[i + 1];
+    const incoming = unitVector(point[0] - previous[0], point[1] - previous[1]);
+    const outgoing = unitVector(next[0] - point[0], next[1] - point[1]);
+    const sharpTurn =
+      incoming && outgoing && incoming[0] * outgoing[0] + incoming[1] * outgoing[1] < -0.35;
+    if (sharpTurn) {
+      current.push(point);
+      runs.push(current);
+      current = [point];
+    } else {
+      current.push(point);
+    }
+  }
+  current.push(local[local.length - 1]);
+  runs.push(current);
+
+  const rings: LonLat[][] = [];
+  for (const run of runs) {
+    const ring = bufferRun(run, radius);
+    if (!ring) continue;
+    const lonLatRing = ring.map(
+      ([x, y]) => [lon0 + x / metresPerLon, lat0 + y / metresPerLat] as LonLat,
+    );
+    const closed = closeRing(lonLatRing);
+    if (closed) rings.push(closed);
+  }
+  return rings;
+}
+
+function sampleLinePoints(lines: LonLat[][], limit = 80): LonLat[] {
+  const points = lines.flat();
+  if (points.length <= limit) return points;
+  const sampled: LonLat[] = [];
+  for (let i = 0; i < limit; i++) {
+    sampled.push(points[Math.round((i * (points.length - 1)) / (limit - 1))]);
+  }
+  return sampled;
+}
+
+function coverageInRings(rings: LonLat[][], points: LonLat[]): number {
+  if (!points.length) return 0;
+  let inside = 0;
+  for (const [lon, lat] of points) {
+    if (rings.some((ring) => ringContains(ring, lon, lat))) inside++;
+  }
+  return inside / points.length;
 }
 
 function normalizeGrade(value: string | undefined): string | null {
@@ -302,12 +410,16 @@ async function requestRouteDetail(route: IndexedRoute): Promise<RouteDetail> {
 
   if (route.activity !== 'ski') return detail;
 
-  // Find the ski area (bowl) that contains or sits closest to the route.
+  // Use a real OSM ski-area polygon only when it covers the route geometry.
+  // Otherwise fit a narrow corridor around the actual route line, or omit it.
+  const referencePoints = lines.length
+    ? sampleLinePoints(lines)
+    : [[route.lon, route.lat] as LonLat];
   const areaCandidates: Array<{
     name: string | null;
     rings: LonLat[][];
-    contains: boolean;
-    distance: number;
+    coverage: number;
+    areaKm2: number;
   }> = [];
   for (const el of elements) {
     const elTags = el.tags ?? {};
@@ -318,35 +430,42 @@ async function requestRouteDetail(route: IndexedRoute): Promise<RouteDetail> {
     if (!isSkiArea) continue;
     const rings = ringsFromAreaElement(el);
     if (!rings.length) continue;
-    const minDist = rings.reduce((best, ring) => {
-      if (ringContains(ring, route.lon, route.lat)) return 0;
-      return Math.min(
-        best,
-        Math.min(...ring.map(([x, y]) => haversineKm(route.lat, route.lon, y, x))),
-      );
-    }, Infinity);
-    if (minDist > 3.5) continue;
+    const coverage = coverageInRings(rings, referencePoints);
+    const pointInside = rings.some((ring) => ringContains(ring, route.lon, route.lat));
+    const acceptable = lines.length ? coverage >= BOWL_COVERAGE_MIN : pointInside;
+    if (!acceptable) continue;
+    let areaKm2 = 0;
+    for (const ring of rings) {
+      let sum = 0;
+      for (let i = 0; i < ring.length; i++) {
+        const [x1, y1] = ring[i];
+        const [x2, y2] = ring[(i + 1) % ring.length];
+        sum += x1 * y2 - x2 * y1;
+      }
+      areaKm2 += Math.abs(sum) / 2 * 111.32 * 111.32 * Math.max(0.2, Math.cos((route.lat * Math.PI) / 180));
+    }
     areaCandidates.push({
       name: (elTags.name ?? elTags['name:en'] ?? '').trim() || null,
       rings,
-      contains: ringContains(rings[0], route.lon, route.lat),
-      distance: minDist,
+      coverage,
+      areaKm2,
     });
   }
-  areaCandidates.sort((a, b) => Number(b.contains) - Number(a.contains) || a.distance - b.distance);
+  areaCandidates.sort((a, b) => b.coverage - a.coverage || a.areaKm2 - b.areaKm2);
   if (areaCandidates.length) {
     detail.areaName = areaCandidates[0].name;
     detail.areaKind = 'ski-area';
     detail.areaRings = areaCandidates[0].rings;
-  } else {
-    // Backcountry routes have no ski-area polygon: shade a bowl corridor around the route.
-    detail.areaKind = 'bowl';
-    if (lines.length) {
-      detail.areaRings = lines
-        .map((line) => bufferLine(line, BOWL_RADIUS_KM))
-        .filter((ring): ring is LonLat[] => !!ring);
-    } else {
-      detail.areaRings = [circleRing(route.lon, route.lat, BOWL_RADIUS_KM)];
+  } else if (lines.length) {
+    const routeLengthKm = linesLengthKm(lines);
+    const radiusKm = Math.min(
+      BOWL_MAX_RADIUS_KM,
+      Math.max(BOWL_MIN_RADIUS_KM, routeLengthKm * BOWL_RADIUS_RATIO),
+    );
+    const rings = lines.flatMap((line) => bufferLine(line, radiusKm));
+    if (rings.length) {
+      detail.areaKind = 'bowl';
+      detail.areaRings = rings;
     }
   }
 

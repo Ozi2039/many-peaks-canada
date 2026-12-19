@@ -391,15 +391,19 @@ export function TrailCard({ trail, peak, routeDetail, walking, saved, onToggleSa
         )}
       </section>
 
-      {isSki && routeDetail?.areaKind && (
+      {isSki &&
+        routeDetail &&
+        (routeDetail.areaKind || routeDetail.descentSections.length > 0 || routeDetail.oneWayDescent) && (
         <section className="ski-detail" aria-label={`${t('trail.skiTerrain')} · ${t('trail.descentSections')}`}>
           <div className="ski-detail-head">
             <h3>{t('trail.skiTerrain')}</h3>
-            <span>{routeDetail.areaKind === 'ski-area' ? t('trail.skiArea') : t('trail.bowl')}</span>
+            {routeDetail.areaKind && (
+              <span>{routeDetail.areaKind === 'ski-area' ? t('trail.skiArea') : t('trail.bowl')}</span>
+            )}
           </div>
-          <p className="ski-detail-area">
-            {routeDetail.areaName ?? t('trail.bowlFallback')}
-          </p>
+          {routeDetail.areaKind && (
+            <p className="ski-detail-area">{routeDetail.areaName ?? t('trail.bowlFallback')}</p>
+          )}
           {routeDetail.oneWayDescent && <p className="ski-detail-note">{t('trail.oneWayDescent')}</p>}
           <div className="ski-detail-head ski-detail-head-second">
             <h3>{t('trail.descentSections')}</h3>
