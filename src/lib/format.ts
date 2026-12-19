@@ -1,10 +1,7 @@
-export const MIN_ELEVATION = 0;
-
 /** Placeholder summit names such as "Unnamed peak 52" count as unnamed. */
 export function isUnnamedPeak(name: string): boolean {
   return name === 'Unnamed summit' || /^Unnamed peak \d+$/.test(name);
 }
-export const MAX_ELEVATION = 5959; // Mount Logan
 
 export function fmtInt(n: number): string {
   return Math.round(n).toLocaleString('en-US');
@@ -56,10 +53,6 @@ export function fmtTrailDistance(km: number): string {
   if (km < 1) return `${Math.max(10, Math.round((km * 1000) / 10) * 10)} m`;
   if (km < 10) return `${km.toFixed(1)} km`;
   return `${fmtInt(km)} km`;
-}
-
-export function elevationPct(ele: number): number {
-  return Math.max(0, Math.min(1, (ele - MIN_ELEVATION) / (MAX_ELEVATION - MIN_ELEVATION)));
 }
 
 export function wikipediaUrl(tag: string | null): string | null {

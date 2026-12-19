@@ -20,14 +20,11 @@ import { fmtDaylight, fmtSunTime, getSunTimes } from '../lib/sun';
 import { estimateTrailMinutes, fmtTrailTime, trailLevel } from '../lib/trailInfo';
 import type { NearbyTrail, RouteActivity, Summit, TrailStatus } from '../types';
 import {
-  elevationPct,
   fmtCoord,
   fmtDistance,
   fmtInt,
   fmtTrailDistance,
-  MAX_ELEVATION,
   metersToFeet,
-  MIN_ELEVATION,
   wikipediaUrl,
 } from '../lib/format';
 import { peakColors, ROUTE_ACTIVITY_LABELS } from '../map/mapStyle';
@@ -66,8 +63,6 @@ function routeRowMeta(trail: NearbyTrail): string {
 interface DetailCardProps {
   theme: Theme;
   peak: Summit;
-  rank: number;
-  total: number;
   nearby: NearbySummit[];
   orbit: boolean;
   trails: NearbyTrail[];
@@ -99,8 +94,6 @@ function colorFor(ele: number, theme: Theme): string {
 export function DetailCard({
   theme,
   peak,
-  rank,
-  total,
   nearby,
   orbit,
   trails,
@@ -174,7 +167,6 @@ export function DetailCard({
     activityCounts.set(trail.activity, (activityCounts.get(trail.activity) ?? 0) + 1);
   }
   const activityCount = (value: RouteActivity | 'all') => activityCounts.get(value) ?? 0;
-  const pct = elevationPct(peak.ele);
   const place = peak.region ? `${peak.region}, ${peak.country}` : peak.country;
   const wiki = wikipediaUrl(peak.wikipedia);
   const osm = peak.osmId ? `https://www.openstreetmap.org/node/${peak.osmId}` : null;
@@ -249,23 +241,6 @@ export function DetailCard({
         <span className="detail-elev-num">{fmtInt(peak.ele)}</span>
         <span className="detail-elev-unit">m</span>
         <span className="detail-elev-feet">{fmtInt(feet)} ft</span>
-      </div>
-
-      <div className="elev-band">
-        <div className="elev-band-head">
-          <span>Elevation band</span>
-          <span className="mono">
-            #{fmtInt(rank)} of {fmtInt(total)}
-          </span>
-        </div>
-        <div className="elev-track" aria-hidden="true">
-          <span className="elev-fill" style={{ width: `${Math.max(3, pct * 100)}%` }} />
-          <span className="elev-marker" style={{ left: `${pct * 100}%` }} />
-        </div>
-        <div className="elev-scale" aria-hidden="true">
-          <span>{MIN_ELEVATION > 0 ? `${fmtInt(MIN_ELEVATION)} m` : 'Sea level'}</span>
-          <span>Mount Logan · {fmtInt(MAX_ELEVATION)} m</span>
-        </div>
       </div>
 
       <div className="sun-strip" aria-label="Sunrise and sunset today in your local time" title="Sunrise and sunset today in your local time">

@@ -2185,64 +2185,6 @@ a {
   white-space: nowrap;
 }
 
-.elev-band {
-  margin-top: 12px;
-}
-
-.elev-band-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8px;
-  color: var(--muted);
-  font-family: var(--sans);
-  font-size: 9px;
-  font-weight: 550;
-  letter-spacing: 0.01em;
-}
-
-.elev-band-head .mono {
-  color: var(--ink-soft);
-  font-size: 9px;
-  letter-spacing: 0.01em;
-}
-
-.elev-track {
-  position: relative;
-  height: 5px;
-  background: rgba(var(--ink-rgb), 0.09);
-  border-radius: 99px;
-}
-
-.elev-fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  background: linear-gradient(90deg, #c98b60 0%, #d4572b 44%, #ad381b 76%, #3f1d15 100%);
-  border-radius: 99px;
-}
-
-.elev-marker {
-  position: absolute;
-  top: 50%;
-  width: 11px;
-  height: 11px;
-  background: var(--paper-bright);
-  border: 2px solid var(--ink);
-  border-radius: 50%;
-  box-shadow: 0 2px 5px rgba(20, 18, 14, 0.28);
-  transform: translate(-50%, -50%);
-}
-
-.elev-scale {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 7px;
-  color: var(--muted);
-  font-family: var(--sans);
-  font-size: 8.5px;
-  letter-spacing: 0.01em;
-}
-
 .sun-strip {
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
@@ -3054,10 +2996,6 @@ a {
 
   .detail-elev-num {
     font-size: 44px;
-  }
-
-  .elev-band {
-    margin-top: 9px;
   }
 
   .detail-facts {
@@ -3899,10 +3837,6 @@ a {
 [data-theme="dark"] .trails-tool.is-active:hover,
 [data-theme="dark"] .route-filter-btn.is-active:hover {
   background: #d8d3c7;
-}
-
-[data-theme="dark"] .elev-fill {
-  background: linear-gradient(90deg, #e3b98e 0%, #ef7546 44%, #f04e2a 76%, #ffc9ad 100%);
 }
 
 @media (prefers-reduced-motion: reduce) {

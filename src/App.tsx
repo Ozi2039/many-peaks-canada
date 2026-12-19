@@ -23,7 +23,6 @@ const PAGE_SIZE = 60;
 interface Atlas {
   peaks: Summit[];
   byId: Map<string, Summit>;
-  rank: Map<string, number>;
   searchIndex: string[];
   foldedNames: string[];
   namedCount: number;
@@ -36,7 +35,6 @@ interface Atlas {
 /* Pre-computed lookups and indices over the full atlas. */
 function buildAtlas(peaks: Summit[]): Atlas {
   const byId = new Map<string, Summit>();
-  const rank = new Map<string, number>();
   const searchIndex = new Array<string>(peaks.length);
   const foldedNames = new Array<string>(peaks.length);
   const counts = new Map<string, number>();
@@ -45,7 +43,6 @@ function buildAtlas(peaks: Summit[]): Atlas {
   for (let i = 0; i < peaks.length; i++) {
     const p = peaks[i];
     byId.set(p.id, p);
-    rank.set(p.id, i + 1);
     foldedNames[i] = foldText(p.name);
     searchIndex[i] = foldText(
       [p.name, p.region ?? '', p.country, p.range ?? '', isUnnamedPeak(p.name) ? 'unnamed' : ''].join(' '),
@@ -61,7 +58,6 @@ function buildAtlas(peaks: Summit[]): Atlas {
   return {
     peaks,
     byId,
-    rank,
     searchIndex,
     foldedNames,
     namedCount,
@@ -174,7 +170,6 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   const {
     peaks: ALL_PEAKS,
     byId: PEAK_BY_ID,
-    rank: PEAK_RANK,
     searchIndex: SEARCH_INDEX,
     foldedNames: FOLDED_NAMES,
     namedCount: NAMED_COUNT,
@@ -349,7 +344,6 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   }, [filteredSummits, includeUnnamed, ALL_PEAKS, NAMED_PEAKS, savedOnly]);
 
   const selected = selectedId ? (PEAK_BY_ID.get(selectedId) ?? null) : null;
-  const selectedRank = selected ? (PEAK_RANK.get(selected.id) ?? 0) : 0;
   const selectedTrail = selectedTrailId ? (trails.find((trail) => trail.id === selectedTrailId) ?? null) : null;
   const selectedIndexedTrail = useMemo(
     () => (selectedIndexedRoute ? indexedRouteToTrail(selectedIndexedRoute) : null),
@@ -940,8 +934,6 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
             key={selected.id}
             theme={theme}
             peak={selected}
-            rank={selectedRank}
-            total={ALL_PEAKS.length}
             nearby={nearby}
             orbit={orbit}
             trails={trails}
