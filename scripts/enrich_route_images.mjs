@@ -210,6 +210,8 @@ async function processRoute(route) {
     mpUrl = match.url;
   }
   stats.matched++;
+  // Keep the specific Mountain Project route page, even when no photo exists.
+  if (/^https?:\/\/(www\.)?mountainproject\.com\/route\/\d+/i.test(mpUrl)) route.mountainProjectUrl = mpUrl;
   let image;
   try {
     image = await fetchPageImage(mpUrl);

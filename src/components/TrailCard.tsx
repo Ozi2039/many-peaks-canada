@@ -96,8 +96,9 @@ export function TrailCard({ trail, peak, routeDetail, walking, saved, onToggleSa
   const linkLabel = trail.source === 'openbeta' ? 'OpenBeta' : 'OpenStreetMap';
   const osmUrl = trail.url ?? (trail.wayIds[0] ? `https://www.openstreetmap.org/way/${trail.wayIds[0]}` : null);
   const mpUrl =
-    trail.mountainProjectUrl ??
-    (trail.gradeSourceUrl && /mountainproject\.com/i.test(trail.gradeSourceUrl) ? trail.gradeSourceUrl : null);
+    [trail.mountainProjectUrl, trail.gradeSourceUrl, trail.imageSourceUrl].find((url) =>
+      /^https?:\/\/(www\.)?mountainproject\.com\/route\/\d+/i.test(url ?? ''),
+    ) ?? null;
   const surface = trail.surface ? sentence(surfaceLabel(trail.surface, lang)) : '—';
   const accessParts = [
     trail.access ? sentence(accessValueLabel(trail.access, lang)) : null,
