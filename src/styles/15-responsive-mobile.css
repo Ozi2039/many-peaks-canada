@@ -241,7 +241,8 @@
     border-radius: 12px;
   }
 
-  .select-wrap select {
+  .select-wrap select,
+  .select-wrap.select-menu .select-menu-trigger {
     padding: 0 30px 0 12px;
     font-size: 13px;
   }
@@ -606,6 +607,11 @@
     min-height: 44px;
     padding: 10px 12px;
     font-size: 13px;
+  }
+
+  .select-menu-group-label {
+    padding: 9px 12px 5px;
+    font-size: 11px;
   }
 
   .map-route-filter-icon {
@@ -996,7 +1002,8 @@
 }
 
 @media (max-width: 380px) {
-  .select-wrap select {
+  .select-wrap select,
+  .select-wrap.select-menu .select-menu-trigger {
     padding-right: 28px;
     padding-left: 10px;
     font-size: 12px;

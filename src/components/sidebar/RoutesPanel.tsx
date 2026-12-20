@@ -8,6 +8,7 @@ import { ROUTE_COLORS } from '../../map/mapStyle';
 import { levelLabel, useI18n } from '../../lib/i18n';
 import type { RouteGradeOption } from './types';
 import { routeMeta } from './sidebarMeta';
+import { SelectMenu, type SelectMenuGroup, type SelectMenuOption } from '../SelectMenu';
 
 const ROUTE_OPTIONS: Array<{ value: RouteActivity | 'all'; key: string }> = [
   { value: 'all', key: 'all' },
@@ -107,6 +108,34 @@ export function RoutesPanel({
     if (last && last.label === option.group) last.options.push(option);
     else gradeGroups.push({ label: option.group, options: [option] });
   }
+  const routeRegionOptions: SelectMenuOption[] = [
+    { value: 'all', label: t('filter.allRegions') },
+    ...routeRegions.map((name) => ({ value: name, label: name })),
+  ];
+  const gradeMenuGroups: SelectMenuGroup[] = [
+    { options: [{ value: 'all', label: t('routes.grade.all') }] },
+    ...(routeActivity === 'all'
+      ? gradeGroups.map((group) => ({
+          label: t(GRADE_GROUP_KEYS[group.label] ?? group.label),
+          options: group.options.map((option) => ({
+            value: option.value,
+            label: `${option.label === 'No grade listed' ? t('grade.noGrade') : option.group === 'Ski' ? levelLabel(option.label, lang) : option.label} (${option.count})`,
+          })),
+        }))
+      : gradeGroups.map((group) => ({
+          options: group.options.map((option) => ({
+            value: option.value,
+            label: `${option.label === 'No grade listed' ? t('grade.noGrade') : option.label} (${option.count})`,
+          })),
+        }))),
+  ];
+  const styleOptions: SelectMenuOption[] = [
+    { value: 'all', label: t('routes.style.all') },
+    ...routeStyleOptions.map((option) => ({
+      value: option.value,
+      label: `${t(`routes.style.${option.key}`)} (${fmtInt(option.count)})`,
+    })),
+  ];
 
   return (
     <>
@@ -163,72 +192,37 @@ export function RoutesPanel({
       {(routeRegions.length > 0 || routeGradeOptions.length > 0 || routeStyleOptions.length > 0) && (
         <div className="filters filters-routes">
           {routeRegions.length > 0 && (
-            <label className="select-wrap country-select" title={t('routes.region.title')}>
-              <select
-                value={routeRegion}
-                onChange={(event) => onRouteRegionChange(event.target.value)}
-                aria-label={t('routes.region.title')}
-              >
-                <option value="all">{t('filter.allRegions')}</option>
-                {routeRegions.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown size={12} className="select-chevron" aria-hidden="true" />
-            </label>
+            <SelectMenu
+              variant="sidebar"
+              className="country-select"
+              value={routeRegion}
+              options={routeRegionOptions}
+              onChange={onRouteRegionChange}
+              ariaLabel={t('routes.region.title')}
+              title={t('routes.region.title')}
+            />
           )}
           {routeGradeOptions.length > 0 && (
-            <label className="select-wrap country-select" title={t('routes.grade.title')}>
-              <select
-                value={routeGrade}
-                onChange={(event) => onRouteGradeChange(event.target.value)}
-                aria-label={t('routes.grade.title')}
-              >
-                <option value="all">{t('routes.grade.all')}</option>
-                {gradeGroups.map((group) =>
-                  routeActivity === 'all' ? (
-                    <optgroup key={group.label} label={t(GRADE_GROUP_KEYS[group.label] ?? group.label)}>
-                      {group.options.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label === 'No grade listed'
-                            ? t('grade.noGrade')
-                            : option.group === 'Ski'
-                              ? levelLabel(option.label, lang)
-                              : option.label}{' '}
-                          ({option.count})
-                        </option>
-                      ))}
-                    </optgroup>
-                  ) : (
-                    group.options.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label === 'No grade listed' ? t('grade.noGrade') : option.label} ({option.count})
-                      </option>
-                    ))
-                  ),
-                )}
-              </select>
-              <ChevronDown size={12} className="select-chevron" aria-hidden="true" />
-            </label>
+            <SelectMenu
+              variant="sidebar"
+              className="country-select"
+              value={routeGrade}
+              groups={gradeMenuGroups}
+              onChange={onRouteGradeChange}
+              ariaLabel={t('routes.grade.title')}
+              title={t('routes.grade.title')}
+            />
           )}
           {routeStyleOptions.length > 0 && (
-            <label className="select-wrap style-select" title={t('routes.style.title')}>
-              <select
-                value={routeStyle}
-                onChange={(event) => onRouteStyleChange(event.target.value)}
-                aria-label={t('routes.style.title')}
-              >
-                <option value="all">{t('routes.style.all')}</option>
-                {routeStyleOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {t(`routes.style.${option.key}`)} ({fmtInt(option.count)})
-                  </option>
-                ))}
-              </select>
-              <ChevronDown size={12} className="select-chevron" aria-hidden="true" />
-            </label>
+            <SelectMenu
+              variant="sidebar"
+              className="style-select"
+              value={routeStyle}
+              options={styleOptions}
+              onChange={onRouteStyleChange}
+              ariaLabel={t('routes.style.title')}
+              title={t('routes.style.title')}
+            />
           )}
         </div>
       )}

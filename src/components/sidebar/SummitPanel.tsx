@@ -5,6 +5,7 @@ import { fmtDistance, fmtInt, haversineKm, isUnnamedPeak } from '../../lib/forma
 import { useI18n } from '../../lib/i18n';
 import type { RegionCount } from './types';
 import { rowLocation } from './sidebarMeta';
+import { SelectMenu, type SelectMenuOption } from '../SelectMenu';
 
 interface SummitPanelProps {
   totalCount: number;
@@ -102,6 +103,25 @@ export function SummitPanel({
   const noNamedButUnnamed = filteredAllCount > 0 && filteredNamedCount === 0 && !includeUnnamed;
   const noSaved = savedOnly && savedCount === 0;
   const noSavedMatch = savedOnly && savedCount > 0 && listPeaks.length === 0;
+  const regionOptions: SelectMenuOption[] = [
+    { value: 'all', label: t('filter.allRegions') },
+    ...regions.map((item) => ({ value: item.name, label: item.name })),
+  ];
+  const bandOptions: SelectMenuOption[] = [
+    { value: 'all', label: t('filter.allHeights') },
+    { value: 'under1000', label: t('band.under1000') },
+    { value: '1000', label: t('band.1000') },
+    { value: '2000', label: t('band.2000') },
+    { value: '3000', label: t('band.3000') },
+    { value: '4000', label: t('band.4000') },
+    { value: '5000', label: t('band.5000') },
+  ];
+  const sortOptions: SelectMenuOption[] = [
+    ...(nearMe ? [{ value: 'near', label: t('sort.nearest') }] : []),
+    { value: 'high', label: t('sort.high') },
+    { value: 'low', label: t('sort.low') },
+    { value: 'az', label: t('sort.az') },
+  ];
 
   return (
     <>
@@ -162,44 +182,33 @@ export function SummitPanel({
       </form>
 
       <div className="filters filters-summit">
-        <label className="select-wrap country-select" title={t('filter.region.title')}>
-          <select value={region} onChange={(event) => onRegionChange(event.target.value)} aria-label={t('filter.region.title')}>
-            <option value="all">{t('filter.allRegions')}</option>
-            {regions.map((item) => (
-              <option key={item.name} value={item.name}>
-                {item.name}
-              </option>
-            ))}
-          </select>
-          <ChevronDown size={12} className="select-chevron" aria-hidden="true" />
-        </label>
-
-        <label className="select-wrap height-select" title={t('filter.band.title')}>
-          <select
-            value={band}
-            onChange={(event) => onBandChange(event.target.value as ElevationBand)}
-            aria-label={t('filter.band.title')}
-          >
-            <option value="all">{t('filter.allHeights')}</option>
-            <option value="under1000">{t('band.under1000')}</option>
-            <option value="1000">{t('band.1000')}</option>
-            <option value="2000">{t('band.2000')}</option>
-            <option value="3000">{t('band.3000')}</option>
-            <option value="4000">{t('band.4000')}</option>
-            <option value="5000">{t('band.5000')}</option>
-          </select>
-          <ChevronDown size={12} className="select-chevron" aria-hidden="true" />
-        </label>
-
-        <label className="select-wrap sort-select" title={t('sort.title')}>
-          <select value={sort} onChange={(event) => onSortChange(event.target.value as SortMode)} aria-label={t('sort.title')}>
-            {nearMe && <option value="near">{t('sort.nearest')}</option>}
-            <option value="high">{t('sort.high')}</option>
-            <option value="low">{t('sort.low')}</option>
-            <option value="az">{t('sort.az')}</option>
-          </select>
-          <ChevronDown size={12} className="select-chevron" aria-hidden="true" />
-        </label>
+        <SelectMenu
+          variant="sidebar"
+          className="country-select"
+          value={region}
+          options={regionOptions}
+          onChange={onRegionChange}
+          ariaLabel={t('filter.region.title')}
+          title={t('filter.region.title')}
+        />
+        <SelectMenu
+          variant="sidebar"
+          className="height-select"
+          value={band}
+          options={bandOptions}
+          onChange={(value) => onBandChange(value as ElevationBand)}
+          ariaLabel={t('filter.band.title')}
+          title={t('filter.band.title')}
+        />
+        <SelectMenu
+          variant="sidebar"
+          className="sort-select"
+          value={sort}
+          options={sortOptions}
+          onChange={(value) => onSortChange(value as SortMode)}
+          ariaLabel={t('sort.title')}
+          title={t('sort.title')}
+        />
       </div>
 
       <div className="quick-row">

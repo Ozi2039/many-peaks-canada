@@ -255,7 +255,8 @@
     margin: 8px 18px 2px;
   }
 
-  .select-wrap select {
+  .select-wrap select,
+  .select-wrap.select-menu .select-menu-trigger {
     padding-right: 14px;
     padding-left: 4px;
     font-size: 9.5px;

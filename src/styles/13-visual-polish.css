@@ -177,7 +177,8 @@ body {
   border-color: var(--line-strong);
 }
 
-.select-wrap select {
+.select-wrap select,
+.select-wrap.select-menu .select-menu-trigger {
   font-size: 10.5px;
   font-weight: 550;
 }
