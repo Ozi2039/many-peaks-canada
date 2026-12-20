@@ -7,6 +7,12 @@ import App from './App';
 import { applyTheme, readTheme } from './lib/theme';
 import { I18nProvider } from './lib/i18n';
 
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {});
+  });
+}
+
 applyTheme(readTheme());
 createRoot(document.getElementById('root')!).render(
   <I18nProvider>
