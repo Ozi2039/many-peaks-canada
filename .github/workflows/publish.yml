@@ -3,7 +3,7 @@ name: Publish site
 on:
   push:
     branches:
-      - freebuff/56f072f0441bfa86628aeb9f
+      - source
   workflow_dispatch:
 
 permissions:
@@ -26,7 +26,7 @@ jobs:
       - name: Check out app source
         uses: actions/checkout@v4
         with:
-          ref: freebuff/56f072f0441bfa86628aeb9f
+          ref: source
           path: _source
 
       - name: Set up Node
