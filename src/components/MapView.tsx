@@ -16,8 +16,6 @@ import {
   Menu,
   Minus,
   Plus,
-  RotateCcw,
-  RotateCw,
   Route as RouteIcon,
   Satellite,
 } from 'lucide-react';
@@ -1474,27 +1472,26 @@ function MapViewComponent({
     };
   }, [orbit, selected, loaded]);
 
-  /* Touch screens get buttons for tilt and rotation. Two-finger gestures stay
+  /* Touch screens get double-arrow buttons for tilt. Two-finger gestures stay
      on, but they are hard to start on a phone. */
-  const cameraHoldRef = useRef<{ delay: number; repeat: number } | null>(null);
-  const stopCameraHold = useCallback(() => {
-    if (!cameraHoldRef.current) return;
-    window.clearTimeout(cameraHoldRef.current.delay);
-    window.clearInterval(cameraHoldRef.current.repeat);
-    cameraHoldRef.current = null;
+  const tiltHoldRef = useRef<{ delay: number; repeat: number } | null>(null);
+  const stopTiltHold = useCallback(() => {
+    if (!tiltHoldRef.current) return;
+    window.clearTimeout(tiltHoldRef.current.delay);
+    window.clearInterval(tiltHoldRef.current.repeat);
+    tiltHoldRef.current = null;
   }, []);
-  useEffect(() => stopCameraHold, [stopCameraHold]);
+  useEffect(() => stopTiltHold, [stopTiltHold]);
 
-  const easeCamera = useCallback(
-    (delta: { pitch?: number; bearing?: number }) => {
+  const tiltBy = useCallback(
+    (delta: number) => {
       const map = mapRef.current;
       if (!map) return;
       if (orbitRef.current) onOrbitChangeRef.current(false);
       setHintVisible(false);
       clearHover();
       map.easeTo({
-        pitch: delta.pitch != null ? Math.max(0, Math.min(78, map.getPitch() + delta.pitch)) : map.getPitch(),
-        bearing: delta.bearing != null ? map.getBearing() + delta.bearing : map.getBearing(),
+        pitch: Math.max(0, Math.min(78, map.getPitch() + delta)),
         duration: 180,
         essential: true,
       });
@@ -1502,23 +1499,22 @@ function MapViewComponent({
     [clearHover],
   );
 
-  const startCameraHold =
-    (delta: { pitch?: number; bearing?: number }) => (event: ReactPointerEvent<HTMLButtonElement>) => {
-      if (event.pointerType === 'mouse' && event.button !== 0) return;
-      event.preventDefault();
-      try {
-        event.currentTarget.setPointerCapture(event.pointerId);
-      } catch {
-        // Pointer capture is optional; the tap still works without it.
-      }
-      stopCameraHold();
-      easeCamera(delta);
-      const delay = window.setTimeout(() => {
-        const repeat = window.setInterval(() => easeCamera(delta), 160);
-        if (cameraHoldRef.current) cameraHoldRef.current.repeat = repeat;
-      }, 320);
-      cameraHoldRef.current = { delay, repeat: 0 };
-    };
+  const startTiltHold = (delta: number) => (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    event.preventDefault();
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // Pointer capture is optional; the tap still works without it.
+    }
+    stopTiltHold();
+    tiltBy(delta);
+    const delay = window.setTimeout(() => {
+      const repeat = window.setInterval(() => tiltBy(delta), 160);
+      if (tiltHoldRef.current) tiltHoldRef.current.repeat = repeat;
+    }, 320);
+    tiltHoldRef.current = { delay, repeat: 0 };
+  };
 
   const resetNorth = () => {
     if (orbit) onOrbitChange(false);
@@ -1723,47 +1719,33 @@ function MapViewComponent({
               <Gauge size={16} />
             </button>
             <span className="controls-divider" />
-            <button type="button" onClick={() => zoomBy(1)} title={t('map.zoomIn')} aria-label={t('map.zoomIn')}>
+            <button
+              type="button"
+              className="map-zoom-control"
+              onClick={() => zoomBy(1)}
+              title={t('map.zoomIn')}
+              aria-label={t('map.zoomIn')}
+            >
               <Plus size={17} />
             </button>
-            <button type="button" onClick={() => zoomBy(-1)} title={t('map.zoomOut')} aria-label={t('map.zoomOut')}>
+            <button
+              type="button"
+              className="map-zoom-control"
+              onClick={() => zoomBy(-1)}
+              title={t('map.zoomOut')}
+              aria-label={t('map.zoomOut')}
+            >
               <Minus size={17} />
-            </button>
-            <button
-              type="button"
-              className="map-camera-control"
-              onPointerDown={startCameraHold({ bearing: -20 })}
-              onPointerUp={stopCameraHold}
-              onPointerCancel={stopCameraHold}
-              onLostPointerCapture={stopCameraHold}
-              onContextMenu={(event) => event.preventDefault()}
-              title={t('map.rotateLeft')}
-              aria-label={t('map.rotateLeft')}
-            >
-              <RotateCcw size={16} />
-            </button>
-            <button
-              type="button"
-              className="map-camera-control"
-              onPointerDown={startCameraHold({ bearing: 20 })}
-              onPointerUp={stopCameraHold}
-              onPointerCancel={stopCameraHold}
-              onLostPointerCapture={stopCameraHold}
-              onContextMenu={(event) => event.preventDefault()}
-              title={t('map.rotateRight')}
-              aria-label={t('map.rotateRight')}
-            >
-              <RotateCw size={16} />
             </button>
             {is3D && profile.terrain && (
               <>
                 <button
                   type="button"
                   className="map-camera-control"
-                  onPointerDown={startCameraHold({ pitch: 9 })}
-                  onPointerUp={stopCameraHold}
-                  onPointerCancel={stopCameraHold}
-                  onLostPointerCapture={stopCameraHold}
+                  onPointerDown={startTiltHold(9)}
+                  onPointerUp={stopTiltHold}
+                  onPointerCancel={stopTiltHold}
+                  onLostPointerCapture={stopTiltHold}
                   onContextMenu={(event) => event.preventDefault()}
                   title={t('map.tiltUp')}
                   aria-label={t('map.tiltUp')}
@@ -1773,10 +1755,10 @@ function MapViewComponent({
                 <button
                   type="button"
                   className="map-camera-control"
-                  onPointerDown={startCameraHold({ pitch: -9 })}
-                  onPointerUp={stopCameraHold}
-                  onPointerCancel={stopCameraHold}
-                  onLostPointerCapture={stopCameraHold}
+                  onPointerDown={startTiltHold(-9)}
+                  onPointerUp={stopTiltHold}
+                  onPointerCancel={stopTiltHold}
+                  onLostPointerCapture={stopTiltHold}
                   onContextMenu={(event) => event.preventDefault()}
                   title={t('map.tiltDown')}
                   aria-label={t('map.tiltDown')}

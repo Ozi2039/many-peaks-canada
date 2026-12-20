@@ -404,8 +404,6 @@ export const EN: Record<string, string> = {
   'map.forDevice': 'For this device: {hint}',
   'map.zoomIn': 'Zoom in',
   'map.zoomOut': 'Zoom out',
-  'map.rotateLeft': 'Rotate left',
-  'map.rotateRight': 'Rotate right',
   'map.tiltUp': 'Tilt up for a lower 3D view',
   'map.tiltDown': 'Tilt down for a higher 3D view',
   'quality.high': 'High',

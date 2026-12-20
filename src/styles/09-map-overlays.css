@@ -583,7 +583,7 @@
   display: none;
 }
 
-/* Touch-only tilt and rotation buttons; desktop keeps drag and keys. */
+/* Touch-only tilt buttons; desktop keeps drag and keys. */
 .map-controls > .map-camera-control {
   display: none;
 }

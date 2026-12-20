@@ -651,6 +651,11 @@
     touch-action: none;
   }
 
+  /* Phones keep only the double-arrow tilt buttons; pinch handles zoom. */
+  .map-controls > .map-zoom-control {
+    display: none;
+  }
+
   .controls-divider {
     display: none;
   }
