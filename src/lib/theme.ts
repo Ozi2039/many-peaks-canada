@@ -28,4 +28,12 @@ export function applyTheme(theme: Theme) {
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
   const paper = window.getComputedStyle(document.documentElement).getPropertyValue('--paper').trim();
   if (meta && paper) meta.content = paper;
+  // Chrome reads the install manifest for the bottom system bar. Pick the
+  // matching manifest so it can follow the light or dark app theme.
+  const manifest = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
+  if (manifest) {
+    const href = manifest.getAttribute('href') ?? './manifest.webmanifest';
+    const next = theme === 'dark' ? 'manifest-dark.webmanifest' : 'manifest.webmanifest';
+    if (!href.endsWith(next)) manifest.setAttribute('href', href.replace(/manifest(?:-dark)?\.webmanifest/, next));
+  }
 }

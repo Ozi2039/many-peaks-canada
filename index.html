@@ -11,7 +11,16 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Many Peaks" />
-    <link rel="manifest" href="./manifest.webmanifest" />
+    <link id="app-manifest" rel="manifest" href="./manifest.webmanifest" />
+    <script>
+      (function () {
+        try {
+          if (localStorage.getItem('manypeaks-canada.theme') === 'dark') {
+            document.getElementById('app-manifest').setAttribute('href', './manifest-dark.webmanifest');
+          }
+        } catch (e) {}
+      })();
+    </script>
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
     <link
       rel="icon"
