@@ -8,13 +8,13 @@ import {
   Link2,
   MapPin,
   Mountain,
-  Orbit,
+  Navigation,
   Route,
+  Share2,
   Sun,
   Sunrise,
   Sunset,
   X,
-  ZoomIn,
 } from 'lucide-react';
 import { loadPeakPhoto, type PeakPhoto } from '../lib/photo';
 import { loadPeakInfo, type PeakInfo } from '../lib/peakInfo';
@@ -83,7 +83,6 @@ interface DetailCardProps {
   theme: Theme;
   peak: Summit;
   nearby: NearbySummit[];
-  orbit: boolean;
   trails: NearbyTrail[];
   trailStatus: TrailStatus;
   trailsOn: boolean;
@@ -95,8 +94,6 @@ interface DetailCardProps {
   onSummitTrailsToggle: () => void;
   onClose: () => void;
   onHide: () => void;
-  onOrbitToggle: () => void;
-  onZoomCloser: () => void;
   onChooseNearby: (peak: Summit) => void;
   onChooseTrail: (trail: NearbyTrail) => void;
 }
@@ -115,7 +112,6 @@ export function DetailCard({
   theme,
   peak,
   nearby,
-  orbit,
   trails,
   trailStatus,
   trailsOn,
@@ -127,8 +123,6 @@ export function DetailCard({
   onSummitTrailsToggle,
   onClose,
   onHide,
-  onOrbitToggle,
-  onZoomCloser,
   onChooseNearby,
   onChooseTrail,
 }: DetailCardProps) {
@@ -167,6 +161,23 @@ export function DetailCard({
     setCopied(true);
     if (copyTimer.current != null) window.clearTimeout(copyTimer.current);
     copyTimer.current = window.setTimeout(() => setCopied(false), 1800);
+  };
+
+  const handleShare = async () => {
+    const url = window.location.href;
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: `${peak.name} — Many Peaks Canada`,
+          text: `${peak.name} · ${fmtInt(peak.ele)} m`,
+          url,
+        });
+        return;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return;
+      }
+    }
+    await handleCopyLink();
   };
 
   useEffect(() => {
@@ -218,6 +229,7 @@ export function DetailCard({
   const wiki = wikipediaUrl(peak.wikipedia);
   const osm = peak.osmId ? `https://www.openstreetmap.org/node/${peak.osmId}` : null;
   const wikidata = peak.wikidata ? `https://www.wikidata.org/wiki/${encodeURIComponent(peak.wikidata)}` : null;
+  const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${peak.lat},${peak.lon}`)}`;
   const feet = metersToFeet(peak.ele);
   const typeLabel = peak.volcano ? t('detail.volcano') : t('detail.summit');
   const sun = getSunTimes(peak.lat, peak.lon);
@@ -359,18 +371,26 @@ export function DetailCard({
       )}
 
       <div className="detail-actions">
+        <a
+          className="detail-btn primary"
+          href={directionsUrl}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={t('detail.directionsAria', { name: peak.name })}
+          title={t('detail.directionsTitle')}
+        >
+          <Navigation size={15} aria-hidden="true" />
+          <span>{t('detail.directions')}</span>
+        </a>
         <button
           type="button"
-          className={`detail-btn primary${orbit ? ' is-active' : ''}`}
-          onClick={onOrbitToggle}
-          aria-pressed={orbit}
+          className="detail-btn ghost"
+          onClick={() => void handleShare()}
+          aria-label={t('detail.shareAria', { name: peak.name })}
+          title={t('detail.shareTitle')}
         >
-          <Orbit size={15} />
-          <span>{orbit ? t('detail.stopOrbit') : t('detail.orbit')}</span>
-        </button>
-        <button type="button" className="detail-btn ghost" onClick={onZoomCloser}>
-          <ZoomIn size={15} />
-          <span>{t('detail.zoomCloser')}</span>
+          <Share2 size={15} aria-hidden="true" />
+          <span>{t('detail.share')}</span>
         </button>
       </div>
 

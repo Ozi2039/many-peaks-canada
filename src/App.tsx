@@ -831,7 +831,6 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
             theme={theme}
             peak={selected}
             nearby={nearby}
-            orbit={orbit}
             trails={displayTrails}
             trailStatus={trailStatus}
             trailsOn={trailsOn}
@@ -843,8 +842,6 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
             onToggleSaved={() => handleToggleSaved(selected.id)}
             onClose={closeDetail}
             onHide={handleHidePanel}
-            onOrbitToggle={handleOrbitToggle}
-            onZoomCloser={() => choosePeak(selected, 14.2)}
             onChooseNearby={handleChooseNearby}
             onChooseTrail={(trail) => handleSelectTrail(trail.id)}
           />
