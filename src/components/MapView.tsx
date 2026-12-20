@@ -6,7 +6,7 @@ import {
   type Map as MapLibreMap,
   type MapMouseEvent,
 } from 'maplibre-gl';
-import { Check, Gauge, Info, Maximize2, Menu, Minus, Plus, Route as RouteIcon } from 'lucide-react';
+import { Check, Gauge, Info, Maximize2, Menu, Minus, Plus, Route as RouteIcon, Satellite } from 'lucide-react';
 import type { NearbyTrail, RouteActivity, Summit, TrailStatus } from '../types';
 import { buildTrailPath, fetchNearbyTrails, type TrailLookup } from '../lib/trails';
 import { buildFocusRouteCollection, type RouteDetail } from '../lib/routeDetail';
@@ -1494,6 +1494,11 @@ function MapViewComponent({
     clearHover();
     onOverview();
   };
+  const toggleSatellite = () => {
+    setSatellite((on) => !on);
+    setHintVisible(false);
+    clearHover();
+  };
 
   return (
     <section className={`map-panel${detailOpen ? ' has-detail' : ''}`} aria-label={t('map.aria')}>
@@ -1537,11 +1542,7 @@ function MapViewComponent({
             routeGradeOptions={routeGradeOptions}
             routesOn={routesOn}
             satellite={satellite}
-            onToggleSatellite={() => {
-              setSatellite((on) => !on);
-              setHintVisible(false);
-              clearHover();
-            }}
+            onToggleSatellite={toggleSatellite}
             canRandom={canRandom}
             onRandom={() => {
               setHintVisible(false);
@@ -1625,6 +1626,16 @@ function MapViewComponent({
               disabled={!profile.terrain}
             >
               <span className="toggle-3d">{is3D ? '3D' : '2D'}</span>
+            </button>
+            <button
+              type="button"
+              className={`map-layer-control${satellite ? ' is-active' : ''}`}
+              onClick={toggleSatellite}
+              aria-pressed={satellite}
+              title={satellite ? t('map.toMap') : t('map.toSatellite')}
+              aria-label={satellite ? t('map.toMap') : t('map.toSatellite')}
+            >
+              <Satellite size={16} />
             </button>
             <button
               type="button"

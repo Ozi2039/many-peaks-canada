@@ -517,16 +517,17 @@
     text-overflow: ellipsis;
   }
 
-  /* Compact map actions: two round icon buttons above two filter pills. */
+  /* Top controls: Explore left and Random right; route filters span the next row. */
   .map-top-actions {
     top: calc(env(safe-area-inset-top) + 12px);
     right: 16px;
+    left: 16px;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: flex-end;
     gap: 8px;
-    width: min(286px, calc(100% - 32px));
+    width: auto;
     max-width: none;
     pointer-events: none;
   }
@@ -542,7 +543,10 @@
     content: '';
   }
 
-  .map-layer-toggle,
+  .map-top-actions .map-layer-toggle {
+    display: none;
+  }
+
   .map-random {
     order: 1;
     justify-content: center;
@@ -552,12 +556,10 @@
     border-radius: 999px;
   }
 
-  .map-layer-toggle span,
   .map-random span {
     display: none;
   }
 
-  .map-layer-toggle svg,
   .map-random svg {
     width: 18px;
     height: 18px;
@@ -614,6 +616,10 @@
     width: 42px;
     height: 42px;
     border-radius: 10px;
+  }
+
+  .map-controls > .map-layer-control {
+    display: grid;
   }
 
   .controls-divider {

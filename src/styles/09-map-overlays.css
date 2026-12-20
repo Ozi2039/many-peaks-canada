@@ -481,6 +481,11 @@
   background: var(--line);
 }
 
+/* Mobile-only satellite button that joins the map control grid. */
+.map-controls > .map-layer-control {
+  display: none;
+}
+
 .compass-needle {
   display: grid;
   place-items: center;
