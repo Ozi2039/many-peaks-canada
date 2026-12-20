@@ -25,12 +25,15 @@ import {
 } from './lib/saved';
 import { applyTheme, readTheme, saveTheme, type Theme } from './lib/theme';
 import { useI18n } from './lib/i18n';
+import { useAppUpdate } from './lib/useAppUpdate';
+import { UpdatePrompt } from './components/UpdatePrompt';
 
 const PAGE_SIZE = 60;
 
 export default function App() {
   const { t, lang } = useI18n();
   const { atlas, error } = useAtlasData(t('boot.error'));
+  const update = useAppUpdate();
   const [theme, setTheme] = useState<Theme>(readTheme);
 
   useEffect(() => {
@@ -70,7 +73,18 @@ export default function App() {
     );
   }
 
-  return <AtlasView atlas={atlas} theme={theme} onToggleTheme={toggleTheme} />;
+  return (
+    <>
+      <AtlasView atlas={atlas} theme={theme} onToggleTheme={toggleTheme} />
+      {update.updateAvailable && (
+        <UpdatePrompt
+          applying={update.applying}
+          onUpdate={() => void update.applyUpdate()}
+          onDismiss={update.dismiss}
+        />
+      )}
+    </>
+  );
 }
 
 function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme; onToggleTheme: () => void }) {
