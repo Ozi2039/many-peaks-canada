@@ -488,9 +488,9 @@
 
   .mobile-detail-reopen {
     position: fixed;
-    top: calc(env(safe-area-inset-top) + 64px);
+    top: calc(env(safe-area-inset-top) + 124px);
     left: 16px;
-    z-index: 62;
+    z-index: 11;
     display: inline-flex;
     align-items: center;
     gap: 7px;
