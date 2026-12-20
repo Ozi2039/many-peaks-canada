@@ -646,6 +646,11 @@
     display: grid;
   }
 
+  .map-controls > .map-camera-control {
+    display: grid;
+    touch-action: none;
+  }
+
   .controls-divider {
     display: none;
   }
