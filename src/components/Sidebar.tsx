@@ -7,6 +7,7 @@ import { SidebarTabs } from './sidebar/SidebarTabs';
 import { SummitPanel } from './sidebar/SummitPanel';
 import { RoutesPanel } from './sidebar/RoutesPanel';
 import { IcePanel } from './sidebar/IcePanel';
+import { SkiPanel } from './sidebar/SkiPanel';
 import { SidebarFooter } from './sidebar/SidebarFooter';
 
 export type { RegionCount, RouteGradeOption };
@@ -170,8 +171,15 @@ function SidebarComponent({
           searchInputRef={searchInputRef}
           listRef={listRef}
         />
-      ) : (
+      ) : tab === 'ice' ? (
         <IcePanel
+          routeIndex={routeIndex}
+          routeStatus={routeStatus}
+          selectedRouteId={selectedRouteId}
+          onSelectRoute={onSelectRoute}
+        />
+      ) : (
+        <SkiPanel
           routeIndex={routeIndex}
           routeStatus={routeStatus}
           selectedRouteId={selectedRouteId}

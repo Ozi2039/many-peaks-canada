@@ -461,4 +461,27 @@
   .ice-detail-note {
     font-size: 12px;
   }
+
+  /* Four mode tabs must fit the phone width without wrapping. */
+  .mode-tab {
+    gap: 4px;
+    padding: 0 4px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .mode-tab svg {
+    width: 13px;
+    height: 13px;
+  }
+}
+
+@media (max-width: 360px) {
+  .mode-tab svg {
+    display: none;
+  }
+
+  .mode-tab {
+    font-size: 10.5px;
+  }
 }

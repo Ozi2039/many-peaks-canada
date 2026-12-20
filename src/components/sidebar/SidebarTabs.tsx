@@ -1,4 +1,4 @@
-import { Mountain, Route, Snowflake } from 'lucide-react';
+import { Mountain, MountainSnow, Route, Snowflake } from 'lucide-react';
 import type { BrowserTab } from '../../app/urlState';
 import { useI18n } from '../../lib/i18n';
 
@@ -13,7 +13,7 @@ export function SidebarTabs({ tab, onTabChange }: SidebarTabsProps) {
   return (
     <nav
       className="mode-tabs"
-      aria-label={`${t('tab.summits')} / ${t('tab.routes')} / ${t('tab.ice')}`}
+      aria-label={`${t('tab.summits')} / ${t('tab.routes')} / ${t('tab.ice')} / ${t('tab.ski')}`}
     >
       <button
         type="button"
@@ -41,6 +41,15 @@ export function SidebarTabs({ tab, onTabChange }: SidebarTabsProps) {
       >
         <Snowflake size={13} />
         <span>{t('tab.ice')}</span>
+      </button>
+      <button
+        type="button"
+        className={`mode-tab${tab === 'ski' ? ' is-active' : ''}`}
+        onClick={() => onTabChange('ski')}
+        aria-pressed={tab === 'ski'}
+      >
+        <MountainSnow size={13} />
+        <span>{t('tab.ski')}</span>
       </button>
     </nav>
   );
