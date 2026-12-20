@@ -7,6 +7,7 @@ import { estimateTrailMinutes, fmtTrailTime, trailLevel } from '../lib/trailInfo
 import type { RouteDetail } from '../lib/routeDetail';
 import { describeRoute } from '../lib/routeInfo';
 import { computeElevationGain } from '../lib/elevation';
+import { useSheetDrag } from '../lib/useSheetDrag';
 import {
   accessValueLabel,
   activityLabel,
@@ -68,6 +69,7 @@ function gradeSourceLabel(source: string, lang: 'en' | 'fr'): string {
 
 export function TrailCard({ trail, peak, routeDetail, walking, saved = false, onToggleSaved, onWalkToggle, onBack, onClose, onHide }: TrailCardProps) {
   const { t, lang } = useI18n();
+  const sheetDrag = useSheetDrag(onClose);
   const [photo, setPhoto] = useState<PeakPhoto | null>(null);
   const [photoFailed, setPhotoFailed] = useState(false);
   const [gain, setGain] = useState<number | null | undefined>(undefined);
@@ -198,7 +200,14 @@ export function TrailCard({ trail, peak, routeDetail, walking, saved = false, on
   const gainLabel = gain === undefined ? '…' : gain === null ? '—' : `${fmtInt(gain)} m`;
 
   return (
-    <aside className="detail-card trail-card" aria-label={`${eyebrow}: ${trail.name}`}>
+    <aside
+      className="detail-card trail-card"
+      aria-label={`${eyebrow}: ${trail.name}`}
+      style={sheetDrag.style}
+    >
+      <div className="sheet-grabber" {...sheetDrag.handleProps} aria-hidden="true">
+        <span />
+      </div>
       <header className="detail-top">
         <span className="detail-eyebrow">{eyebrow}</span>
         <div className="detail-top-actions">

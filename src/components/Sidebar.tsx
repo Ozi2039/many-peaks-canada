@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import { useI18n } from '../lib/i18n';
+import { useSheetDrag } from '../lib/useSheetDrag';
 import type { RegionCount, RouteGradeOption, SidebarProps } from './sidebar/types';
 import { SidebarHeader } from './sidebar/SidebarHeader';
 import { SidebarTabs } from './sidebar/SidebarTabs';
@@ -81,9 +82,17 @@ function SidebarComponent({
   onShowMore,
 }: SidebarProps) {
   const { t } = useI18n();
+  const sheetDrag = useSheetDrag(onCloseMobile);
 
   return (
-    <aside className={`sidebar${open ? ' is-open' : ''}`} aria-label={t('sidebar.aria')}>
+    <aside
+      className={`sidebar${open ? ' is-open' : ''}`}
+      aria-label={t('sidebar.aria')}
+      style={sheetDrag.style}
+    >
+      <div className="sheet-grabber" {...sheetDrag.handleProps} aria-hidden="true">
+        <span />
+      </div>
       <SidebarHeader theme={theme} onToggleTheme={onToggleTheme} onCloseMobile={onCloseMobile} />
       <SidebarTabs tab={tab} onTabChange={onTabChange} />
 

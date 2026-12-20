@@ -260,6 +260,7 @@ export function SummitPanel({
             onClick={onFitMap}
             disabled={filteredAllCount === 0}
             title={t('fit.title')}
+            aria-label={t('fit.title')}
           >
             <Scan size={14} />
             <span>{t('fit.label')}</span>

@@ -310,6 +310,7 @@ export const FR: Record<string, string> = {
   'map.randomTitle': 'Voler vers un sommet aléatoire dans les résultats actuels',
   'map.hint': 'Glissez pour pivoter · Molette pour zoomer · Cliquez un sommet ou un itinéraire',
   'map.legend': 'Altitude',
+  'map.legendToggle': 'Légende',
   'map.legendAria': 'Légende des couleurs de la carte',
   'map.routeLegend': 'Types d’itinéraires',
   'map.routeToggleOn': 'Masquer tous les itinéraires sur la carte',

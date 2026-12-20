@@ -10,14 +10,20 @@ export function MapLegend({
   theme,
   routesOn,
   routeActivity,
+  mobileOpen = false,
 }: {
   theme: Theme;
   routesOn: boolean;
   routeActivity: RouteActivity | 'all';
+  mobileOpen?: boolean;
 }) {
   const { t } = useI18n();
   return (
-    <div className="map-legend" aria-label={t('map.legendAria')}>
+    <div
+      id="map-legend"
+      className={`map-legend${mobileOpen ? ' is-mobile-open' : ''}`}
+      aria-label={t('map.legendAria')}
+    >
       <span className="legend-title">{t('map.legend')}</span>
       <ul>
         {elevationLegend(theme).map((item, index) => (
@@ -156,6 +162,7 @@ export function MapTopActions({
         onClick={onRandom}
         disabled={!canRandom}
         title={t('map.randomTitle')}
+        aria-label={t('map.randomTitle')}
       >
         <Dices size={15} />
         <span>{t('map.random')}</span>

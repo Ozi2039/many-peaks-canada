@@ -24,4 +24,8 @@ export function applyTheme(theme: Theme) {
   if (typeof document === 'undefined') return;
   document.documentElement.dataset.theme = theme;
   document.documentElement.style.colorScheme = theme;
+  // Keep the phone status bar and browser chrome matched to the app surface.
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  const paper = window.getComputedStyle(document.documentElement).getPropertyValue('--paper').trim();
+  if (meta && paper) meta.content = paper;
 }

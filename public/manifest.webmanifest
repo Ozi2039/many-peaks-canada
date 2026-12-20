@@ -1,12 +1,13 @@
 {
+  "id": "./",
   "name": "Many Peaks Canada",
   "short_name": "Many Peaks",
   "description": "A 3D map of Canadian summits with terrain, trails and mountain routes.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f3f1eb",
-  "theme_color": "#f3f1eb",
+  "background_color": "#f6f3ec",
+  "theme_color": "#f6f3ec",
   "icons": [
     {
       "src": "./icons/icon-192.png",

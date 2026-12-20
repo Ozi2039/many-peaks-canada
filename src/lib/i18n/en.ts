@@ -310,6 +310,7 @@ export const EN: Record<string, string> = {
   'map.randomTitle': 'Fly to a random summit in the current results',
   'map.hint': 'Drag to orbit · Scroll to zoom · Click a summit or route',
   'map.legend': 'Elevation',
+  'map.legendToggle': 'Legend',
   'map.legendAria': 'Map colour legend',
   'map.routeLegend': 'Route types',
   'map.routeToggleOn': 'Hide all routes on the map',

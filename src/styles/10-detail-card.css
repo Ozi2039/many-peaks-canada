@@ -35,6 +35,10 @@
   }
 }
 
+.sheet-grabber {
+  display: none;
+}
+
 .detail-top {
   display: flex;
   align-items: center;

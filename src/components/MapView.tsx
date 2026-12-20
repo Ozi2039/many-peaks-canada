@@ -6,7 +6,7 @@ import {
   type Map as MapLibreMap,
   type MapMouseEvent,
 } from 'maplibre-gl';
-import { Check, Gauge, Maximize2, Menu, Minus, Plus, Route as RouteIcon } from 'lucide-react';
+import { Check, Gauge, Info, Maximize2, Menu, Minus, Plus, Route as RouteIcon } from 'lucide-react';
 import type { NearbyTrail, RouteActivity, Summit, TrailStatus } from '../types';
 import { buildTrailPath, fetchNearbyTrails, type TrailLookup } from '../lib/trails';
 import { buildFocusRouteCollection, type RouteDetail } from '../lib/routeDetail';
@@ -188,6 +188,7 @@ function MapViewComponent({
   const summitTrailsOnlyRef = useRef(summitTrailsOnly);
   summitTrailsOnlyRef.current = summitTrailsOnly;
   const [qualityOpen, setQualityOpen] = useState(false);
+  const [legendOpen, setLegendOpen] = useState(false);
   const qualityPopRef = useRef<HTMLDivElement | null>(null);
   const qualityBtnRef = useRef<HTMLButtonElement | null>(null);
   const needleRef = useRef<HTMLSpanElement | null>(null);
@@ -1563,7 +1564,24 @@ function MapViewComponent({
             </div>
           )}
 
-          <MapLegend theme={theme} routesOn={routesOn} routeActivity={routeActivity} />
+          <button
+            type="button"
+            className={`map-legend-toggle${legendOpen ? ' is-open' : ''}`}
+            onClick={() => setLegendOpen((open) => !open)}
+            aria-expanded={legendOpen}
+            aria-controls="map-legend"
+            title={t('map.legendAria')}
+          >
+            <Info size={15} aria-hidden="true" />
+            <span>{t('map.legendToggle')}</span>
+          </button>
+
+          <MapLegend
+            theme={theme}
+            routesOn={routesOn}
+            routeActivity={routeActivity}
+            mobileOpen={legendOpen}
+          />
 
           <MapCredit satellite={satellite} />
 

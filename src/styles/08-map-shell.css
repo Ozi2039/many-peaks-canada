@@ -104,6 +104,10 @@
   display: none;
 }
 
+.map-legend-toggle {
+  display: none;
+}
+
 .mobile-detail-reopen {
   display: none;
 }

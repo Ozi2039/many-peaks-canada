@@ -33,6 +33,7 @@ import { peakColors } from '../map/mapStyle';
 import type { Theme } from '../lib/theme';
 import { buildRouteStyleOptions, routeHasStyle, routeStyleLead } from '../lib/routeStyles';
 import { kindLabel, levelLabel, styleLabel, useI18n } from '../lib/i18n';
+import { useSheetDrag } from '../lib/useSheetDrag';
 
 export interface NearbySummit {
   peak: Summit;
@@ -132,6 +133,7 @@ export function DetailCard({
   onChooseTrail,
 }: DetailCardProps) {
   const { t, lang } = useI18n();
+  const sheetDrag = useSheetDrag(onClose);
   const [photo, setPhoto] = useState<PeakPhoto | null>(null);
   const [photoFailed, setPhotoFailed] = useState(false);
   const [info, setInfo] = useState<PeakInfo | null>(null);
@@ -222,7 +224,10 @@ export function DetailCard({
   const daylight = sun.polar === 'day' ? '24h' : sun.polar === 'night' ? '0h' : fmtDaylight(sun.daylightMinutes);
 
   return (
-    <aside className="detail-card" aria-label={`${t('detail.summitProfile')}: ${peak.name}`}>
+    <aside className="detail-card" aria-label={`${t('detail.summitProfile')}: ${peak.name}`} style={sheetDrag.style}>
+      <div className="sheet-grabber" {...sheetDrag.handleProps} aria-hidden="true">
+        <span />
+      </div>
       <header className="detail-top">
         <span className="detail-eyebrow">{t('detail.summitProfile')}</span>
         <div className="detail-top-actions">
