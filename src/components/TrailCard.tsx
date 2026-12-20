@@ -348,6 +348,65 @@ export function TrailCard({ trail, peak, routeDetail, walking, saved = false, on
         ))}
       </div>
 
+      {iceRoute && iceLat != null && iceLon != null && (
+        <section className={`ice-detail${ice ? ` ice-level-${ice.level}` : ''}`} aria-label={t('ice.detail.title')}>
+          <div className="ice-detail-head">
+            <h3>
+              <Snowflake size={12} aria-hidden="true" />
+              <span>{t('ice.detail.title')}</span>
+            </h3>
+            {ice && <span className="ice-badge">{t(`ice.level.${ice.level}`)}</span>}
+          </div>
+          {ice === undefined && <p className="ice-detail-note">{t('ice.detail.loading')}</p>}
+          {ice === null && <p className="ice-detail-note">{t('ice.detail.unavailable')}</p>}
+          {ice && (
+            <>
+              <div className="ice-meter-row">
+                <strong className="ice-meter-score">
+                  {ice.score}
+                  <small>/100</small>
+                </strong>
+                <div
+                  className="ice-meter"
+                  role="meter"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={ice.score}
+                  aria-label={t('ice.detail.scoreLabel', { score: ice.score })}
+                >
+                  <span style={{ width: `${ice.score}%` }} />
+                </div>
+              </div>
+              <p className="ice-trend">
+                {t(`ice.trend.${ice.trend}`)} · {t('ice.detail.avg7', { temp: Math.round(ice.pastMeanC) })}
+              </p>
+              <ul className="ice-factors">
+                <li>
+                  <span>{t('ice.factor.freezeThaw')}</span>
+                  <strong>{ice.freezeThawDays}</strong>
+                </li>
+                <li>
+                  <span>{t('ice.factor.rain')}</span>
+                  <strong>{Math.round(ice.rain7Mm + ice.rain3Mm)} mm</strong>
+                </li>
+                <li>
+                  <span>{t('ice.factor.snow')}</span>
+                  <strong>{Math.round(ice.snow7Cm + ice.snow3Cm)} cm</strong>
+                </li>
+                <li>
+                  <span>{t('ice.factor.next')}</span>
+                  <strong>{Math.round(ice.nextMaxC)}°C</strong>
+                </li>
+              </ul>
+              <p className="ice-disclaimer">
+                <Info size={12} aria-hidden="true" />
+                <span>{t('ice.disclaimer')}</span>
+              </p>
+            </>
+          )}
+        </section>
+      )}
+
       <dl className="detail-facts">
         <div>
           <dt>{t('trail.type')}</dt>
@@ -479,65 +538,6 @@ export function TrailCard({ trail, peak, routeDetail, walking, saved = false, on
           </p>
         )}
       </section>
-
-      {iceRoute && iceLat != null && iceLon != null && (
-        <section className={`ice-detail${ice ? ` ice-level-${ice.level}` : ''}`} aria-label={t('ice.detail.title')}>
-          <div className="ice-detail-head">
-            <h3>
-              <Snowflake size={12} aria-hidden="true" />
-              <span>{t('ice.detail.title')}</span>
-            </h3>
-            {ice && <span className="ice-badge">{t(`ice.level.${ice.level}`)}</span>}
-          </div>
-          {ice === undefined && <p className="ice-detail-note">{t('ice.detail.loading')}</p>}
-          {ice === null && <p className="ice-detail-note">{t('ice.detail.unavailable')}</p>}
-          {ice && (
-            <>
-              <div className="ice-meter-row">
-                <strong className="ice-meter-score">
-                  {ice.score}
-                  <small>/100</small>
-                </strong>
-                <div
-                  className="ice-meter"
-                  role="meter"
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={ice.score}
-                  aria-label={t('ice.detail.scoreLabel', { score: ice.score })}
-                >
-                  <span style={{ width: `${ice.score}%` }} />
-                </div>
-              </div>
-              <p className="ice-trend">
-                {t(`ice.trend.${ice.trend}`)} · {t('ice.detail.avg7', { temp: Math.round(ice.pastMeanC) })}
-              </p>
-              <ul className="ice-factors">
-                <li>
-                  <span>{t('ice.factor.freezeThaw')}</span>
-                  <strong>{ice.freezeThawDays}</strong>
-                </li>
-                <li>
-                  <span>{t('ice.factor.rain')}</span>
-                  <strong>{Math.round(ice.rain7Mm + ice.rain3Mm)} mm</strong>
-                </li>
-                <li>
-                  <span>{t('ice.factor.snow')}</span>
-                  <strong>{Math.round(ice.snow7Cm + ice.snow3Cm)} cm</strong>
-                </li>
-                <li>
-                  <span>{t('ice.factor.next')}</span>
-                  <strong>{Math.round(ice.nextMaxC)}°C</strong>
-                </li>
-              </ul>
-              <p className="ice-disclaimer">
-                <Info size={12} aria-hidden="true" />
-                <span>{t('ice.disclaimer')}</span>
-              </p>
-            </>
-          )}
-        </section>
-      )}
 
       {isSki &&
         routeDetail &&
