@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Bookmark, ChevronDown, ExternalLink, MapPin, Play, Square, X } from 'lucide-react';
+import { ArrowLeft, Bookmark, ChevronDown, ExternalLink, Info, MapPin, Play, Snowflake, Square, X } from 'lucide-react';
 import type { NearbyTrail, Summit } from '../types';
 import { fmtCoord, fmtInt, fmtTrailDistance } from '../lib/format';
 import { loadRoutePhoto, type PeakPhoto } from '../lib/photo';
@@ -7,6 +7,7 @@ import { estimateTrailMinutes, fmtTrailTime, trailLevel } from '../lib/trailInfo
 import type { RouteDetail } from '../lib/routeDetail';
 import { describeRoute } from '../lib/routeInfo';
 import { computeElevationGain } from '../lib/elevation';
+import { loadIceConditionForPoint, type IceCondition } from '../lib/ice';
 import { useSheetDrag } from '../lib/useSheetDrag';
 import {
   accessValueLabel,
@@ -73,6 +74,11 @@ export function TrailCard({ trail, peak, routeDetail, walking, saved = false, on
   const [photo, setPhoto] = useState<PeakPhoto | null>(null);
   const [photoFailed, setPhotoFailed] = useState(false);
   const [gain, setGain] = useState<number | null | undefined>(undefined);
+  const iceRoute = trail.activity === 'ice' || trail.activity === 'mixed';
+  const iceCoords = iceRoute ? (trail.point ?? trail.nearest) : null;
+  const iceLon = iceCoords ? iceCoords[0] : null;
+  const iceLat = iceCoords ? iceCoords[1] : null;
+  const [ice, setIce] = useState<IceCondition | null | undefined>(undefined);
 
   useEffect(() => {
     let alive = true;
@@ -104,6 +110,25 @@ export function TrailCard({ trail, peak, routeDetail, walking, saved = false, on
       alive = false;
     };
   }, [trail.id, trail.lines]);
+
+  useEffect(() => {
+    let alive = true;
+    setIce(undefined);
+    if (iceLat == null || iceLon == null) {
+      setIce(null);
+      return;
+    }
+    loadIceConditionForPoint(iceLat, iceLon)
+      .then((next) => {
+        if (alive) setIce(next);
+      })
+      .catch(() => {
+        if (alive) setIce(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [trail.id, iceLat, iceLon]);
 
   const regionLabel = trail.region ?? peak?.region ?? peak?.country ?? null;
   const place = peak
@@ -454,6 +479,65 @@ export function TrailCard({ trail, peak, routeDetail, walking, saved = false, on
           </p>
         )}
       </section>
+
+      {iceRoute && iceLat != null && iceLon != null && (
+        <section className={`ice-detail${ice ? ` ice-level-${ice.level}` : ''}`} aria-label={t('ice.detail.title')}>
+          <div className="ice-detail-head">
+            <h3>
+              <Snowflake size={12} aria-hidden="true" />
+              <span>{t('ice.detail.title')}</span>
+            </h3>
+            {ice && <span className="ice-badge">{t(`ice.level.${ice.level}`)}</span>}
+          </div>
+          {ice === undefined && <p className="ice-detail-note">{t('ice.detail.loading')}</p>}
+          {ice === null && <p className="ice-detail-note">{t('ice.detail.unavailable')}</p>}
+          {ice && (
+            <>
+              <div className="ice-meter-row">
+                <strong className="ice-meter-score">
+                  {ice.score}
+                  <small>/100</small>
+                </strong>
+                <div
+                  className="ice-meter"
+                  role="meter"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={ice.score}
+                  aria-label={t('ice.detail.scoreLabel', { score: ice.score })}
+                >
+                  <span style={{ width: `${ice.score}%` }} />
+                </div>
+              </div>
+              <p className="ice-trend">
+                {t(`ice.trend.${ice.trend}`)} · {t('ice.detail.avg7', { temp: Math.round(ice.pastMeanC) })}
+              </p>
+              <ul className="ice-factors">
+                <li>
+                  <span>{t('ice.factor.freezeThaw')}</span>
+                  <strong>{ice.freezeThawDays}</strong>
+                </li>
+                <li>
+                  <span>{t('ice.factor.rain')}</span>
+                  <strong>{Math.round(ice.rain7Mm + ice.rain3Mm)} mm</strong>
+                </li>
+                <li>
+                  <span>{t('ice.factor.snow')}</span>
+                  <strong>{Math.round(ice.snow7Cm + ice.snow3Cm)} cm</strong>
+                </li>
+                <li>
+                  <span>{t('ice.factor.next')}</span>
+                  <strong>{Math.round(ice.nextMaxC)}°C</strong>
+                </li>
+              </ul>
+              <p className="ice-disclaimer">
+                <Info size={12} aria-hidden="true" />
+                <span>{t('ice.disclaimer')}</span>
+              </p>
+            </>
+          )}
+        </section>
+      )}
 
       {isSki &&
         routeDetail &&

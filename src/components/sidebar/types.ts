@@ -8,6 +8,7 @@ import type {
   Summit,
   TrailStatus,
 } from '../../types';
+import type { BrowserTab } from '../../app/urlState';
 import type { IndexedRoute } from '../../lib/routesIndex';
 import type { RouteStyleFilterOption } from '../../lib/routeStyles';
 import type { Theme } from '../../lib/theme';
@@ -17,8 +18,8 @@ export type { RegionCount, RouteGradeOption };
 export interface SidebarProps {
   theme: Theme;
   onToggleTheme: () => void;
-  tab: 'summits' | 'routes';
-  onTabChange: (tab: 'summits' | 'routes') => void;
+  tab: BrowserTab;
+  onTabChange: (tab: BrowserTab) => void;
   routeQuery: string;
   onRouteQueryChange: (value: string) => void;
   routeActivity: RouteActivity | 'all';
@@ -40,8 +41,10 @@ export interface SidebarProps {
   routeNearMeError: string | null;
   onRouteNearMeToggle: () => void;
   routeUserLocation: { lat: number; lon: number } | null;
+  routeIndex: IndexedRoute[] | null;
   routeList: IndexedRoute[];
   routeStatus: TrailStatus;
+  selectedRouteId: string | null;
   routeVisibleCount: number;
   onShowMoreRoutes: () => void;
   onSelectRoute: (route: IndexedRoute) => void;

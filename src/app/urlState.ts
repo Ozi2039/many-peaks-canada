@@ -1,6 +1,6 @@
 import type { ElevationBand, RouteActivity, SortMode, Summit } from '../types';
 
-export type BrowserTab = 'summits' | 'routes';
+export type BrowserTab = 'summits' | 'routes' | 'ice';
 
 export interface InitialViewState {
   peak: Summit | null;
@@ -40,7 +40,8 @@ export function readInitialViewState(
       : 'all';
   const sortParam = params.get('sort');
   const sortValue: SortMode = sortParam === 'low' || sortParam === 'az' ? sortParam : 'high';
-  const tabValue: BrowserTab = params.get('tab') === 'routes' ? 'routes' : 'summits';
+  const tabParam = params.get('tab');
+  const tabValue: BrowserTab = tabParam === 'routes' ? 'routes' : tabParam === 'ice' ? 'ice' : 'summits';
   const routeQ = params.get('rq') ?? '';
   const routeActivityParam = params.get('ract');
   const routeActivityValue: RouteActivity | 'all' =
@@ -103,6 +104,8 @@ export function buildViewSearch(state: ViewState): string {
     if (state.routeRegion !== 'all') params.set('rregion', state.routeRegion);
     if (state.routeStyle !== 'all') params.set('rstyle', state.routeStyle);
     if (state.routeRoadAccess) params.set('rroad', '1');
+  } else if (state.tab === 'ice') {
+    params.set('tab', 'ice');
   }
   return params.toString();
 }

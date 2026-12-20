@@ -6,6 +6,7 @@ import { SidebarHeader } from './sidebar/SidebarHeader';
 import { SidebarTabs } from './sidebar/SidebarTabs';
 import { SummitPanel } from './sidebar/SummitPanel';
 import { RoutesPanel } from './sidebar/RoutesPanel';
+import { IcePanel } from './sidebar/IcePanel';
 import { SidebarFooter } from './sidebar/SidebarFooter';
 
 export type { RegionCount, RouteGradeOption };
@@ -36,8 +37,10 @@ function SidebarComponent({
   routeNearMeError,
   onRouteNearMeToggle,
   routeUserLocation,
+  routeIndex,
   routeList,
   routeStatus,
+  selectedRouteId,
   routeVisibleCount,
   onShowMoreRoutes,
   onSelectRoute,
@@ -135,7 +138,7 @@ function SidebarComponent({
           listRef={listRef}
           onShowMore={onShowMore}
         />
-      ) : (
+      ) : tab === 'routes' ? (
         <RoutesPanel
           routeQuery={routeQuery}
           onRouteQueryChange={onRouteQueryChange}
@@ -166,6 +169,13 @@ function SidebarComponent({
           routeCounts={routeCounts}
           searchInputRef={searchInputRef}
           listRef={listRef}
+        />
+      ) : (
+        <IcePanel
+          routeIndex={routeIndex}
+          routeStatus={routeStatus}
+          selectedRouteId={selectedRouteId}
+          onSelectRoute={onSelectRoute}
         />
       )}
 

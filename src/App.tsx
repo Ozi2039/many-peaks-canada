@@ -7,7 +7,7 @@ import { DetailCard, type NearbySummit } from './components/DetailCard';
 import { TrailCard } from './components/TrailCard';
 import { BrandMark } from './components/BrandMark';
 import { buildAtlas, countMatchingSummits, findNearbySummits, selectSummits, type Atlas } from './app/atlasModel';
-import { buildViewSearch, readInitialViewState } from './app/urlState';
+import { buildViewSearch, readInitialViewState, type BrowserTab } from './app/urlState';
 import { useAtlasData } from './app/useAtlasData';
 import { useRouteBrowser } from './app/useRouteBrowser';
 import { indexedRouteToTrail, type IndexedRoute } from './lib/routesIndex';
@@ -103,7 +103,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
 
   const initial = useMemo(() => readInitialViewState(PEAK_BY_ID, REGION_COUNTS), [PEAK_BY_ID, REGION_COUNTS]);
 
-  const [tab, setTab] = useState<'summits' | 'routes'>(initial.tabValue);
+  const [tab, setTab] = useState<BrowserTab>(initial.tabValue);
   const [query, setQuery] = useState(initial.q);
   const [routeImageIndex, setRouteImageIndex] = useState<Record<string, RouteImageEntry> | null>(null);
   const [routeVisibleCount, setRouteVisibleCount] = useState(PAGE_SIZE);
@@ -695,8 +695,10 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
         routeNearMeError={routeNearMeError}
         onRouteNearMeToggle={handleRouteNearMeToggle}
         routeUserLocation={routeNearMe ? userLocation : null}
+        routeIndex={routeIndex}
         routeList={filteredRoutes}
         routeStatus={routeStatus}
+        selectedRouteId={selectedIndexedRoute?.id ?? null}
         routeVisibleCount={routeVisibleCount}
         onShowMoreRoutes={handleShowMoreRoutes}
         onSelectRoute={handleSelectIndexedRoute}
