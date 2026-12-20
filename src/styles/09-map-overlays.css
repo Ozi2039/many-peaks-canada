@@ -49,34 +49,44 @@
   border-color: var(--accent);
 }
 
-.map-route-filter select {
-  max-width: 132px;
+.map-route-filter-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   height: 100%;
+  min-width: 0;
+  max-width: 132px;
   padding: 0 15px 0 0;
   color: inherit;
   font: inherit;
+  text-align: left;
   background: transparent;
   border: 0;
   outline: 0;
   cursor: pointer;
-  appearance: none;
-  -webkit-appearance: none;
+}
+
+.map-route-filter-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .map-grade-filter {
   padding-left: 12px;
 }
 
-.map-grade-filter select {
+.map-grade-filter .map-route-filter-trigger {
   max-width: 132px;
 }
 
-.map-route-filter select:disabled {
+.map-route-filter-trigger:disabled {
   cursor: not-allowed;
   opacity: 0.55;
 }
 
-.map-route-filter select:focus-visible {
+.map-route-filter-trigger:focus-visible {
   outline: none;
 }
 
@@ -90,6 +100,93 @@
   right: 9px;
   color: var(--muted);
   pointer-events: none;
+  transition: transform 0.18s ease;
+}
+
+.map-route-filter.is-open {
+  border-color: rgba(var(--ink-rgb), 0.32);
+}
+
+.map-route-filter.is-open .map-route-filter-chevron {
+  transform: rotate(180deg);
+}
+
+/* Custom dropdown menu for the map route filters. */
+.select-menu-list {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: max-content;
+  min-width: 100%;
+  max-width: min(280px, calc(100vw - 32px));
+  max-height: min(320px, 55dvh);
+  padding: 6px;
+  margin: 0;
+  overflow-y: auto;
+  list-style: none;
+  background: var(--paper-bright);
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  box-shadow: var(--shadow-float);
+  animation: selectMenuIn 140ms ease-out;
+}
+
+.select-menu-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 10px;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-align: left;
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  border-radius: 9px;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.select-menu-option:hover,
+.select-menu-option:focus-visible {
+  background: var(--surface-hover);
+  outline: none;
+}
+
+.select-menu-option.is-selected {
+  color: var(--accent-deep);
+  font-weight: 600;
+  background: var(--surface-soft);
+}
+
+.select-menu-option svg {
+  flex: none;
+  color: var(--accent-deep);
+}
+
+@keyframes selectMenuIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .select-menu-list {
+    animation: none;
+  }
 }
 
 .map-layer-toggle svg,

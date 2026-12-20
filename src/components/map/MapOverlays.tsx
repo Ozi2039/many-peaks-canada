@@ -1,9 +1,10 @@
-import { ChevronDown, Dices, Route as RouteIcon, Satellite } from 'lucide-react';
+import { Dices, Route as RouteIcon, Satellite } from 'lucide-react';
 import type { RouteActivity } from '../../types';
 import type { Theme } from '../../lib/theme';
 import { levelLabel, useI18n } from '../../lib/i18n';
 import { elevationLegend, ROUTE_COLORS } from '../../map/mapStyle';
 import type { RouteGradeOption } from '../Sidebar';
+import { SelectMenu, type SelectMenuOption } from '../SelectMenu';
 import { MAP_ROUTE_ACTIVITIES } from './mapModel';
 
 export function MapLegend({
@@ -98,52 +99,46 @@ export function MapTopActions({
   onRandom: () => void;
 }) {
   const { t, lang } = useI18n();
+  const activityOptions: SelectMenuOption[] = [
+    { value: 'all', label: t('routes.option.all') },
+    ...MAP_ROUTE_ACTIVITIES.map((activity) => ({
+      value: activity,
+      label: t(`routes.option.${activity}`),
+    })),
+  ];
+  const gradeOptions: SelectMenuOption[] = [
+    { value: 'all', label: t('routes.grade.all') },
+    ...routeGradeOptions.map((option) => ({
+      value: option.value,
+      label:
+        option.label === 'No grade listed'
+          ? t('grade.noGrade')
+          : option.group === 'Ski'
+            ? levelLabel(option.label, lang)
+            : option.label,
+    })),
+  ];
   return (
     <div className="map-top-actions">
-      <label
-        className={`map-route-filter${routeActivity !== 'all' ? ' is-active' : ''}`}
+      <SelectMenu
+        value={routeActivity}
+        options={activityOptions}
+        onChange={(value) => onRouteActivityChange(value as RouteActivity | 'all')}
+        ariaLabel={t('map.routeFilterAria')}
         title={t('map.routeFilterTitle')}
-      >
-        <RouteIcon size={15} className="map-route-filter-icon" aria-hidden="true" />
-        <select
-          value={routeActivity}
-          onChange={(event) => onRouteActivityChange(event.target.value as RouteActivity | 'all')}
-          disabled={!routesOn}
-          aria-label={t('map.routeFilterAria')}
-        >
-          <option value="all">{t('routes.option.all')}</option>
-          {MAP_ROUTE_ACTIVITIES.map((activity) => (
-            <option key={activity} value={activity}>
-              {t(`routes.option.${activity}`)}
-            </option>
-          ))}
-        </select>
-        <ChevronDown size={12} className="map-route-filter-chevron" aria-hidden="true" />
-      </label>
+        icon={<RouteIcon size={15} className="map-route-filter-icon" aria-hidden="true" />}
+        disabled={!routesOn}
+      />
       {routeGradeOptions.length > 0 && (
-        <label
-          className={`map-route-filter map-grade-filter${routeGrade !== 'all' ? ' is-active' : ''}`}
+        <SelectMenu
+          className="map-grade-filter"
+          value={routeGrade}
+          options={gradeOptions}
+          onChange={onRouteGradeChange}
+          ariaLabel={t('map.gradeFilterAria')}
           title={t('map.gradeFilterTitle')}
-        >
-          <select
-            value={routeGrade}
-            onChange={(event) => onRouteGradeChange(event.target.value)}
-            disabled={!routesOn}
-            aria-label={t('map.gradeFilterAria')}
-          >
-            <option value="all">{t('routes.grade.all')}</option>
-            {routeGradeOptions.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label === 'No grade listed'
-                  ? t('grade.noGrade')
-                  : option.group === 'Ski'
-                    ? levelLabel(option.label, lang)
-                    : option.label}
-              </option>
-            ))}
-          </select>
-          <ChevronDown size={12} className="map-route-filter-chevron" aria-hidden="true" />
-        </label>
+          disabled={!routesOn}
+        />
       )}
       <button
         type="button"

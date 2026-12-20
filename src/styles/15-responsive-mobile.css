@@ -577,7 +577,7 @@
     border-radius: 999px;
   }
 
-  .map-route-filter select {
+  .map-route-filter-trigger {
     flex: 1 1 auto;
     width: 100%;
     min-width: 0;
@@ -586,8 +586,26 @@
     font-size: 12px;
   }
 
-  .map-grade-filter select {
+  .map-grade-filter .map-route-filter-trigger {
     max-width: none;
+  }
+
+  .select-menu-list {
+    top: calc(100% + 8px);
+    max-height: min(340px, 50dvh);
+    padding: 6px;
+    border-radius: 16px;
+  }
+
+  .map-grade-filter .select-menu-list {
+    right: 0;
+    left: auto;
+  }
+
+  .select-menu-option {
+    min-height: 44px;
+    padding: 10px 12px;
+    font-size: 13px;
   }
 
   .map-route-filter-icon {
