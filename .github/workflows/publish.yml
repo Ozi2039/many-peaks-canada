@@ -1,63 +1,66 @@
 name: Publish site
+
 on:
   push:
-    paths:
-      - '.github/workflows/publish.yml'
+    branches:
+      - freebuff/56f072f0441bfa86628aeb9f
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: pages-publish
+  cancel-in-progress: false
+
 jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out published site
+        uses: actions/checkout@v4
         with:
+          ref: main
           fetch-depth: 0
-      - name: Download build
+
+      - name: Check out app source
+        uses: actions/checkout@v4
+        with:
+          ref: freebuff/56f072f0441bfa86628aeb9f
+          path: _source
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: _source/package-lock.json
+
+      - name: Build app
+        working-directory: _source
         run: |
           set -euo pipefail
-          BASE="https://rndtt-15-204-103-70.run.pinggy-free.link"
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Replace published site
+        run: |
+          set -euo pipefail
           rm -rf assets data index.html maplibre-gl-worker.mjs .nojekyll
-          rm -f .github/workflows/sync-source.yml
-          mkdir -p assets data
-          FILES=(
-            .nojekyll
-            assets/geist-cyrillic-ext-wght-normal-DjL33-gN.woff2
-            assets/geist-cyrillic-wght-normal-BEAKL7Jp.woff2
-            assets/geist-latin-ext-wght-normal-DC-KSUi6.woff2
-            assets/geist-latin-wght-normal-BgDaEnEv.woff2
-            assets/geist-mono-cyrillic-ext-wght-normal-X_5orZeX.woff2
-            assets/geist-mono-cyrillic-wght-normal-DiZS0aHC.woff2
-            assets/geist-mono-latin-ext-wght-normal-Bwz-egvJ.woff2
-            assets/geist-mono-latin-wght-normal-XN7g48iV.woff2
-            assets/geist-mono-symbols2-wght-normal-CO5SzqOn.woff2
-            assets/geist-mono-vietnamese-wght-normal-DadHysG0.woff2
-            assets/geist-vietnamese-wght-normal-6IgcOCM7.woff2
-            assets/index-9wrmtEZN.css
-            assets/index-lAVPm2I9.js
-            data/peaks.json
-            data/peaks-low.json
-            data/routes.json
-            data/route-images.json
-            data/peak-info.json
-            index.html
-            maplibre-gl-worker.mjs
-          )
-          for f in "${FILES[@]}"; do
-            echo "fetch $f"
-            curl -fsSL -H "X-Pinggy-No-Screen: 1" --retry 5 --retry-delay 3 --retry-all-errors --max-time 300 -o "$f" "$BASE/$f"
-          done
+          cp -a _source/dist/. .
+          rm -rf _source
           test -s index.html
+          test -s maplibre-gl-worker.mjs
           test "$(wc -c < data/peaks.json)" -gt 900000
           test "$(wc -c < data/peaks-low.json)" -gt 300000
           test "$(wc -c < data/routes.json)" -gt 2000000
           test "$(wc -c < data/peak-info.json)" -gt 100000
           test "$(wc -c < data/route-images.json)" -gt 100000
-          echo "all files downloaded"
+          echo "built site files verified"
+
       - name: Commit site
         run: |
+          set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
