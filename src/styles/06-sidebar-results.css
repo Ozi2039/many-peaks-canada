@@ -1,0 +1,144 @@
+.list-toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 26px;
+  margin: 10px 24px 4px;
+}
+
+.results-count {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 450;
+  letter-spacing: 0.002em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.results-count strong {
+  color: var(--ink);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.results-tag {
+  margin-left: 5px;
+  padding: 2px 5px;
+  color: var(--accent-deep);
+  font-family: var(--sans);
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  vertical-align: 1px;
+  background: rgba(212, 87, 43, 0.07);
+  border: 1px solid rgba(212, 87, 43, 0.24);
+  border-radius: 999px;
+}
+
+.toolbar-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 5px;
+}
+
+.unnamed-toggle {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 5px;
+  color: var(--ink-soft);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.unnamed-toggle::after {
+  position: absolute;
+  inset: -8px -4px;
+  content: '';
+}
+
+.unnamed-toggle:hover {
+  background: rgba(var(--ink-rgb), 0.05);
+}
+
+.unnamed-toggle.is-on {
+  color: var(--ink);
+}
+
+.unnamed-toggle .switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 23px;
+  height: 13px;
+  background: rgba(var(--ink-rgb), 0.17);
+  border-radius: 99px;
+  transition: background 0.2s ease;
+}
+
+.unnamed-toggle .switch i {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 9px;
+  height: 9px;
+  background: var(--paper-bright);
+  border-radius: 50%;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+  transition: transform 0.2s ease;
+}
+
+.unnamed-toggle.is-on .switch {
+  background: var(--ink);
+}
+
+.unnamed-toggle.is-on .switch i {
+  transform: translateX(10px);
+}
+
+.toggle-count {
+  color: var(--faint);
+  font-family: var(--sans);
+  font-size: 8.5px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+.fit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 27px;
+  padding: 0 8px;
+  color: var(--ink-soft);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.4);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.fit-btn:hover:not(:disabled) {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.82);
+  border-color: rgba(var(--ink-rgb), 0.3);
+}
+
+.fit-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+

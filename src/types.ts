@@ -26,6 +26,18 @@ export type TrailStatus = 'idle' | 'loading' | 'ready' | 'error';
 export type RouteActivity = 'hike' | 'rock' | 'ice' | 'mixed' | 'ski' | 'mountaineering' | 'mtb';
 export type RouteSource = 'osm' | 'openbeta' | 'mountainproject' | 'fqme' | 'escaladequebec';
 
+export interface RegionCount {
+  name: string;
+  count: number;
+}
+
+export interface RouteGradeOption {
+  value: string;
+  label: string;
+  count: number;
+  group: string;
+}
+
 export interface NearbyTrail {
   id: string;
   name: string;

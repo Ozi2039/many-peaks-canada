@@ -6,15 +6,13 @@ import {
   type Map as MapLibreMap,
   type MapMouseEvent,
 } from 'maplibre-gl';
-import { Check, ChevronDown, Dices, Gauge, Maximize2, Menu, Minus, Plus, Route as RouteIcon, Satellite } from 'lucide-react';
-import type { Feature, FeatureCollection, Point } from 'geojson';
+import { Check, Gauge, Maximize2, Menu, Minus, Plus, Route as RouteIcon } from 'lucide-react';
 import type { NearbyTrail, RouteActivity, Summit, TrailStatus } from '../types';
-import { isUnnamedPeak } from '../lib/format';
 import { buildTrailPath, fetchNearbyTrails, type TrailLookup } from '../lib/trails';
 import { buildFocusRouteCollection, type RouteDetail } from '../lib/routeDetail';
 import type { IndexedRoute } from '../lib/routesIndex';
 import type { Theme } from '../lib/theme';
-import { levelLabel, qualityLabel, useI18n } from '../lib/i18n';
+import { qualityLabel, useI18n } from '../lib/i18n';
 import type { RouteGradeOption } from './Sidebar';
 import {
   ALL_ROUTE_LAYER_IDS,
@@ -22,12 +20,10 @@ import {
   buildMapStyle,
   DEFAULT_EXAGGERATION,
   DOT_TIER_MINZOOM,
-  elevationLegend,
   FOCUS_ROUTE_LAYER_IDS,
   FOCUS_TRAIL_LAYER_IDS,
   HILLSHADE_LAYER_ID,
   LOW_LABEL_LAYER_ID,
-  peakColors,
   ROUTE_COLORS,
   SATELLITE_HD_LAYER_ID,
   SATELLITE_LAYER_ID,
@@ -46,6 +42,34 @@ import {
   type RenderMode,
   type RenderProfileId,
 } from '../map/renderMode';
+import { MapCredit, MapLegend, MapTopActions } from './map/MapOverlays';
+import { pickPeakNear, pickRouteNear, pickTrailNear } from './map/picking';
+import {
+  bearingDegrees,
+  boundsOf,
+  buildTrailFocus,
+  CANADA_BOUNDS,
+  collectionFor,
+  distanceKm,
+  DOT_LAYERS,
+  elevationColor,
+  EMPTY_FC,
+  EMPTY_PEAKS,
+  EMPTY_ROUTES,
+  EMPTY_TRAILS,
+  filterMapRoutes,
+  FOCUS_MIN_ZOOM,
+  isCoarsePointer,
+  isSmallScreen,
+  mobileDetailBottomPad,
+  PEAK_MARKER_LAYER_IDS,
+  routeCollectionFor,
+  selectVisiblePeaks,
+  toCollection,
+  trailCollection,
+  viewportFromMap,
+  type Viewport,
+} from './map/mapModel';
 
 export interface FlyRequest {
   peak: Summit;
@@ -97,303 +121,9 @@ interface MapViewProps {
   onWalkFinish: () => void;
 }
 
-type PeakProps = { id: string; name: string; ele: number; lat: number; lon: number; unnamed: boolean };
-type RoutePointProps = { id: string; activity: string; name: string };
-interface Viewport {
-  west: number;
-  south: number;
-  east: number;
-  north: number;
-  zoom: number;
-}
-const EMPTY_PEAKS: Summit[] = [];
-const MAP_PEAK_LIMIT = 6500;
-const EMPTY_FC: FeatureCollection<Point, PeakProps> = {
-  type: 'FeatureCollection',
-  features: [],
-};
-const EMPTY_TRAILS: FeatureCollection = {
-  type: 'FeatureCollection',
-  features: [],
-};
-const EMPTY_ROUTES: IndexedRoute[] = [];
-const MAP_ROUTE_ACTIVITIES = ['rock', 'ice', 'mixed', 'ski', 'mountaineering', 'mtb'] as const;
-
-/** Keep only trail lines that reach the summit when the filter is on. */
-function trailCollection(
-  lookup: TrailLookup,
-  summitOnly: boolean,
-  activity: RouteActivity | 'all' = 'all',
-  grade = 'all',
-): TrailLookup['geojson'] {
-  if (!summitOnly && activity === 'all' && grade === 'all') return lookup.geojson;
-  const direct = summitOnly
-    ? new Set(lookup.trails.filter((trail) => trail.reachesSummit).map((trail) => trail.id))
-    : null;
-  const allowed =
-    activity === 'all' && grade === 'all'
-      ? null
-      : new Set(
-          lookup.trails
-            .filter((trail) => {
-              if (activity !== 'all' && trail.activity !== activity) return false;
-              if (grade === '__none__') return !trail.grade;
-              if (grade !== 'all' && trail.grade !== grade) return false;
-              return true;
-            })
-            .map((trail) => trail.id),
-        );
-  return {
-    ...lookup.geojson,
-    features: lookup.geojson.features.filter((feature) => {
-      const id = feature.properties?.trailId ?? '';
-      if (direct && !direct.has(id)) return false;
-      if (allowed && !allowed.has(id)) return false;
-      return true;
-    }),
-  };
-}
-
-function toFeature(peak: Summit): Feature<Point, PeakProps> {
-  return {
-    type: 'Feature',
-    properties: { id: peak.id, name: peak.name, ele: peak.ele, lat: peak.lat, lon: peak.lon, unnamed: isUnnamedPeak(peak.name) },
-    geometry: { type: 'Point', coordinates: [peak.lon, peak.lat] },
-  };
-}
-
-function toCollection(peaks: Summit[]): FeatureCollection<Point, PeakProps> {
-  return {
-    type: 'FeatureCollection',
-    features: peaks.map(toFeature),
-  };
-}
-
-function toRouteFeature(route: IndexedRoute): Feature<Point, RoutePointProps> {
-  return {
-    type: 'Feature',
-    properties: { id: route.id, activity: route.activity, name: route.name },
-    geometry: { type: 'Point', coordinates: [route.lon, route.lat] },
-  };
-}
-
-const routeCollectionCache = new WeakMap<IndexedRoute[], FeatureCollection<Point, RoutePointProps>>();
-
-function routeCollectionFor(routes: IndexedRoute[]): FeatureCollection<Point, RoutePointProps> {
-  let collection = routeCollectionCache.get(routes);
-  if (!collection) {
-    collection = {
-      type: 'FeatureCollection',
-      features: routes.map(toRouteFeature),
-    };
-    routeCollectionCache.set(routes, collection);
-  }
-  return collection;
-}
-
-/* Reuse the GeoJSON collection for a peak list that did not change. */
-const collectionCache = new WeakMap<Summit[], FeatureCollection<Point, PeakProps>>();
-
-function collectionFor(peaks: Summit[]): FeatureCollection<Point, PeakProps> {
-  let collection = collectionCache.get(peaks);
-  if (!collection) {
-    collection = toCollection(peaks);
-    collectionCache.set(peaks, collection);
-  }
-  return collection;
-}
-
-function boundsOf(peaks: Summit[]): [[number, number], [number, number]] {
-  let w = 180;
-  let s = 90;
-  let e = -180;
-  let n = -90;
-  for (const p of peaks) {
-    if (p.lon < w) w = p.lon;
-    if (p.lon > e) e = p.lon;
-    if (p.lat < s) s = p.lat;
-    if (p.lat > n) n = p.lat;
-  }
-  if (w === e) {
-    w -= 0.02;
-    e += 0.02;
-  }
-  if (s === n) {
-    s -= 0.02;
-    n += 0.02;
-  }
-  return [
-    [w, s],
-    [e, n],
-  ];
-}
-
-function elevationColor(ele: number, theme: Theme): string {
-  const colors = peakColors(theme);
-  if (ele >= 5000) return colors.elite;
-  if (ele >= 4000) return colors.high;
-  if (ele >= 3000) return colors.mid;
-  if (ele >= 2000) return colors.low;
-  if (ele >= 1000) return colors.foothill;
-  return colors.lowland;
-}
-
-/* Pick the summit whose dot is closest to a click or pointer position. A padded
-   query makes small dots easy to hit, and the nearest dot wins over overlapping
-   ones. When two dots are within 3 px, the named and higher one wins. */
-function pickPeakNear(
-  map: MapLibreMap,
-  byId: Map<string, Summit>,
-  x: number,
-  y: number,
-  radius: number,
-): Summit | null {
-  const box: [[number, number], [number, number]] = [
-    [x - radius, y - radius],
-    [x + radius, y + radius],
-  ];
-  const hits = map.queryRenderedFeatures(box, { layers: DOT_LAYERS });
-  let best: Summit | null = null;
-  let bestDist = Infinity;
-  let bestUnnamed = 2;
-  let bestEle = -1;
-  for (const hit of hits) {
-    const peak = byId.get(String(hit.properties?.id ?? ''));
-    if (!peak) continue;
-    // The padded query already keeps only dots near the pointer. Rank them by
-    // the ground distance; on 3D terrain the drawn dot can sit a few pixels
-    // above its ground point, so a hard pixel cut-off would drop valid hits.
-    const pt = map.project([peak.lon, peak.lat]);
-    const dist = Math.hypot(pt.x - x, pt.y - y);
-    const unnamed = isUnnamedPeak(peak.name) ? 1 : 0;
-    const closer = dist < bestDist - 3;
-    const nearTie = Math.abs(dist - bestDist) <= 3;
-    if (!best || closer || (nearTie && (unnamed < bestUnnamed || (unnamed === bestUnnamed && peak.ele > bestEle)))) {
-      best = peak;
-      bestDist = dist;
-      bestUnnamed = unnamed;
-      bestEle = peak.ele;
-    }
-  }
-  return best;
-}
-
-/* Pick the trail line closest to a click or tap. Trails are thin, so use a
-   forgiving pixel radius and rank hits by the nearest projected vertex. */
-function pickTrailNear(map: MapLibreMap, x: number, y: number, radius: number, nearest = true): string | null {
-  const box: [[number, number], [number, number]] = [
-    [x - radius, y - radius],
-    [x + radius, y + radius],
-  ];
-  const hits = map.queryRenderedFeatures(box, { layers: ['selected-trails-line', 'selected-route-point'] });
-  let bestId: string | null = null;
-  let bestDist = Infinity;
-  for (const hit of hits) {
-    const trailId = String(hit.properties?.trailId ?? '');
-    if (!trailId) continue;
-    // Hover only needs to know whether a trail is under the pointer.
-    if (!nearest) return trailId;
-    const geom = hit.geometry as { type?: string; coordinates?: unknown } | null;
-    if (!geom) continue;
-    if (geom.type === 'Point') {
-      const point = geom.coordinates as [number, number];
-      const projected = map.project([point[0], point[1]]);
-      const dist = Math.hypot(projected.x - x, projected.y - y);
-      if (dist < bestDist) {
-        bestDist = dist;
-        bestId = trailId;
-      }
-      continue;
-    }
-    const lines: Array<Array<[number, number]>> =
-      geom.type === 'LineString'
-        ? [geom.coordinates as Array<[number, number]>]
-        : geom.type === 'MultiLineString'
-          ? (geom.coordinates as Array<Array<[number, number]>>)
-          : [];
-    for (const line of lines) {
-      for (const point of line) {
-        const projected = map.project([point[0], point[1]]);
-        const dist = Math.hypot(projected.x - x, projected.y - y);
-        if (dist < bestDist) {
-          bestDist = dist;
-          bestId = trailId;
-        }
-      }
-    }
-  }
-  return bestId;
-}
-
-/* Pick the indexed route point closest to a click or pointer position. */
-function pickRouteNear(map: MapLibreMap, x: number, y: number, radius: number): string | null {
-  const box: [[number, number], [number, number]] = [
-    [x - radius, y - radius],
-    [x + radius, y + radius],
-  ];
-  const hits = map.queryRenderedFeatures(box, { layers: ['all-routes-point'] });
-  let bestId: string | null = null;
-  let bestDist = Infinity;
-  for (const hit of hits) {
-    const routeId = String(hit.properties?.id ?? '');
-    if (!routeId) continue;
-    const geom = hit.geometry as { type?: string; coordinates?: [number, number] } | null;
-    if (!geom || geom.type !== 'Point' || !geom.coordinates) continue;
-    const projected = map.project(geom.coordinates);
-    const dist = Math.hypot(projected.x - x, projected.y - y);
-    if (dist < bestDist) {
-      bestDist = dist;
-      bestId = routeId;
-    }
-  }
-  return bestId;
-}
-
 // Vite's dev server wraps source files with HMR imports, which breaks module
 // workers. Point MapLibre at the untouched copy synced to /public instead.
 setWorkerUrl(`${import.meta.env.BASE_URL}maplibre-gl-worker.mjs`);
-
-const DOT_LAYERS = ['summits-dot-low', 'summits-dot-base', 'summits-dot-mid', 'summits-dot-major'];
-const PEAK_MARKER_LAYER_IDS = [
-  ...DOT_LAYERS,
-  'summit-labels-elite',
-  'summit-labels-major',
-  'summit-labels-minor',
-  LOW_LABEL_LAYER_ID,
-  'selected-halo',
-  'selected-dot',
-  'selected-label',
-];
-
-/* Close to a selected summit, show only local neighbours so the tilted view
-   keeps its horizon clear. Zoom out again to see the full atlas. */
-const FOCUS_MIN_ZOOM = 10;
-const FOCUS_RADIUS_KM = 8;
-
-function distanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const toRad = Math.PI / 180;
-  const dLat = (lat2 - lat1) * toRad;
-  const dLon = (lon2 - lon1) * toRad;
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * toRad) * Math.cos(lat2 * toRad) * Math.sin(dLon / 2) ** 2;
-  return 12742 * Math.asin(Math.min(1, Math.sqrt(h)));
-}
-
-/** Compass bearing from point A to point B, in degrees clockwise from north. */
-function bearingDegrees(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const toRad = Math.PI / 180;
-  const phi1 = lat1 * toRad;
-  const phi2 = lat2 * toRad;
-  const dLon = (lon2 - lon1) * toRad;
-  const y = Math.sin(dLon) * Math.cos(phi2);
-  const x = Math.cos(phi1) * Math.sin(phi2) - Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLon);
-  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
-}
-
-const isSmallScreen = () => typeof window !== 'undefined' && window.innerWidth <= 820;
-const isCoarsePointer = () =>
-  typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches ?? false);
-const mobileDetailBottomPad = () => Math.min(window.innerHeight * 0.68 + 18, 660);
-const CANADA_BOUNDS: [[number, number], [number, number]] = [[-141.5, 41.5], [-52, 83.5]];
 
 function MapViewComponent({
   theme,
@@ -516,15 +246,10 @@ function MapViewComponent({
   mapRouteActivityRef.current = routeActivity;
   const mapRouteGradeRef = useRef(routeGrade);
   mapRouteGradeRef.current = routeGrade;
-  const mapRoutes = useMemo(() => {
-    if (routeActivity === 'all' && routeGrade === 'all') return routesList;
-    return routesList.filter((route) => {
-      if (routeActivity !== 'all' && route.activity !== routeActivity) return false;
-      if (routeGrade === '__none__') return !route.grade;
-      if (routeGrade !== 'all' && route.grade !== routeGrade) return false;
-      return true;
-    });
-  }, [routesList, routeActivity, routeGrade]);
+  const mapRoutes = useMemo(
+    () => filterMapRoutes(routesList, routeActivity, routeGrade),
+    [routesList, routeActivity, routeGrade],
+  );
   const routeById = useMemo(() => new Map(routesList.map((route) => [route.id, route])), [routesList]);
   const routeByIdRef = useRef(routeById);
   routeByIdRef.current = routeById;
@@ -862,51 +587,10 @@ function MapViewComponent({
   /* Keep only the summits that can appear in the current view and zoom tier.
      This is the main defence against a large atlas slowing the map down: the
      GeoJSON source holds a few thousand points at most instead of every peak. */
-  const visiblePeaks = useMemo(() => {
-    if (!viewport) return EMPTY_PEAKS;
-    let list = peaks;
-    if (mapSelected && focusLocal) {
-      list = list.filter(
-        (p) =>
-          p.id !== mapSelected.id &&
-          distanceKm(p.lat, p.lon, mapSelected.lat, mapSelected.lon) <= FOCUS_RADIUS_KM,
-      );
-    }
-    const padLon = Math.max(0.4, (viewport.east - viewport.west) * 0.15);
-    const padLat = Math.max(0.4, (viewport.north - viewport.south) * 0.15);
-    const west = viewport.west - padLon;
-    const east = viewport.east + padLon;
-    const south = viewport.south - padLat;
-    const north = viewport.north + padLat;
-    const selectedId = mapSelected?.id;
-    const showAll = isFiltered;
-    const out: Summit[] = [];
-    for (const p of list) {
-      if (p.lon < west || p.lon > east || p.lat < south || p.lat > north) continue;
-      if (!showAll && p.id !== selectedId) {
-        if (p.ele >= 4000) {
-          // always visible
-        } else if (p.ele >= 3000) {
-          if (viewport.zoom < DOT_TIER_MINZOOM['summits-dot-mid']) continue;
-        } else if (p.ele >= 2000) {
-          if (viewport.zoom < DOT_TIER_MINZOOM['summits-dot-base']) continue;
-        } else if (viewport.zoom < DOT_TIER_MINZOOM['summits-dot-low']) {
-          continue;
-        }
-      }
-      out.push(p);
-    }
-    if (out.length > MAP_PEAK_LIMIT) {
-      out.sort(
-        (a, b) =>
-          Number(b.id === selectedId) - Number(a.id === selectedId) ||
-          Number(!isUnnamedPeak(a.name)) - Number(!isUnnamedPeak(b.name)) ||
-          b.ele - a.ele,
-      );
-      out.length = MAP_PEAK_LIMIT;
-    }
-    return out;
-  }, [peaks, mapSelected, focusLocal, viewport, isFiltered]);
+  const visiblePeaks = useMemo(
+    () => selectVisiblePeaks(peaks, mapSelected, focusLocal, viewport, isFiltered),
+    [peaks, mapSelected, focusLocal, viewport, isFiltered],
+  );
 
   useEffect(() => {
     if (!loaded) return;
@@ -917,14 +601,7 @@ function MapViewComponent({
       if (raf) return;
       raf = requestAnimationFrame(() => {
         raf = 0;
-        const bounds = map.getBounds();
-        setViewport({
-          west: bounds.getWest(),
-          south: bounds.getSouth(),
-          east: bounds.getEast(),
-          north: bounds.getNorth(),
-          zoom: map.getZoom(),
-        });
+        setViewport(viewportFromMap(map));
       });
     };
     sync();
@@ -1299,75 +976,14 @@ function MapViewComponent({
       focus?.setData(EMPTY_TRAILS as any);
       return;
     }
-    const lookup = trailDataRef.current;
-    const features = lookup
-      ? lookup.geojson.features.filter((feature) => feature.properties?.trailId === selectedTrailId)
-      : [];
-    if (!features.length) {
+    const focusData = buildTrailFocus(trailDataRef.current, selectedTrailId);
+    if (!focusData) {
       focus?.setData(EMPTY_TRAILS as any);
       return;
     }
-    const selectedTrail = lookup?.trails.find((trail) => trail.id === selectedTrailId);
-    const focusFeatures = [...features];
-    // Line-only routes get a dot at their closest point to the summit. Point
-    // routes already carry their point feature and use the same dot layers.
-    if (selectedTrail && !features.some((feature) => feature.geometry.type === 'Point')) {
-      let marker: [number, number] | null = selectedTrail.point ?? selectedTrail.nearest ?? null;
-      if (!marker) {
-        for (const feature of features) {
-          const geom = feature.geometry;
-          if (geom.type === 'LineString' && geom.coordinates.length) {
-            marker = geom.coordinates[0] as [number, number];
-            break;
-          }
-          if (geom.type === 'MultiLineString' && geom.coordinates.length && geom.coordinates[0].length) {
-            marker = geom.coordinates[0][0] as [number, number];
-            break;
-          }
-        }
-      }
-      if (marker) {
-        focusFeatures.push({
-          type: 'Feature',
-          properties: {
-            id: selectedTrail.id,
-            trailId: selectedTrail.id,
-            name: selectedTrail.name,
-            kind: selectedTrail.kind,
-            color: selectedTrail.color,
-          },
-          geometry: { type: 'Point', coordinates: marker },
-        });
-      }
-    }
+    const { focusFeatures, selectedTrail, point, w, s, e, n } = focusData;
     focus?.setData({ type: 'FeatureCollection', features: focusFeatures } as any);
 
-    let w = 180;
-    let s = 90;
-    let e = -180;
-    let n = -90;
-    let point: [number, number] | null = null;
-    for (const feature of focusFeatures) {
-      const geom = feature.geometry;
-      if (geom.type === 'Point') {
-        point = geom.coordinates as [number, number];
-        continue;
-      }
-      const lines: Array<Array<[number, number]>> =
-        geom.type === 'LineString'
-          ? [geom.coordinates as Array<[number, number]>]
-          : geom.type === 'MultiLineString'
-            ? (geom.coordinates as Array<Array<[number, number]>>)
-            : [];
-      for (const line of lines) {
-        for (const [lon, lat] of line) {
-          if (lon < w) w = lon;
-          if (lon > e) e = lon;
-          if (lat < s) s = lat;
-          if (lat > n) n = lat;
-        }
-      }
-    }
     const small = isSmallScreen();
     const padding = small
       ? { top: 40, bottom: detailOpenRef.current ? mobileDetailBottomPad() : 26, left: 24, right: 24 }
@@ -1912,81 +1528,25 @@ function MapViewComponent({
             <span>{t('map.explore')}</span>
           </button>
 
-          <div className="map-top-actions">
-            <label
-              className={`map-route-filter${routeActivity !== 'all' ? ' is-active' : ''}`}
-              title={t('map.routeFilterTitle')}
-            >
-              <RouteIcon size={15} className="map-route-filter-icon" aria-hidden="true" />
-              <select
-                value={routeActivity}
-                onChange={(event) => onRouteActivityChange(event.target.value as RouteActivity | 'all')}
-                disabled={!routesOn}
-                aria-label={t('map.routeFilterAria')}
-              >
-                <option value="all">{t('routes.option.all')}</option>
-                {MAP_ROUTE_ACTIVITIES.map((activity) => (
-                  <option key={activity} value={activity}>
-                    {t(`routes.option.${activity}`)}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown size={12} className="map-route-filter-chevron" aria-hidden="true" />
-            </label>
-            {routeGradeOptions.length > 0 && (
-              <label
-                className={`map-route-filter map-grade-filter${routeGrade !== 'all' ? ' is-active' : ''}`}
-                title={t('map.gradeFilterTitle')}
-              >
-                <select
-                  value={routeGrade}
-                  onChange={(event) => onRouteGradeChange(event.target.value)}
-                  disabled={!routesOn}
-                  aria-label={t('map.gradeFilterAria')}
-                >
-                  <option value="all">{t('routes.grade.all')}</option>
-                  {routeGradeOptions.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label === 'No grade listed'
-                        ? t('grade.noGrade')
-                        : option.group === 'Ski'
-                          ? levelLabel(option.label, lang)
-                          : option.label}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown size={12} className="map-route-filter-chevron" aria-hidden="true" />
-              </label>
-            )}
-            <button
-              type="button"
-              className={`map-layer-toggle${satellite ? ' is-active' : ''}`}
-              onClick={() => {
-                setSatellite((on) => !on);
-                setHintVisible(false);
-                clearHover();
-              }}
-              aria-pressed={satellite}
-              title={satellite ? t('map.toMap') : t('map.toSatellite')}
-              aria-label={satellite ? t('map.toMap') : t('map.toSatellite')}
-            >
-              <Satellite size={15} />
-              <span>{t('map.satellite')}</span>
-            </button>
-            <button
-              type="button"
-              className="map-random"
-              onClick={() => {
-                setHintVisible(false);
-                onRandom();
-              }}
-              disabled={!canRandom}
-              title={t('map.randomTitle')}
-            >
-              <Dices size={15} />
-              <span>{t('map.random')}</span>
-            </button>
-          </div>
+          <MapTopActions
+            routeActivity={routeActivity}
+            onRouteActivityChange={onRouteActivityChange}
+            routeGrade={routeGrade}
+            onRouteGradeChange={onRouteGradeChange}
+            routeGradeOptions={routeGradeOptions}
+            routesOn={routesOn}
+            satellite={satellite}
+            onToggleSatellite={() => {
+              setSatellite((on) => !on);
+              setHintVisible(false);
+              clearHover();
+            }}
+            canRandom={canRandom}
+            onRandom={() => {
+              setHintVisible(false);
+              onRandom();
+            }}
+          />
 
           {/* Hover tooltip: content and position update directly on the DOM node. */}
           <div ref={tooltipRef} className="map-tooltip" role="status" aria-hidden="true">
@@ -2003,49 +1563,9 @@ function MapViewComponent({
             </div>
           )}
 
-          <div className="map-legend" aria-label={t('map.legendAria')}>
-            <span className="legend-title">{t('map.legend')}</span>
-            <ul>
-              {elevationLegend(theme).map((item, index) => (
-                <li key={item.label}>
-                  <span className="legend-dot" style={{ background: item.color }} />
-                  {t(['band.under1000', 'band.1000', 'band.2000', 'band.3000', 'band.4000', 'band.5000'][index] ?? item.label)}
-                </li>
-              ))}
-            </ul>
-            {routesOn && (
-              <div className="legend-routes">
-                <span className="legend-title">{t('map.routeLegend')}</span>
-                <ul>
-                  {MAP_ROUTE_ACTIVITIES.map((activity) => (
-                    <li
-                      key={activity}
-                      className={routeActivity !== 'all' && routeActivity !== activity ? 'is-muted' : undefined}
-                    >
-                      <span className="legend-dot" style={{ background: ROUTE_COLORS[activity] }} />
-                      {t(`routes.option.${activity}`)}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
+          <MapLegend theme={theme} routesOn={routesOn} routeActivity={routeActivity} />
 
-          <div className="map-credit">
-            © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>{' '}
-            · <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a> ·{' '}
-            {satellite && (
-              <>
-                {t('map.imagery')}{' '}
-                <a href="https://www.esri.com/" target="_blank" rel="noreferrer">
-                  Esri, Maxar, Earthstar Geographics, GIS User Community
-                </a>{' '}
-                ·{' '}
-              </>
-            )}
-            {t('map.relief')}{' '}
-            <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noreferrer">Mapzen</a>
-          </div>
+          <MapCredit satellite={satellite} />
 
           <div className="map-controls" role="group" aria-label={t('map.controls')}>
             <button type="button" onClick={showOverview} title={t('map.overview')} aria-label={t('map.overviewAria')}>

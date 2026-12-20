@@ -1,0 +1,97 @@
+.peak-row,
+.route-row,
+.trail-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
+}
+
+.route-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 54px;
+  padding: 8px 12px;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 9px;
+  transition: background 0.16s ease;
+}
+
+.route-row + .route-row::before {
+  position: absolute;
+  top: 0;
+  right: 12px;
+  left: 34px;
+  height: 1px;
+  background: var(--line);
+  content: '';
+  opacity: 0.7;
+  transition: opacity 0.16s ease;
+}
+
+.route-row:hover {
+  background: rgba(var(--ink-rgb), 0.042);
+}
+
+.route-row:hover::before,
+.route-row:hover + .route-row::before {
+  opacity: 0;
+}
+
+.route-row:focus-visible {
+  z-index: 2;
+  outline-offset: -2px;
+}
+
+.route-row-swatch {
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px #f8f4ec, 0 0 0 2.2px rgba(var(--ink-rgb), 0.12);
+}
+
+.route-row-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.route-row-name {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.route-row-meta {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 9.5px;
+  font-weight: 450;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.route-row-chevron {
+  flex-shrink: 0;
+  color: var(--muted);
+  opacity: 0.72;
+  transition: color 0.16s ease, transform 0.16s ease;
+}
+
+.route-row:hover .route-row-chevron {
+  color: var(--ink);
+  transform: translateX(2px);
+}
+

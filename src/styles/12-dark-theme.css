@@ -1,0 +1,347 @@
+/* --------------------------------------------------------------------------
+   Dark theme
+   -------------------------------------------------------------------------- */
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #121512;
+  --paper-bright: #1b1f1b;
+  --paper-glass: rgba(20, 24, 20, 0.92);
+  --ink: #ece8dd;
+  --ink-rgb: 236, 232, 221;
+  --ink-soft: #b8b8aa;
+  --muted: #8a8d80;
+  --faint: #6d7166;
+  --line: rgba(236, 232, 221, 0.12);
+  --line-strong: rgba(236, 232, 221, 0.24);
+  --accent: #e2683c;
+  --accent-deep: #f08a5f;
+  --moss: #9aa78f;
+  --shadow-float: 0 18px 44px -24px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+[data-theme="dark"] .stage {
+  background: #0d100e;
+}
+
+[data-theme="dark"] .map-panel {
+  background: #121713;
+}
+
+[data-theme="dark"] .map-loader {
+  background: radial-gradient(ellipse at 50% 42%, #1c221d 0%, #121612 58%, #0c0f0d 100%);
+}
+
+[data-theme="dark"] .sidebar {
+  box-shadow: 14px 0 40px -34px rgba(0, 0, 0, 0.8);
+}
+
+[data-theme="dark"] .sidebar::before {
+  opacity: 0.035;
+  mix-blend-mode: screen;
+}
+
+[data-theme="dark"] .stat-strip {
+  background: rgba(255, 255, 255, 0.035);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+[data-theme="dark"] .quick-btn {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+[data-theme="dark"] .quick-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+[data-theme="dark"] .quick-btn.is-active {
+  color: #141713;
+  background: #ece8dd;
+  border-color: #ece8dd;
+}
+
+[data-theme="dark"] .quick-btn.is-active svg {
+  color: #141713;
+}
+
+[data-theme="dark"] .quick-btn.is-active:hover:not(:disabled) {
+  background: #d8d3c7;
+}
+
+[data-theme="dark"] .quick-btn.is-active .quick-count {
+  color: #141713;
+  background: rgba(0, 0, 0, 0.1);
+}
+
+[data-theme="dark"] .sun-strip {
+  background: rgba(255, 255, 255, 0.035);
+}
+
+[data-theme="dark"] .icon-action {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+[data-theme="dark"] .icon-action:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(var(--ink-rgb), 0.3);
+}
+
+[data-theme="dark"] .icon-action.is-saved {
+  color: var(--accent-deep);
+  background: rgba(226, 104, 60, 0.16);
+  border-color: rgba(226, 104, 60, 0.35);
+}
+
+[data-theme="dark"] .icon-action.is-copied {
+  color: #141713;
+  background: #ece8dd;
+  border-color: #ece8dd;
+}
+
+[data-theme="dark"] .search-box {
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+[data-theme="dark"] .search-box:focus-within {
+  background: rgba(255, 255, 255, 0.075);
+}
+
+[data-theme="dark"] .search-box input::placeholder {
+  color: var(--muted);
+}
+
+[data-theme="dark"] .search-kbd {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+[data-theme="dark"] .select-wrap {
+  background: rgba(255, 255, 255, 0.035);
+}
+
+[data-theme="dark"] .select-wrap:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+[data-theme="dark"] .select-wrap select option {
+  color: var(--ink);
+  background: #1b1f1b;
+}
+
+[data-theme="dark"] .fit-btn {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+[data-theme="dark"] .fit-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+[data-theme="dark"] .peak-row.is-selected {
+  background: rgba(255, 255, 255, 0.075);
+}
+
+[data-theme="dark"] .peak-rank,
+[data-theme="dark"] .list-end,
+[data-theme="dark"] .sidebar-foot {
+  color: var(--faint);
+}
+
+[data-theme="dark"] .show-more {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+[data-theme="dark"] .show-more:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+[data-theme="dark"] .theme-toggle {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+[data-theme="dark"] .theme-toggle:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(var(--ink-rgb), 0.3);
+}
+
+[data-theme="dark"] .mode-tabs {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+[data-theme="dark"] .mode-tab:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+[data-theme="dark"] .mode-tab.is-active,
+[data-theme="dark"] .mode-tab.is-active:hover {
+  color: #141713;
+  background: #ece8dd;
+}
+
+[data-theme="dark"] .route-activity-btn {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+[data-theme="dark"] .route-activity-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+[data-theme="dark"] .route-activity-btn.is-active,
+[data-theme="dark"] .route-activity-btn.is-active:hover {
+  color: #141713;
+  background: #ece8dd;
+  border-color: #ece8dd;
+}
+
+[data-theme="dark"] .route-row:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+[data-theme="dark"] .route-row-swatch {
+  box-shadow: 0 0 0 1.5px #1b1f1b, 0 0 0 2.2px rgba(255, 255, 255, 0.18);
+}
+
+[data-theme="dark"] .map-layer-toggle:hover,
+[data-theme="dark"] .map-random:hover:not(:disabled),
+[data-theme="dark"] .map-route-filter:hover {
+  background: rgba(30, 35, 30, 0.97);
+  box-shadow: 0 22px 40px -24px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+[data-theme="dark"] .map-layer-toggle.is-active {
+  color: #141713;
+  background: #ece8dd;
+  border-color: #ece8dd;
+}
+
+[data-theme="dark"] .map-layer-toggle.is-active svg {
+  color: #141713;
+}
+
+[data-theme="dark"] .map-layer-toggle.is-active:hover {
+  background: #d8d3c7;
+}
+
+[data-theme="dark"] .map-tooltip {
+  background: rgba(10, 13, 11, 0.94);
+}
+
+[data-theme="dark"] .map-hint {
+  background: rgba(10, 13, 11, 0.9);
+}
+
+[data-theme="dark"] .map-legend {
+  background: rgba(20, 24, 20, 0.92);
+}
+
+[data-theme="dark"] .legend-dot,
+[data-theme="dark"] .trail-swatch,
+[data-theme="dark"] .trail-kind-swatch,
+[data-theme="dark"] .nearby-dot {
+  box-shadow: 0 0 0 1.5px #1b1f1b, 0 0 0 2.2px rgba(var(--ink-rgb), 0.18);
+}
+
+[data-theme="dark"] .map-credit {
+  color: rgba(236, 232, 221, 0.72);
+  background: rgba(20, 24, 20, 0.88);
+}
+
+[data-theme="dark"] .map-empty {
+  background: rgba(20, 24, 20, 0.94);
+}
+
+[data-theme="dark"] .map-controls {
+  background: rgba(20, 24, 20, 0.94);
+}
+
+[data-theme="dark"] .map-controls > button.is-active {
+  color: #141713;
+  background: #ece8dd;
+}
+
+[data-theme="dark"] .map-controls > button.is-active:hover {
+  color: #141713;
+  background: #d8d3c7;
+}
+
+[data-theme="dark"] .quality-pop {
+  background: rgba(20, 24, 20, 0.96);
+}
+
+[data-theme="dark"] .detail-card {
+  background: rgba(20, 24, 20, 0.96);
+  box-shadow: 0 36px 76px -34px rgba(0, 0, 0, 0.8), 0 2px 8px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+[data-theme="dark"] .icon-close {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+[data-theme="dark"] .icon-close:hover {
+  color: #141713;
+  background: #ece8dd;
+  border-color: #ece8dd;
+}
+
+[data-theme="dark"] .detail-btn.primary {
+  color: #141713;
+  background: #ece8dd;
+  box-shadow: 0 8px 20px -12px rgba(0, 0, 0, 0.7);
+}
+
+[data-theme="dark"] .detail-btn.primary:hover {
+  background: #d8d3c7;
+}
+
+[data-theme="dark"] .detail-btn.primary.is-active {
+  color: #17120e;
+  background: var(--accent);
+}
+
+[data-theme="dark"] .detail-btn.primary.is-active:hover {
+  background: var(--accent-deep);
+}
+
+[data-theme="dark"] .detail-btn.ghost {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+[data-theme="dark"] .detail-btn.ghost:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+[data-theme="dark"] .trails-tool,
+[data-theme="dark"] .route-filter-btn {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+[data-theme="dark"] .trails-tool:hover,
+[data-theme="dark"] .route-filter-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+[data-theme="dark"] .trails-tool.is-active,
+[data-theme="dark"] .route-filter-btn.is-active {
+  color: #141713;
+  background: #ece8dd;
+  border-color: #ece8dd;
+}
+
+[data-theme="dark"] .trails-tool.is-active:hover,
+[data-theme="dark"] .route-filter-btn.is-active:hover {
+  background: #d8d3c7;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+

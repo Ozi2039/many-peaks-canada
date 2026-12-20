@@ -1,0 +1,173 @@
+/* ==========================================================================
+   Many Peaks Canada — Canadian summit explorer
+   A clean, modern interface around a 3D terrain map.
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+  --paper: #f3f1eb;
+  --paper-bright: #fbfaf6;
+  --paper-glass: rgba(249, 247, 242, 0.94);
+  --ink: #1b211d;
+  --ink-rgb: 27, 33, 29;
+  --ink-soft: #4a524b;
+  --muted: #7e8278;
+  --faint: #a2a297;
+  --line: rgba(var(--ink-rgb), 0.11);
+  --line-strong: rgba(var(--ink-rgb), 0.22);
+  --accent: #cf552b;
+  --accent-deep: #a83a1b;
+  --moss: #3f4a3b;
+  --display: 'Geist Variable', 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --sans: 'Geist Variable', 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  --shadow-float: 0 18px 44px -24px rgba(25, 22, 17, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  --font-feature: 'ss01' on;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+html {
+  background: var(--paper);
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-optical-sizing: auto;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+a {
+  color: inherit;
+}
+
+::selection {
+  background: rgba(212, 87, 43, 0.24);
+}
+
+.mono {
+  font-family: var(--sans);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
+/* --------------------------------------------------------------------------
+   Boot screen (shown while the atlas data loads)
+   -------------------------------------------------------------------------- */
+
+.boot {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100dvh;
+  padding: 24px;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+.boot-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.boot-inner .brand-mark {
+  margin-bottom: 4px;
+}
+
+.boot-name {
+  font-family: var(--display);
+  font-size: 32px;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  line-height: 1;
+}
+
+.boot-sub {
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.boot-error {
+  max-width: 300px;
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.boot-bar {
+  position: relative;
+  display: block;
+  width: 168px;
+  height: 2px;
+  margin-top: 6px;
+  overflow: hidden;
+  background: rgba(var(--ink-rgb), 0.1);
+  border-radius: 99px;
+}
+
+.boot-bar i {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  width: 42%;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 99px;
+  animation: bootSlide 1.15s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+}
+
+@keyframes bootSlide {
+  from {
+    transform: translateX(-110%);
+  }
+  to {
+    transform: translateX(350%);
+  }
+}
+

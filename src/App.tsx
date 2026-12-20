@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronUp } from 'lucide-react';
-import type { ElevationBand, NearbyTrail, RouteActivity, SortMode, Summit, TrailStatus } from './types';
-import { Sidebar, type RegionCount, type RouteGradeOption } from './components/Sidebar';
+import type { ElevationBand, NearbyTrail, SortMode, Summit, TrailStatus } from './types';
+import { Sidebar } from './components/Sidebar';
 import { MapView, type FlyRequest } from './components/MapView';
 import { DetailCard, type NearbySummit } from './components/DetailCard';
 import { TrailCard } from './components/TrailCard';
 import { BrandMark } from './components/BrandMark';
-import { loadAtlas, loadLowAtlas } from './lib/atlas';
-import { indexedRouteToTrail, loadRouteIndex, type IndexedRoute } from './lib/routesIndex';
+import { buildAtlas, countMatchingSummits, findNearbySummits, selectSummits, type Atlas } from './app/atlasModel';
+import { buildViewSearch, readInitialViewState } from './app/urlState';
+import { useAtlasData } from './app/useAtlasData';
+import { useRouteBrowser } from './app/useRouteBrowser';
+import { indexedRouteToTrail, type IndexedRoute } from './lib/routesIndex';
 import { enrichTrailWithRouteImage, loadRouteImageIndex, type RouteImageEntry } from './lib/routeImages';
 import { loadRouteDetail, type RouteDetail } from './lib/routeDetail';
 import { routeFieldsFromTags } from './lib/routeInfo';
-import { buildRouteStyleOptions, routeHasStyle } from './lib/routeStyles';
-import { foldText, haversineKm, isUnnamedPeak } from './lib/format';
+import { foldText, isUnnamedPeak } from './lib/format';
 import {
   readSavedIds,
   readSavedTrails,
@@ -25,114 +27,10 @@ import { applyTheme, readTheme, saveTheme, type Theme } from './lib/theme';
 import { useI18n } from './lib/i18n';
 
 const PAGE_SIZE = 60;
-const ROUTE_GRADE_GROUP: Record<string, string> = {
-  rock: 'Rock',
-  ice: 'Ice',
-  mixed: 'Mixed',
-  ski: 'Ski',
-  mountaineering: 'Alpine',
-  mtb: 'MTB',
-};
-const ROUTE_GRADE_ORDER: Record<string, number> = { rock: 0, ice: 1, mixed: 2, ski: 3, mountaineering: 4, mtb: 5 };
-const SKI_GRADE_ORDER = ['Novice', 'Easy', 'Intermediate', 'Advanced', 'Expert', 'Freeride'];
-const MTB_GRADE_ORDER = ['White', 'Green', 'Blue', 'Black', 'Double black'];
-
-function gradeLabel(grade: string): string {
-  const first = grade.split(';').map((part) => part.trim()).filter(Boolean)[0] ?? grade;
-  return first.charAt(0).toUpperCase() + first.slice(1);
-}
-
-function gradeSort(activity: string, a: string, b: string): number {
-  if (a === b) return 0;
-  if (a === '__none__') return 1;
-  if (b === '__none__') return -1;
-  if (activity === 'ski') {
-    return SKI_GRADE_ORDER.indexOf(a) - SKI_GRADE_ORDER.indexOf(b) || a.localeCompare(b);
-  }
-  if (activity === 'mtb') {
-    return MTB_GRADE_ORDER.indexOf(a) - MTB_GRADE_ORDER.indexOf(b) || a.localeCompare(b);
-  }
-  if (activity === 'rock') {
-    const num = (grade: string) => {
-      const match = /^5\.(\d+)/.exec(grade);
-      return match ? Number(match[1]) : 99;
-    };
-    return num(a) - num(b) || a.localeCompare(b, undefined, { numeric: true });
-  }
-  return a.localeCompare(b, undefined, { numeric: true });
-}
-
-interface Atlas {
-  peaks: Summit[];
-  byId: Map<string, Summit>;
-  searchIndex: string[];
-  foldedNames: string[];
-  namedCount: number;
-  unnamedCount: number;
-  highest: Summit;
-  regions: RegionCount[];
-  namedPeaks: Summit[];
-}
-
-/* Pre-computed lookups and indices over the full atlas. */
-function buildAtlas(peaks: Summit[]): Atlas {
-  const byId = new Map<string, Summit>();
-  const searchIndex = new Array<string>(peaks.length);
-  const foldedNames = new Array<string>(peaks.length);
-  const counts = new Map<string, number>();
-  let namedCount = 0;
-
-  for (let i = 0; i < peaks.length; i++) {
-    const p = peaks[i];
-    byId.set(p.id, p);
-    foldedNames[i] = foldText(p.name);
-    searchIndex[i] = foldText(
-      [p.name, p.region ?? '', p.country, p.range ?? '', isUnnamedPeak(p.name) ? 'unnamed' : ''].join(' '),
-    );
-    if (!isUnnamedPeak(p.name)) namedCount++;
-    if (p.region) counts.set(p.region, (counts.get(p.region) ?? 0) + 1);
-  }
-
-  const regions: RegionCount[] = [...counts.entries()]
-    .map(([name, count]) => ({ name, count }))
-    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-
-  return {
-    peaks,
-    byId,
-    searchIndex,
-    foldedNames,
-    namedCount,
-    unnamedCount: peaks.length - namedCount,
-    highest: peaks[0],
-    regions,
-    namedPeaks: peaks.filter((p) => !isUnnamedPeak(p.name)),
-  };
-}
-
-function elevationMatches(ele: number, band: ElevationBand): boolean {
-  if (band === 'under1000') return ele < 1000;
-  if (band === '1000') return ele < 2000;
-  if (band === '2000') return ele >= 2000 && ele < 3000;
-  if (band === '3000') return ele >= 3000 && ele < 4000;
-  if (band === '4000') return ele >= 4000 && ele < 5000;
-  if (band === '5000') return ele >= 5000;
-  return true;
-}
-
-/** Higher score = the summit name matches the search text more closely. */
-function nameRelevance(foldedName: string, needle: string, tokens: string[]): number {
-  if (!tokens.length) return 0;
-  if (foldedName === needle) return 4;
-  if (foldedName.includes(needle)) return 2;
-  if (tokens.every((t) => foldedName.includes(t))) return 1;
-  return 0;
-}
 
 export default function App() {
   const { t, lang } = useI18n();
-  const [atlas, setAtlas] = useState<Atlas | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { atlas, error } = useAtlasData(t('boot.error'));
   const [theme, setTheme] = useState<Theme>(readTheme);
 
   useEffect(() => {
@@ -149,44 +47,6 @@ export default function App() {
       saveTheme(next);
       return next;
     });
-  }, []);
-
-  useEffect(() => {
-    let alive = true;
-    const lowPromise = loadLowAtlas().catch((err: unknown) => {
-      console.warn('Lower summit tier failed to load', err);
-      return [] as Summit[];
-    });
-    loadAtlas()
-      .then((high) => {
-        if (!alive) return;
-        // The main tier paints first. The lower tier arrives in the background,
-        // unless the shared link already points to a lower-tier summit or region.
-        const params = new URLSearchParams(window.location.search);
-        const peakParam = params.get('peak');
-        const regionParam = params.get('region');
-        const highRegions = new Set(high.map((p) => p.region).filter(Boolean));
-        const needsLow =
-          params.get('band') === 'under1000' ||
-          (!!regionParam && !highRegions.has(regionParam)) ||
-          (!!peakParam && !high.some((p) => p.id === peakParam));
-        if (!needsLow) setAtlas(buildAtlas(high));
-        lowPromise.then((low) => {
-          if (!alive) return;
-          if (!low.length) {
-            if (needsLow) setAtlas(buildAtlas(high));
-            return;
-          }
-          const merged = [...high, ...low].sort((a, b) => b.ele - a.ele || a.name.localeCompare(b.name));
-          setAtlas(buildAtlas(merged));
-        });
-      })
-      .catch((err: unknown) => {
-        if (alive) setError(err instanceof Error ? err.message : t('boot.error'));
-      });
-    return () => {
-      alive = false;
-    };
   }, []);
 
   if (!atlas) {
@@ -227,68 +87,11 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     namedPeaks: NAMED_PEAKS,
   } = atlas;
 
-  const initial = useMemo(() => {
-    const params = new URLSearchParams(window.location.search);
-    const peakId = params.get('peak');
-    const peak = peakId ? (PEAK_BY_ID.get(peakId) ?? null) : null;
-    const q = params.get('q') ?? '';
-    const regionParam = params.get('region');
-    const regionValue = regionParam && REGION_COUNTS.some((item) => item.name === regionParam) ? regionParam : 'all';
-    const bandParam = params.get('band');
-    const bandValue: ElevationBand =
-      bandParam === 'under1000' ||
-      bandParam === '1000' ||
-      bandParam === '2000' ||
-      bandParam === '3000' ||
-      bandParam === '4000' ||
-      bandParam === '5000'
-        ? bandParam
-        : 'all';
-    const sortParam = params.get('sort');
-    const sortValue: SortMode = sortParam === 'low' || sortParam === 'az' ? sortParam : 'high';
-    const tabValue: 'summits' | 'routes' = params.get('tab') === 'routes' ? 'routes' : 'summits';
-    const routeQ = params.get('rq') ?? '';
-    const routeActivityParam = params.get('ract');
-    const routeActivityValue: RouteActivity | 'all' =
-      routeActivityParam === 'rock' ||
-      routeActivityParam === 'ice' ||
-      routeActivityParam === 'mixed' ||
-      routeActivityParam === 'ski' ||
-      routeActivityParam === 'mountaineering' ||
-      routeActivityParam === 'mtb'
-        ? routeActivityParam
-        : 'all';
-    const routeRegionValue = params.get('rregion') ?? 'all';
-    const routeStyleValue = params.get('rstyle') ?? 'all';
-    const routeGradeValue = params.get('rgrade') ?? 'all';
-    const routeRoadAccessValue = params.get('rroad') === '1';
-    return {
-      peak,
-      q,
-      regionValue,
-      bandValue,
-      sortValue,
-      tabValue,
-      routeQ,
-      routeActivityValue,
-      routeRegionValue,
-      routeStyleValue,
-      routeGradeValue,
-      routeRoadAccessValue,
-    };
-  }, [PEAK_BY_ID, REGION_COUNTS]);
+  const initial = useMemo(() => readInitialViewState(PEAK_BY_ID, REGION_COUNTS), [PEAK_BY_ID, REGION_COUNTS]);
 
   const [tab, setTab] = useState<'summits' | 'routes'>(initial.tabValue);
   const [query, setQuery] = useState(initial.q);
-  const [routeQuery, setRouteQuery] = useState(initial.routeQ);
-  const [routeActivity, setRouteActivity] = useState<RouteActivity | 'all'>(initial.routeActivityValue);
-  const [routeRegion, setRouteRegion] = useState(initial.routeRegionValue);
-  const [routeStyle, setRouteStyle] = useState(initial.routeStyleValue);
-  const [routeGrade, setRouteGrade] = useState(initial.routeGradeValue);
-  const [routeRoadAccess, setRouteRoadAccess] = useState(initial.routeRoadAccessValue);
-  const [routeIndex, setRouteIndex] = useState<IndexedRoute[] | null>(null);
   const [routeImageIndex, setRouteImageIndex] = useState<Record<string, RouteImageEntry> | null>(null);
-  const [routeStatus, setRouteStatus] = useState<TrailStatus>('idle');
   const [routeVisibleCount, setRouteVisibleCount] = useState(PAGE_SIZE);
   const [selectedIndexedRoute, setSelectedIndexedRoute] = useState<IndexedRoute | null>(null);
   const [selectedRouteDetail, setSelectedRouteDetail] = useState<RouteDetail | null>(null);
@@ -323,6 +126,29 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   const [routeNearMeError, setRouteNearMeError] = useState<string | null>(null);
   const [userLocation, setUserLocation] = useState<{ lat: number; lon: number } | null>(null);
 
+  const {
+    routeIndex,
+    routeStatus,
+    routeQuery,
+    setRouteQuery,
+    routeActivity,
+    setRouteActivity,
+    routeRegion,
+    setRouteRegion,
+    routeRegions,
+    routeStyle,
+    setRouteStyle,
+    routeStyleOptions,
+    routeGrade,
+    setRouteGrade,
+    routeGradeOptions,
+    routeRoadAccess,
+    setRouteRoadAccess,
+    routeRoadCount,
+    routeCounts,
+    filteredRoutes,
+  } = useRouteBrowser({ initial, userLocation, routeNearMe });
+
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const flyNonceRef = useRef(initial.peak ? 1 : 0);
@@ -330,69 +156,33 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   selectedIdRef.current = selectedId;
 
   const tokens = useMemo(() => foldText(query).split(/\s+/).filter(Boolean), [query]);
-  const routeTokens = useMemo(() => foldText(routeQuery).split(/\s+/).filter(Boolean), [routeQuery]);
   const savedSet = useMemo(() => new Set(savedIds), [savedIds]);
   const savedTrailKeys = useMemo(() => new Set(Object.keys(savedTrails)), [savedTrails]);
   const hasFilters = region !== 'all' || band !== 'all' || tokens.length > 0 || savedOnly;
 
-  const countMatching = useCallback((searchText: string, regionValue: string, bandValue: ElevationBand): number => {
-    const searchTokens = foldText(searchText).split(/\s+/).filter(Boolean);
-    let count = 0;
-    for (let i = 0; i < ALL_PEAKS.length; i++) {
-      const p = ALL_PEAKS[i];
-      if (savedOnly && !savedSet.has(p.id)) continue;
-      if (regionValue !== 'all' && (p.region ?? '') !== regionValue) continue;
-      if (!elevationMatches(p.ele, bandValue)) continue;
-      if (searchTokens.length) {
-        const hay = SEARCH_INDEX[i];
-        let all = true;
-        for (const token of searchTokens) {
-          if (!hay.includes(token)) {
-            all = false;
-            break;
-          }
-        }
-        if (!all) continue;
-      }
-      count++;
-    }
-    return count;
-  }, [ALL_PEAKS, SEARCH_INDEX, savedOnly, savedSet]);
+  const countMatching = useCallback(
+    (searchText: string, regionValue: string, bandValue: ElevationBand): number =>
+      countMatchingSummits(ALL_PEAKS, SEARCH_INDEX, savedSet, savedOnly, searchText, regionValue, bandValue),
+    [ALL_PEAKS, SEARCH_INDEX, savedOnly, savedSet],
+  );
 
-  const filteredSummits = useMemo(() => {
-    // No search or filter: reuse the full atlas array so the map is not rebuilt.
-    if (!hasFilters && sort === 'high') return ALL_PEAKS;
-    const needle = tokens.join(' ');
-    const out: Array<{ p: Summit; rel: number; dist: number }> = [];
-    for (let i = 0; i < ALL_PEAKS.length; i++) {
-      const p = ALL_PEAKS[i];
-      if (savedOnly && !savedSet.has(p.id)) continue;
-      if (region !== 'all' && (p.region ?? '') !== region) continue;
-      if (!elevationMatches(p.ele, band)) continue;
-      if (tokens.length) {
-        const hay = SEARCH_INDEX[i];
-        let all = true;
-        for (const token of tokens) {
-          if (!hay.includes(token)) {
-            all = false;
-            break;
-          }
-        }
-        if (!all) continue;
-      }
-      const dist = sort === 'near' && userLocation ? haversineKm(userLocation.lat, userLocation.lon, p.lat, p.lon) : 0;
-      out.push({ p, rel: nameRelevance(FOLDED_NAMES[i], needle, tokens), dist });
-    }
-    // Name matches first; the chosen sort order breaks ties.
-    out.sort((a, b) => {
-      if (sort === 'near' && userLocation) return a.dist - b.dist || a.p.name.localeCompare(b.p.name);
-      if (b.rel !== a.rel) return b.rel - a.rel;
-      if (sort === 'low') return a.p.ele - b.p.ele || a.p.name.localeCompare(b.p.name);
-      if (sort === 'az') return a.p.name.localeCompare(b.p.name) || b.p.ele - a.p.ele;
-      return 0;
-    });
-    return out.map((entry) => entry.p);
-  }, [ALL_PEAKS, SEARCH_INDEX, FOLDED_NAMES, region, band, tokens, sort, hasFilters, savedOnly, savedSet, userLocation]);
+  const filteredSummits = useMemo(
+    () =>
+      selectSummits({
+        peaks: ALL_PEAKS,
+        searchIndex: SEARCH_INDEX,
+        foldedNames: FOLDED_NAMES,
+        region,
+        band,
+        tokens,
+        sort,
+        hasFilters,
+        savedOnly,
+        savedSet,
+        userLocation,
+      }),
+    [ALL_PEAKS, SEARCH_INDEX, FOLDED_NAMES, region, band, tokens, sort, hasFilters, savedOnly, savedSet, userLocation],
+  );
 
   const filteredAllCount = filteredSummits.length;
   const filteredNamedCount = useMemo(() => {
@@ -471,169 +261,6 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     [savedTrails, selected],
   );
 
-  const routeRegions = useMemo(() => {
-    if (!routeIndex) return [];
-    const names = new Set<string>();
-    for (const route of routeIndex) if (route.region) names.add(route.region);
-    return [...names].sort((a, b) => a.localeCompare(b));
-  }, [routeIndex]);
-
-  const routeSearchIndex = useMemo(
-    () =>
-      routeIndex
-        ? routeIndex.map((route) =>
-            foldText(
-              [
-                route.name,
-                route.kind,
-                route.grade ?? '',
-                route.peakName ?? '',
-                route.region ?? '',
-                route.activity,
-                route.style ?? '',
-                route.roadAccessKm != null ? 'road access accès routier' : '',
-              ].join(' '),
-            ),
-          )
-        : [],
-    [routeIndex],
-  );
-
-  const routeBase = useMemo(() => {
-    if (!routeIndex) return [];
-    if (!routeTokens.length && routeRegion === 'all') return routeIndex;
-    return routeIndex.filter((route, index) => {
-      if (routeRegion !== 'all' && (route.region ?? '') !== routeRegion) return false;
-      if (!routeTokens.length) return true;
-      const hay = routeSearchIndex[index] ?? '';
-      return routeTokens.every((token) => hay.includes(token));
-    });
-  }, [routeIndex, routeSearchIndex, routeRegion, routeTokens]);
-
-  const routeRoadCount = useMemo(
-    () => routeBase.reduce((count, route) => count + (route.roadAccessKm != null ? 1 : 0), 0),
-    [routeBase],
-  );
-
-  const routeScoped = useMemo(
-    () => (routeRoadAccess ? routeBase.filter((route) => route.roadAccessKm != null) : routeBase),
-    [routeBase, routeRoadAccess],
-  );
-
-  const routeCounts = useMemo(() => {
-    const counts: Record<RouteActivity | 'all', number> = {
-      all: routeScoped.length,
-      hike: 0,
-      rock: 0,
-      ice: 0,
-      mixed: 0,
-      ski: 0,
-      mountaineering: 0,
-      mtb: 0,
-    };
-    for (const route of routeScoped) counts[route.activity]++;
-    return counts;
-  }, [routeScoped]);
-
-  const routeActivityScoped = useMemo(
-    () => (routeActivity === 'all' ? routeScoped : routeScoped.filter((route) => route.activity === routeActivity)),
-    [routeScoped, routeActivity],
-  );
-
-  const routeStyleOptions = useMemo(() => buildRouteStyleOptions(routeActivityScoped), [routeActivityScoped]);
-
-  const routeStyleScoped = useMemo(
-    () => (routeStyle === 'all' ? routeActivityScoped : routeActivityScoped.filter((route) => routeHasStyle(route.style, routeStyle))),
-    [routeActivityScoped, routeStyle],
-  );
-
-  const routeGradeOptions = useMemo<RouteGradeOption[]>(() => {
-    const counts = new Map<string, number>();
-    for (const route of routeStyleScoped) {
-      const key = route.grade ?? '__none__';
-      counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
-    const groups = new Map<string, string[]>();
-    for (const grade of counts.keys()) {
-      const activity =
-        grade === '__none__'
-          ? routeActivity === 'all'
-            ? 'ski'
-            : routeActivity
-          : routeStyleScoped.find((route) => (route.grade ?? '__none__') === grade)?.activity ?? 'ski';
-      const list = groups.get(activity) ?? [];
-      list.push(grade);
-      groups.set(activity, list);
-    }
-    const options: RouteGradeOption[] = [];
-    const activities = [...groups.keys()].sort(
-      (a, b) => (ROUTE_GRADE_ORDER[a] ?? 99) - (ROUTE_GRADE_ORDER[b] ?? 99),
-    );
-    for (const activity of activities) {
-      const list = groups.get(activity)!.sort((a, b) => gradeSort(activity, a, b));
-      for (const grade of list) {
-        options.push({
-          value: grade,
-          label: grade === '__none__' ? 'No grade listed' : gradeLabel(grade),
-          count: counts.get(grade) ?? 0,
-          group: ROUTE_GRADE_GROUP[activity] ?? activity,
-        });
-      }
-    }
-    return options;
-  }, [routeStyleScoped, routeActivity]);
-
-  const filteredRoutes = useMemo(() => {
-    const base =
-      routeGrade === 'all'
-        ? routeStyleScoped
-        : routeGrade === '__none__'
-          ? routeStyleScoped.filter((route) => !route.grade)
-          : routeStyleScoped.filter((route) => route.grade === routeGrade);
-    if (!routeNearMe || !userLocation) return base;
-    return [...base]
-      .map((route) => ({
-        route,
-        distance: haversineKm(userLocation.lat, userLocation.lon, route.lat, route.lon),
-      }))
-      .sort((a, b) => a.distance - b.distance || a.route.name.localeCompare(b.route.name))
-      .map((entry) => entry.route);
-  }, [routeStyleScoped, routeGrade, routeNearMe, userLocation]);
-
-  useEffect(() => {
-    if (routeIndex) return;
-    let alive = true;
-    setRouteStatus('loading');
-    loadRouteIndex()
-      .then((routes) => {
-        if (!alive) return;
-        setRouteIndex(routes);
-        setRouteStatus('ready');
-      })
-      .catch(() => {
-        if (alive) setRouteStatus('error');
-      });
-    return () => {
-      alive = false;
-    };
-  }, [routeIndex]);
-
-  useEffect(() => {
-    if (routeIndex && routeRegion !== 'all' && !routeRegions.includes(routeRegion)) setRouteRegion('all');
-  }, [routeIndex, routeRegion, routeRegions]);
-
-  useEffect(() => {
-    if (routeStyle === 'all' || !routeIndex) return;
-    const exists = routeStyleOptions.some((option) => option.value === routeStyle);
-    if (!exists) setRouteStyle('all');
-  }, [routeIndex, routeStyle, routeStyleOptions]);
-
-  useEffect(() => {
-    if (routeGrade === 'all' || !routeIndex) return;
-    const exists = routeGradeOptions.some((option) => option.value === routeGrade);
-    if (!exists) setRouteGrade('all');
-  }, [routeIndex, routeGrade, routeGradeOptions]);
-
   useEffect(() => {
     setRouteVisibleCount(PAGE_SIZE);
     if (tab === 'routes') listRef.current?.scrollTo({ top: 0 });
@@ -641,22 +268,20 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
 
   /* Keep the address bar in step so any view can be shared as a link. */
   useEffect(() => {
-    const params = new URLSearchParams();
-    if (selectedId) params.set('peak', selectedId);
-    if (query.trim()) params.set('q', query.trim());
-    if (region !== 'all') params.set('region', region);
-    if (band !== 'all') params.set('band', band);
-    if (sort !== 'high' && sort !== 'near') params.set('sort', sort);
-    if (routeActivity !== 'all') params.set('ract', routeActivity);
-    if (routeGrade !== 'all') params.set('rgrade', routeGrade);
-    if (tab === 'routes') {
-      params.set('tab', 'routes');
-      if (routeQuery.trim()) params.set('rq', routeQuery.trim());
-      if (routeRegion !== 'all') params.set('rregion', routeRegion);
-      if (routeStyle !== 'all') params.set('rstyle', routeStyle);
-      if (routeRoadAccess) params.set('rroad', '1');
-    }
-    const search = params.toString();
+    const search = buildViewSearch({
+      selectedId,
+      query,
+      region,
+      band,
+      sort,
+      tab,
+      routeQuery,
+      routeActivity,
+      routeRegion,
+      routeStyle,
+      routeGrade,
+      routeRoadAccess,
+    });
     const next = `${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`;
     window.history.replaceState(null, '', next);
   }, [selectedId, query, region, band, sort, tab, routeQuery, routeActivity, routeRegion, routeStyle, routeGrade, routeRoadAccess]);
@@ -889,19 +514,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     return () => window.clearTimeout(timer);
   }, [selectedId, visibleCount, listPeaks]);
 
-  const nearby = useMemo<NearbySummit[]>(() => {
-    if (!selected) return [];
-    const found: NearbySummit[] = [];
-    for (const p of ALL_PEAKS) {
-      if (p.id === selected.id || isUnnamedPeak(p.name)) continue;
-      if (Math.abs(p.lat - selected.lat) > 3.4) continue;
-      if (Math.abs(p.lon - selected.lon) > 9) continue;
-      const distance = haversineKm(selected.lat, selected.lon, p.lat, p.lon);
-      if (distance <= 350) found.push({ peak: p, distance });
-    }
-    found.sort((a, b) => a.distance - b.distance);
-    return found.slice(0, 3);
-  }, [selected, ALL_PEAKS]);
+  const nearby = useMemo<NearbySummit[]>(() => (selected ? findNearbySummits(selected, ALL_PEAKS) : []), [selected, ALL_PEAKS]);
 
   /* ------------------------------------------------------------------ */
   /* Handlers                                                            */
