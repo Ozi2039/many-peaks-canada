@@ -257,15 +257,15 @@
 
   .filters-routes .select-menu-trigger,
   .filters-routes select {
-    padding-right: 20px;
-    padding-left: 8px;
-    font-size: 10px;
+    padding-right: 16px;
+    padding-left: 7px;
+    font-size: 9.5px;
   }
 
   .filters-routes .select-chevron {
-    right: 5px;
-    width: 12px;
-    height: 12px;
+    right: 4px;
+    width: 11px;
+    height: 11px;
   }
 }
 
