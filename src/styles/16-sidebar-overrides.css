@@ -255,8 +255,8 @@
     flex: 1 1 0;
   }
 
-  .filters-routes .select-menu-trigger,
-  .filters-routes select {
+  .filters-routes .select-wrap.select-menu .select-menu-trigger,
+  .filters-routes .select-wrap select {
     padding-right: 16px;
     padding-left: 7px;
     font-size: 9.5px;
