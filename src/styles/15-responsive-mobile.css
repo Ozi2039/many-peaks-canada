@@ -162,6 +162,7 @@
   /* Route activity filters scroll sideways so the route list keeps vertical room. */
   .route-activity-grid {
     display: flex;
+    flex-wrap: nowrap;
     gap: 7px;
     margin: 10px 16px 0;
     padding-bottom: 2px;

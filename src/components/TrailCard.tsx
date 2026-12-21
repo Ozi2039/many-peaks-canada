@@ -9,6 +9,7 @@ import { describeRoute } from '../lib/routeInfo';
 import { computeElevationGain } from '../lib/elevation';
 import { loadIceConditionForPoint, type IceCondition } from '../lib/ice';
 import { loadSkiConditionForPoint, type SkiCondition } from '../lib/ski';
+import { loadNearTown, type NearTown } from '../lib/town';
 import { useSheetDrag } from '../lib/useSheetDrag';
 import {
   accessValueLabel,
@@ -85,6 +86,10 @@ export function TrailCard({ trail, peak, routeDetail, walking, saved = false, on
   const skiLon = skiCoords ? skiCoords[0] : null;
   const skiLat = skiCoords ? skiCoords[1] : null;
   const [ski, setSki] = useState<SkiCondition | null | undefined>(undefined);
+  const [nearTown, setNearTown] = useState<NearTown | null>(null);
+  const placeCoords = trail.point ?? trail.nearest;
+  const placeLon = placeCoords ? placeCoords[0] : null;
+  const placeLat = placeCoords ? placeCoords[1] : null;
 
   useEffect(() => {
     let alive = true;
@@ -155,12 +160,33 @@ export function TrailCard({ trail, peak, routeDetail, walking, saved = false, on
     };
   }, [trail.id, skiLat, skiLon]);
 
+  useEffect(() => {
+    let alive = true;
+    setNearTown(null);
+    if (peak?.name || trail.peakName || placeLat == null || placeLon == null) return;
+    loadNearTown(placeLat, placeLon, lang).then((next) => {
+      if (alive) setNearTown(next);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [trail.id, peak?.name, trail.peakName, placeLat, placeLon, lang]);
+
   const regionLabel = trail.region ?? peak?.region ?? peak?.country ?? null;
-  const place = peak
-    ? t('trail.place', { peak: peak.name, region: peak.region ?? peak.country })
-    : regionLabel
-      ? t('trail.placeRegion', { region: regionLabel })
-      : t('trail.placeCountry');
+  const placePeak = peak?.name ?? trail.peakName ?? null;
+  const placeRegion = regionLabel ?? peak?.country ?? null;
+  const townRegion = nearTown?.region ?? regionLabel;
+  const place = placePeak
+    ? placeRegion
+      ? t('trail.place', { peak: placePeak, region: placeRegion })
+      : t('trail.placePeak', { peak: placePeak })
+    : nearTown
+      ? townRegion
+        ? t('trail.place', { peak: nearTown.town, region: townRegion })
+        : t('trail.placePeak', { peak: nearTown.town })
+      : regionLabel
+        ? t('trail.placeRegion', { region: regionLabel })
+        : t('trail.placeCountry');
   const sourceLabel =
     trail.source === 'openbeta'
       ? 'OpenBeta'

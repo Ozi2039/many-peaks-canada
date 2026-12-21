@@ -291,6 +291,7 @@ export const FR: Record<string, string> = {
   'detail.nearest': 'plus proche',
   'detail.away': 'd’ici',
   'trail.place': 'Près de {peak}, {region}',
+  'trail.placePeak': 'Près de {peak}',
   'trail.placeRegion': '{region}, Canada',
   'trail.placeCountry': 'Canada',
   'trail.reachesSummit': 'Atteint le sommet',

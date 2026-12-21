@@ -53,6 +53,8 @@ export interface NearbyTrail {
   url: string | null;
   /** Province or region for standalone route cards. */
   region?: string | null;
+  /** Name of the nearest peak or crag, used when the summit is not in the atlas. */
+  peakName?: string | null;
   /** True when the route has line geometry that can be drawn and walked. */
   hasGeometry: boolean;
   /** Point location for routes without line geometry, as [lon, lat]. */

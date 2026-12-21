@@ -240,6 +240,35 @@
   }
 }
 
+/* Desktop route filters share one compact row so the route list gets more
+   height. Labels ellipsize inside the selects. */
+@media (min-width: 821px) {
+  .filters-routes {
+    flex-wrap: nowrap;
+  }
+
+  .filters-routes .select-wrap {
+    flex: 1 1 0;
+  }
+
+  .filters-routes .select-wrap.style-select {
+    flex: 1 1 0;
+  }
+
+  .filters-routes .select-menu-trigger,
+  .filters-routes select {
+    padding-right: 20px;
+    padding-left: 8px;
+    font-size: 10px;
+  }
+
+  .filters-routes .select-chevron {
+    right: 5px;
+    width: 12px;
+    height: 12px;
+  }
+}
+
 /* On larger screens, give the summit region filter its own row and let the
    height and sort filters share a second row so labels never clip. */
 @media (min-width: 821px) and (min-height: 521px) {

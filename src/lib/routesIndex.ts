@@ -86,6 +86,7 @@ export function indexedRouteToTrail(route: IndexedRoute): NearbyTrail {
         ? `https://www.openstreetmap.org/${route.osmType}/${route.osmId}`
         : route.fqmeUrl ?? null,
     region: route.region ?? null,
+    peakName: route.peakName ?? null,
     hasGeometry: false,
     point: [route.lon, route.lat],
     imageUrl: route.imageUrl ?? null,
