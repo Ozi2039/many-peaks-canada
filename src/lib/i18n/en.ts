@@ -390,8 +390,6 @@ export const EN: Record<string, string> = {
   'map.satellite': 'Satellite',
   'map.toMap': 'Switch to map view',
   'map.toSatellite': 'Switch to satellite view',
-  'map.random': 'Random summit',
-  'map.randomTitle': 'Fly to a random summit in the current results',
   'map.hint': 'Drag to orbit · Scroll to zoom · Click a summit or route',
   'map.legend': 'Elevation',
   'map.legendToggle': 'Legend',

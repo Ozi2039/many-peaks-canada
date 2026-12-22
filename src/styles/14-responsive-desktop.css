@@ -305,7 +305,6 @@
     padding: 14px 18px 13px;
   }
 
-  .map-panel.has-detail .map-random,
   .map-panel.has-detail .map-route-filter {
     display: none;
   }

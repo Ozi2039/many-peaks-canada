@@ -1,4 +1,4 @@
-import { Dices, Route as RouteIcon, Satellite } from 'lucide-react';
+import { Route as RouteIcon, Satellite } from 'lucide-react';
 import type { RouteActivity } from '../../types';
 import type { Theme } from '../../lib/theme';
 import { levelLabel, useI18n } from '../../lib/i18n';
@@ -106,8 +106,6 @@ export function MapTopActions({
   routesOn,
   satellite,
   onToggleSatellite,
-  canRandom,
-  onRandom,
 }: {
   routeActivity: RouteActivity | 'all';
   onRouteActivityChange: (value: RouteActivity | 'all') => void;
@@ -117,8 +115,6 @@ export function MapTopActions({
   routesOn: boolean;
   satellite: boolean;
   onToggleSatellite: () => void;
-  canRandom: boolean;
-  onRandom: () => void;
 }) {
   const { t, lang } = useI18n();
   const activityOptions: SelectMenuOption[] = [
@@ -172,17 +168,6 @@ export function MapTopActions({
       >
         <Satellite size={15} />
         <span>{t('map.satellite')}</span>
-      </button>
-      <button
-        type="button"
-        className="map-random"
-        onClick={onRandom}
-        disabled={!canRandom}
-        title={t('map.randomTitle')}
-        aria-label={t('map.randomTitle')}
-      >
-        <Dices size={15} />
-        <span>{t('map.random')}</span>
       </button>
     </div>
   );

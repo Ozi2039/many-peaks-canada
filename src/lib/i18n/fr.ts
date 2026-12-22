@@ -390,8 +390,6 @@ export const FR: Record<string, string> = {
   'map.satellite': 'Satellite',
   'map.toMap': 'Passer en vue carte',
   'map.toSatellite': 'Passer en vue satellite',
-  'map.random': 'Sommet aléatoire',
-  'map.randomTitle': 'Voler vers un sommet aléatoire dans les résultats actuels',
   'map.hint': 'Glissez pour pivoter · Molette pour zoomer · Cliquez un sommet ou un itinéraire',
   'map.legend': 'Altitude',
   'map.legendToggle': 'Légende',

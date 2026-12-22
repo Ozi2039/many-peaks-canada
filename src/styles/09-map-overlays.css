@@ -13,7 +13,6 @@
 }
 
 .map-layer-toggle,
-.map-random,
 .map-route-filter {
   display: inline-flex;
   align-items: center;
@@ -33,10 +32,6 @@
 
 .map-layer-toggle {
   padding: 0 14px 0 12px;
-}
-
-.map-random {
-  padding: 0 15px 0 13px;
 }
 
 .map-route-filter {
@@ -190,13 +185,11 @@
 }
 
 .map-layer-toggle svg,
-.map-random svg,
 .map-route-filter-icon {
   color: var(--accent-deep);
 }
 
 .map-layer-toggle:hover,
-.map-random:hover:not(:disabled),
 .map-route-filter:hover {
   background: rgba(252, 250, 245, 0.97);
   box-shadow: 0 22px 40px -24px rgba(25, 22, 17, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.6);
@@ -204,7 +197,6 @@
 }
 
 .map-layer-toggle:active,
-.map-random:active:not(:disabled),
 .map-route-filter:active {
   transform: translateY(0);
 }
@@ -221,11 +213,6 @@
 
 .map-layer-toggle.is-active:hover {
   background: #303832;
-}
-
-.map-random:disabled {
-  cursor: not-allowed;
-  opacity: 0.48;
 }
 
 /* Hover tooltip */

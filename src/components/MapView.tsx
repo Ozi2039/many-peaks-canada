@@ -121,9 +121,7 @@ interface MapViewProps {
   /** True when no summit matches the active search or filters. */
   empty: boolean;
   peakById: Map<string, Summit>;
-  canRandom: boolean;
   onSelect: (peak: Summit | null) => void;
-  onRandom: () => void;
   onOrbitChange: (on: boolean) => void;
   onBrowse: () => void;
   onOverview: () => void;
@@ -169,9 +167,7 @@ function MapViewComponent({
   isFiltered,
   empty,
   peakById,
-  canRandom,
   onSelect,
-  onRandom,
   onOrbitChange,
   onBrowse,
   onOverview,
@@ -1855,11 +1851,6 @@ function MapViewComponent({
             routesOn={routesOn}
             satellite={satellite}
             onToggleSatellite={toggleSatellite}
-            canRandom={canRandom}
-            onRandom={() => {
-              setHintVisible(false);
-              onRandom();
-            }}
           />
 
           {/* Hover tooltip: content and position update directly on the DOM node. */}

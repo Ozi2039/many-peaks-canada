@@ -778,18 +778,6 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     setFitNonce((n) => n + 1);
   }, []);
 
-  const handleRandom = useCallback(() => {
-    if (!filteredAllCount) return;
-    const named = filteredSummits.filter((p) => !isUnnamedPeak(p.name));
-    const pool = named.length ? named : filteredSummits;
-    if (!pool.length) return;
-    let pick = pool[Math.floor(Math.random() * pool.length)];
-    for (let attempt = 0; attempt < 4 && pick.id === selectedId && pool.length > 1; attempt++) {
-      pick = pool[Math.floor(Math.random() * pool.length)];
-    }
-    choosePeak(pick);
-  }, [filteredAllCount, filteredSummits, selectedId, choosePeak]);
-
   const handleOrbitToggle = () => {
     if (!selected) return;
     setOrbit((on) => !on);
@@ -972,9 +960,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
           isFiltered={hasFilters}
           empty={filteredAllCount === 0}
           peakById={PEAK_BY_ID}
-          canRandom={filteredAllCount > 0}
           onSelect={handleSelectFromMap}
-          onRandom={handleRandom}
           onOrbitChange={setOrbit}
           onBrowse={handleBrowse}
           onOverview={handleOverview}

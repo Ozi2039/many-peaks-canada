@@ -519,7 +519,7 @@
     text-overflow: ellipsis;
   }
 
-  /* Top controls: Explore left and Random right; route filters span the next row. */
+  /* Top controls: Explore left; route filters span the next row. */
   .map-top-actions {
     top: calc(env(safe-area-inset-top) + 12px);
     right: 16px;
@@ -547,24 +547,6 @@
 
   .map-top-actions .map-layer-toggle {
     display: none;
-  }
-
-  .map-random {
-    order: 1;
-    justify-content: center;
-    width: 46px;
-    height: 46px;
-    padding: 0;
-    border-radius: 999px;
-  }
-
-  .map-random span {
-    display: none;
-  }
-
-  .map-random svg {
-    width: 18px;
-    height: 18px;
   }
 
   .map-route-filter,
