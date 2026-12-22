@@ -5,6 +5,7 @@ import { Sidebar } from './components/Sidebar';
 import { MapView, type FlyRequest } from './components/MapView';
 import { DetailCard, type NearbySummit } from './components/DetailCard';
 import { TrailCard } from './components/TrailCard';
+import { StationCard } from './components/StationCard';
 import { BrandMark } from './components/BrandMark';
 import { buildAtlas, countMatchingSummits, findNearbySummits, selectSummits, type Atlas } from './app/atlasModel';
 import { buildViewSearch, readInitialViewState, type BrowserTab } from './app/urlState';
@@ -27,6 +28,15 @@ import { applyTheme, readTheme, saveTheme, type Theme } from './lib/theme';
 import { useI18n } from './lib/i18n';
 import { useAppUpdate } from './lib/useAppUpdate';
 import { UpdatePrompt } from './components/UpdatePrompt';
+import {
+  loadSkiAreas,
+  loadSkiRuns,
+  loadSkiStatus,
+  mergeStationTrails,
+  type SkiRunsFile,
+  type SkiStation,
+  type SkiStatusFile,
+} from './lib/skiAreas';
 
 const PAGE_SIZE = 60;
 
@@ -109,6 +119,11 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   const [routeVisibleCount, setRouteVisibleCount] = useState(PAGE_SIZE);
   const [selectedIndexedRoute, setSelectedIndexedRoute] = useState<IndexedRoute | null>(null);
   const [selectedRouteDetail, setSelectedRouteDetail] = useState<RouteDetail | null>(null);
+  const [stations, setStations] = useState<SkiStation[] | null>(null);
+  const [skiStatus, setSkiStatus] = useState<SkiStatusFile | null>(null);
+  const [selectedStationId, setSelectedStationId] = useState<string | null>(initial.stationId);
+  const [selectedStationTrailId, setSelectedStationTrailId] = useState<string | null>(null);
+  const [stationRuns, setStationRuns] = useState<{ id: string; file: SkiRunsFile | null } | null>(null);
   const [region, setRegion] = useState(initial.regionValue);
   const [band, setBand] = useState<ElevationBand>(initial.bandValue);
   const [sort, setSort] = useState<SortMode>(initial.sortValue);
@@ -213,6 +228,73 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   }, [filteredSummits, includeUnnamed, ALL_PEAKS, NAMED_PEAKS, savedOnly]);
 
   const selected = selectedId ? (PEAK_BY_ID.get(selectedId) ?? null) : null;
+  const selectedStation = useMemo(
+    () => (selectedStationId && stations ? (stations.find((station) => station.id === selectedStationId) ?? null) : null),
+    [selectedStationId, stations],
+  );
+  const stationData = useMemo(() => {
+    if (!selectedStation) return null;
+    const statusArea = selectedStation.statusKey ? (skiStatus?.areas[selectedStation.statusKey] ?? null) : null;
+    const runsFile = stationRuns && stationRuns.id === selectedStation.id ? stationRuns.file : null;
+    return mergeStationTrails(selectedStation, runsFile, statusArea);
+  }, [selectedStation, stationRuns, skiStatus]);
+
+  useEffect(() => {
+    let alive = true;
+    loadSkiAreas()
+      .then((list) => {
+        if (alive) setStations(list);
+      })
+      .catch(() => {
+        if (alive) setStations([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (tab !== 'ski') return;
+    let alive = true;
+    const load = () => {
+      loadSkiStatus().then((file) => {
+        if (alive && file) setSkiStatus(file);
+      });
+    };
+    load();
+    const timer = window.setInterval(load, 10 * 60 * 1000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [tab]);
+
+  useEffect(() => {
+    if (!selectedStationId) {
+      setStationRuns(null);
+      return;
+    }
+    let alive = true;
+    setStationRuns(null);
+    loadSkiRuns(selectedStationId)
+      .then((file) => {
+        if (alive) setStationRuns({ id: selectedStationId, file });
+      })
+      .catch(() => {
+        if (alive) setStationRuns({ id: selectedStationId, file: null });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [selectedStationId]);
+
+  useEffect(() => {
+    if (tab !== 'ski' && (selectedStationId || selectedStationTrailId)) {
+      setSelectedStationId(null);
+      setSelectedStationTrailId(null);
+    }
+  }, [tab, selectedStationId, selectedStationTrailId]);
+
   const displayTrails = useMemo(
     () => (routeImageIndex ? trails.map((trail) => enrichTrailWithRouteImage(trail, routeImageIndex)) : trails),
     [trails, routeImageIndex],
@@ -295,10 +377,11 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
       routeStyle,
       routeGrade,
       routeRoadAccess,
+      stationId: selectedStationId,
     });
     const next = `${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`;
     window.history.replaceState(null, '', next);
-  }, [selectedId, query, region, band, sort, tab, routeQuery, routeActivity, routeRegion, routeStyle, routeGrade, routeRoadAccess]);
+  }, [selectedId, query, region, band, sort, tab, routeQuery, routeActivity, routeRegion, routeStyle, routeGrade, routeRoadAccess, selectedStationId]);
 
   const handleToggleSaved = useCallback((id: string) => {
     setSavedIds((current) => {
@@ -457,6 +540,8 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     setSelectedTrailId(null);
     setWalkTrailId(null);
     setSelectedIndexedRoute(null);
+    setSelectedStationId(null);
+    setSelectedStationTrailId(null);
     setOrbit(false);
     setPanelHidden(false);
   }, []);
@@ -467,6 +552,8 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     setSelectedTrailId(null);
     setWalkTrailId(null);
     setSelectedIndexedRoute(null);
+    setSelectedStationId(null);
+    setSelectedStationTrailId(null);
     setOrbit(false);
     setPanelHidden(false);
     setFlyRequest({ peak, nonce, zoom });
@@ -477,8 +564,27 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     setSelectedTrailId(trailId);
     setWalkTrailId(null);
     setSelectedIndexedRoute(null);
+    setSelectedStationId(null);
+    setSelectedStationTrailId(null);
     setOrbit(false);
     setPanelHidden(false);
+  }, []);
+
+  const handleSelectStation = useCallback((station: SkiStation) => {
+    setSelectedId(null);
+    setSelectedTrailId(null);
+    setWalkTrailId(null);
+    setSelectedIndexedRoute(null);
+    setSelectedStationTrailId(null);
+    setSelectedStationId(station.id);
+    setOrbit(false);
+    setPanelHidden(false);
+    setFlyRequest(null);
+    setBrowseOpen(false);
+  }, []);
+
+  const handleSelectStationTrail = useCallback((trailId: string | null) => {
+    setSelectedStationTrailId(trailId);
   }, []);
 
   const handleSelectIndexedRoute = useCallback(
@@ -488,6 +594,8 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
       setSelectedTrailId(null);
       setWalkTrailId(null);
       setSelectedIndexedRoute(route);
+      setSelectedStationId(null);
+      setSelectedStationTrailId(null);
       setOrbit(false);
       setPanelHidden(false);
       setFlyRequest(null);
@@ -652,7 +760,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
       if (event.key === 'Escape') {
         if (window.innerWidth <= 820 && browseOpen) {
           setBrowseOpen(false);
-        } else if (selectedId || selectedIndexedRoute) {
+        } else if (selectedId || selectedIndexedRoute || selectedStationId) {
           closeDetail();
         } else if (tab === 'routes' && routeQuery) {
           setRouteQuery('');
@@ -665,7 +773,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [browseOpen, selectedId, selectedIndexedRoute, query, tab, routeQuery, closeDetail]);
+  }, [browseOpen, selectedId, selectedIndexedRoute, selectedStationId, query, tab, routeQuery, closeDetail]);
 
   return (
     <div className="app">
@@ -741,6 +849,10 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
         searchInputRef={searchInputRef}
         listRef={listRef}
         onShowMore={handleShowMorePeaks}
+        stations={stations}
+        skiStatus={skiStatus}
+        selectedStationId={selectedStationId}
+        onSelectStation={handleSelectStation}
       />
 
       <main className="stage">
@@ -761,7 +873,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
           fitNonce={fitNonce}
           overviewNonce={overviewNonce}
           orbit={orbit}
-          detailOpen={(selected !== null || selectedIndexedRoute !== null) && !panelHidden}
+          detailOpen={(selected !== null || selectedIndexedRoute !== null || selectedStation !== null) && !panelHidden}
           isFiltered={hasFilters}
           empty={filteredAllCount === 0}
           peakById={PEAK_BY_ID}
@@ -779,21 +891,51 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
           onTrailsChange={handleTrailsChange}
           walkTrailId={walkTrailId}
           onWalkFinish={handleWalkFinish}
+          selectedStation={selectedStation}
+          stationTrails={stationData?.trails ?? []}
+          selectedStationTrailId={selectedStationTrailId}
+          onSelectStationTrail={handleSelectStationTrail}
         />
 
-        {(selected || selectedIndexedRoute) && panelHidden && (
+        {(selected || selectedIndexedRoute || selectedStation) && panelHidden && (
           <button
             type="button"
             className="mobile-detail-reopen"
             onClick={() => setPanelHidden(false)}
             aria-label={t('detail.showPanelFor', {
-              name: selectedIndexedTrail?.name ?? selectedTrail?.name ?? selected?.name ?? selectedIndexedRoute?.name ?? '',
+              name:
+                selectedIndexedTrail?.name ??
+                selectedTrail?.name ??
+                selected?.name ??
+                selectedIndexedRoute?.name ??
+                selectedStation?.name ??
+                '',
             })}
             title={t('detail.showPanel')}
           >
             <ChevronUp size={15} />
-            <span>{selectedIndexedTrail?.name ?? selectedTrail?.name ?? selected?.name ?? selectedIndexedRoute?.name}</span>
+            <span>
+              {selectedIndexedTrail?.name ??
+                selectedTrail?.name ??
+                selected?.name ??
+                selectedIndexedRoute?.name ??
+                selectedStation?.name}
+            </span>
           </button>
+        )}
+
+        {selectedStation && !panelHidden && stationData && (
+          <StationCard
+            key={selectedStation.id}
+            station={selectedStation}
+            trails={stationData.trails}
+            statusArea={stationData.statusArea}
+            loading={!stationRuns || stationRuns.id !== selectedStation.id}
+            selectedTrailId={selectedStationTrailId}
+            onSelectTrail={handleSelectStationTrail}
+            onClose={closeDetail}
+            onHide={handleHidePanel}
+          />
         )}
 
         {!panelHidden && selectedIndexedTrail && (

@@ -11,6 +11,7 @@ import type {
 import type { BrowserTab } from '../../app/urlState';
 import type { IndexedRoute } from '../../lib/routesIndex';
 import type { RouteStyleFilterOption } from '../../lib/routeStyles';
+import type { SkiStation, SkiStatusFile } from '../../lib/skiAreas';
 import type { Theme } from '../../lib/theme';
 
 export type { RegionCount, RouteGradeOption };
@@ -87,4 +88,8 @@ export interface SidebarProps {
   searchInputRef: RefObject<HTMLInputElement | null>;
   listRef: RefObject<HTMLDivElement | null>;
   onShowMore: () => void;
+  stations: SkiStation[] | null;
+  skiStatus: SkiStatusFile | null;
+  selectedStationId: string | null;
+  onSelectStation: (station: SkiStation) => void;
 }

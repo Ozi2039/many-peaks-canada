@@ -84,6 +84,16 @@ export const ROUTE_COLORS: Record<string, string> = {
   mtb: '#16a34a',
 };
 
+export const SKI_STATUS_COLORS = {
+  groomed: '#2f7fe0',
+  open: '#2e9e5b',
+  closed: '#b65a4e',
+  unknown: '#9ca3af',
+} as const;
+
+export const STATION_RUN_LAYER_IDS = ['station-runs-casing', 'station-runs-line', 'station-runs-unknown'];
+export const STATION_FOCUS_LAYER_IDS = ['station-run-focus-casing', 'station-run-focus-line'];
+
 export const ALL_ROUTE_LAYER_IDS = ['all-routes-point'];
 
 export const SELECTED_TRAIL_LAYER_IDS = [
@@ -671,6 +681,20 @@ export function buildMapStyle(theme: Theme = 'light'): StyleSpecification {
     buffer: 32,
     maxzoom: 14,
   };
+  style.sources['station-runs'] = {
+    type: 'geojson',
+    data: EMPTY_FC,
+    tolerance: 0.4,
+    buffer: 32,
+    maxzoom: 14,
+  };
+  style.sources['station-run-focus'] = {
+    type: 'geojson',
+    data: EMPTY_FC,
+    tolerance: 0.4,
+    buffer: 32,
+    maxzoom: 14,
+  };
   style.sources['trail-walk'] = {
     type: 'geojson',
     data: EMPTY_FC,
@@ -786,6 +810,76 @@ export function buildMapStyle(theme: Theme = 'light'): StyleSpecification {
         'circle-stroke-opacity': 0.9,
         'circle-pitch-alignment': 'viewport',
         'circle-pitch-scale': 'viewport',
+      },
+    },
+    {
+      id: 'station-runs-casing',
+      type: 'line',
+      source: 'station-runs',
+      layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': theme === 'dark' ? '#121713' : '#fffdf8',
+        'line-width': ['interpolate', ['linear'], ['zoom'], 8, 4.2, 12, 6.2, 16, 9.2],
+        'line-opacity': 0.9,
+        'line-blur': 0.12,
+      },
+    },
+    {
+      id: 'station-runs-line',
+      type: 'line',
+      source: 'station-runs',
+      filter: ['!=', ['get', 'status'], 'unknown'],
+      layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': [
+          'match',
+          ['get', 'status'],
+          'groomed',
+          SKI_STATUS_COLORS.groomed,
+          'open',
+          SKI_STATUS_COLORS.open,
+          'closed',
+          SKI_STATUS_COLORS.closed,
+          SKI_STATUS_COLORS.unknown,
+        ],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 8, 2.6, 12, 4.2, 16, 6.4],
+        'line-opacity': 0.97,
+      },
+    },
+    {
+      id: 'station-runs-unknown',
+      type: 'line',
+      source: 'station-runs',
+      filter: ['==', ['get', 'status'], 'unknown'],
+      layout: { visibility: 'none', 'line-join': 'round' },
+      paint: {
+        'line-color': SKI_STATUS_COLORS.unknown,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 8, 1.8, 12, 3.0, 16, 4.2],
+        'line-opacity': 0.78,
+        'line-dasharray': [1.5, 1.4],
+      },
+    },
+    {
+      id: 'station-run-focus-casing',
+      type: 'line',
+      source: 'station-run-focus',
+      layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': theme === 'dark' ? '#121713' : '#fffdf8',
+        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 7.5, 14, 10.5, 18, 14],
+        'line-opacity': 0.96,
+        'line-blur': 0.1,
+      },
+    },
+    {
+      id: 'station-run-focus-line',
+      type: 'line',
+      source: 'station-run-focus',
+      layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': '#ff8a1f',
+        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 4.2, 14, 6.6, 18, 9],
+        'line-opacity': 1,
       },
     },
     {
@@ -1283,6 +1377,11 @@ export function applyMapTheme(map: MapLibreMap, theme: Theme) {
   }
   if (map.getLayer('all-routes-point')) {
     map.setPaintProperty('all-routes-point', 'circle-stroke-color', theme === 'dark' ? '#121713' : '#fbf7ee');
+  }
+  for (const id of ['station-runs-casing', 'station-run-focus-casing']) {
+    if (map.getLayer(id)) {
+      map.setPaintProperty(id, 'line-color', theme === 'dark' ? '#121713' : '#fffdf8');
+    }
   }
 
   const tiers: Array<[string, SummitLabelTier]> = [

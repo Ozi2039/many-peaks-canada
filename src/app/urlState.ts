@@ -15,6 +15,7 @@ export interface InitialViewState {
   routeStyleValue: string;
   routeGradeValue: string;
   routeRoadAccessValue: boolean;
+  stationId: string | null;
 }
 
 /** Read the shareable view from the address bar. */
@@ -40,9 +41,18 @@ export function readInitialViewState(
       : 'all';
   const sortParam = params.get('sort');
   const sortValue: SortMode = sortParam === 'low' || sortParam === 'az' ? sortParam : 'high';
+  const stationId = params.get('station');
   const tabParam = params.get('tab');
   const tabValue: BrowserTab =
-    tabParam === 'routes' ? 'routes' : tabParam === 'ice' ? 'ice' : tabParam === 'ski' ? 'ski' : 'summits';
+    tabParam === 'routes'
+      ? 'routes'
+      : tabParam === 'ice'
+        ? 'ice'
+        : tabParam === 'ski'
+          ? 'ski'
+          : stationId
+            ? 'ski'
+            : 'summits';
   const routeQ = params.get('rq') ?? '';
   const routeActivityParam = params.get('ract');
   const routeActivityValue: RouteActivity | 'all' =
@@ -71,6 +81,7 @@ export function readInitialViewState(
     routeStyleValue,
     routeGradeValue,
     routeRoadAccessValue,
+    stationId,
   };
 }
 
@@ -87,6 +98,7 @@ export interface ViewState {
   routeStyle: string;
   routeGrade: string;
   routeRoadAccess: boolean;
+  stationId: string | null;
 }
 
 /** Build the query string for the current view so it can be shared. */
@@ -109,6 +121,7 @@ export function buildViewSearch(state: ViewState): string {
     params.set('tab', 'ice');
   } else if (state.tab === 'ski') {
     params.set('tab', 'ski');
+    if (state.stationId) params.set('station', state.stationId);
   }
   return params.toString();
 }

@@ -6,6 +6,11 @@ import { fmtInt } from '../../lib/format';
 import { loadSkiConditionIndex, type SkiCondition } from '../../lib/ski';
 import { useI18n } from '../../lib/i18n';
 import { SelectMenu, type SelectMenuOption } from '../SelectMenu';
+import {
+  stationStatusCounts,
+  type SkiStation,
+  type SkiStatusFile,
+} from '../../lib/skiAreas';
 
 const PAGE_SIZE = 40;
 
@@ -14,6 +19,10 @@ interface SkiPanelProps {
   routeStatus: TrailStatus;
   selectedRouteId: string | null;
   onSelectRoute: (route: IndexedRoute) => void;
+  stations: SkiStation[] | null;
+  skiStatus: SkiStatusFile | null;
+  selectedStationId: string | null;
+  onSelectStation: (station: SkiStation) => void;
 }
 
 interface SkiRow {
@@ -21,7 +30,21 @@ interface SkiRow {
   condition: SkiCondition;
 }
 
-export function SkiPanel({ routeIndex, routeStatus, selectedRouteId, onSelectRoute }: SkiPanelProps) {
+interface StationRow {
+  station: SkiStation;
+  condition: SkiCondition;
+}
+
+export function SkiPanel({
+  routeIndex,
+  routeStatus,
+  selectedRouteId,
+  onSelectRoute,
+  stations,
+  skiStatus,
+  selectedStationId,
+  onSelectStation,
+}: SkiPanelProps) {
   const { t } = useI18n();
   const [attempt, setAttempt] = useState(0);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -29,6 +52,13 @@ export function SkiPanel({ routeIndex, routeStatus, selectedRouteId, onSelectRou
   const [missing, setMissing] = useState(0);
   const [region, setRegion] = useState('all');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [view, setView] = useState<'touring' | 'stations'>(() => (selectedStationId ? 'stations' : 'touring'));
+  const [stationStatus, setStationStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [stationConditions, setStationConditions] = useState<Map<string, SkiCondition>>(new Map());
+
+  useEffect(() => {
+    if (selectedStationId) setView('stations');
+  }, [selectedStationId]);
 
   const skiRoutes = useMemo(
     () => (routeIndex ? routeIndex.filter((route) => route.activity === 'ski') : []),
@@ -38,8 +68,9 @@ export function SkiPanel({ routeIndex, routeStatus, selectedRouteId, onSelectRou
   const regions = useMemo(() => {
     const names = new Set<string>();
     for (const route of skiRoutes) if (route.region) names.add(route.region);
+    for (const station of stations ?? []) if (station.region) names.add(station.region);
     return [...names].sort((a, b) => a.localeCompare(b));
-  }, [skiRoutes]);
+  }, [skiRoutes, stations]);
 
   useEffect(() => {
     if (routeStatus === 'error') {
@@ -70,8 +101,34 @@ export function SkiPanel({ routeIndex, routeStatus, selectedRouteId, onSelectRou
   }, [attempt, skiRoutes, routeIndex, routeStatus]);
 
   useEffect(() => {
+    if (!stations) {
+      setStationStatus('loading');
+      return;
+    }
+    if (stations.length === 0) {
+      setStationConditions(new Map());
+      setStationStatus('ready');
+      return;
+    }
+    let alive = true;
+    setStationStatus('loading');
+    loadSkiConditionIndex(stations)
+      .then((result) => {
+        if (!alive) return;
+        setStationConditions(result.conditions);
+        setStationStatus('ready');
+      })
+      .catch(() => {
+        if (alive) setStationStatus('error');
+      });
+    return () => {
+      alive = false;
+    };
+  }, [stations, attempt]);
+
+  useEffect(() => {
     setVisibleCount(PAGE_SIZE);
-  }, [region]);
+  }, [region, view]);
 
   const ranked = useMemo<SkiRow[]>(() => {
     const rows: SkiRow[] = [];
@@ -91,12 +148,36 @@ export function SkiPanel({ routeIndex, routeStatus, selectedRouteId, onSelectRou
     return rows;
   }, [conditions, skiRoutes, region]);
 
+  const rankedStations = useMemo<StationRow[]>(() => {
+    const rows: StationRow[] = [];
+    for (const station of stations ?? []) {
+      const condition = stationConditions.get(station.id);
+      if (!condition) continue;
+      if (region !== 'all' && (station.region ?? '') !== region) continue;
+      rows.push({ station, condition });
+    }
+    rows.sort(
+      (a, b) =>
+        b.condition.score - a.condition.score ||
+        a.condition.pastMeanC - b.condition.pastMeanC ||
+        a.station.name.localeCompare(b.station.name),
+    );
+    return rows;
+  }, [stationConditions, stations, region]);
+
   const shown = ranked.slice(0, visibleCount);
   const remaining = ranked.length - shown.length;
+  const shownStations = rankedStations.slice(0, visibleCount);
+  const remainingStations = rankedStations.length - shownStations.length;
   const regionOptions: SelectMenuOption[] = [
     { value: 'all', label: t('filter.allRegions') },
     ...regions.map((name) => ({ value: name, label: name })),
   ];
+  const isTouring = view === 'touring';
+  const loadingTouring = status === 'loading' || routeStatus === 'loading';
+  const loadingStations = stationStatus === 'loading' || stationStatus === 'idle';
+  const errorTouring = status === 'error';
+  const errorStations = stationStatus === 'error';
 
   return (
     <>
@@ -112,8 +193,29 @@ export function SkiPanel({ routeIndex, routeStatus, selectedRouteId, onSelectRou
           <MountainSnow size={17} aria-hidden="true" />
           <span>{t('ski.panel.title')}</span>
         </h2>
-        <p className="ice-intro">{t('ski.panel.intro')}</p>
+        <p className="ice-intro">{t(isTouring ? 'ski.panel.intro' : 'ski.panel.introStations')}</p>
       </header>
+
+      <div className="ski-view-switch" role="tablist" aria-label={t('ski.panel.viewAria')}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={isTouring}
+          className={`ski-view-btn${isTouring ? ' is-active' : ''}`}
+          onClick={() => setView('touring')}
+        >
+          {t('ski.view.touring')}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={!isTouring}
+          className={`ski-view-btn${!isTouring ? ' is-active' : ''}`}
+          onClick={() => setView('stations')}
+        >
+          {t('ski.view.stations')}
+        </button>
+      </div>
 
       {regions.length > 1 && (
         <div className="filters filters-routes ice-filters">
@@ -131,7 +233,15 @@ export function SkiPanel({ routeIndex, routeStatus, selectedRouteId, onSelectRou
 
       <div className="list-toolbar ice-toolbar">
         <span className="results-count" aria-live="polite">
-          <strong>{fmtInt(ranked.length)}</strong> {t('ski.panel.routesRanked')}
+          {isTouring ? (
+            <>
+              <strong>{fmtInt(ranked.length)}</strong> {t('ski.panel.routesRanked')}
+            </>
+          ) : (
+            <>
+              <strong>{fmtInt(rankedStations.length)}</strong> {t('ski.panel.stationsRanked')}
+            </>
+          )}
         </span>
       </div>
 
@@ -141,7 +251,7 @@ export function SkiPanel({ routeIndex, routeStatus, selectedRouteId, onSelectRou
       </p>
 
       <div className="peak-list ice-list" role="list" aria-label={t('ski.panel.title')}>
-        {(status === 'loading' || routeStatus === 'loading') && (
+        {isTouring && loadingTouring && (
           <div className="list-empty">
             <span className="empty-icon">
               <SearchX size={20} strokeWidth={1.6} />
@@ -150,7 +260,7 @@ export function SkiPanel({ routeIndex, routeStatus, selectedRouteId, onSelectRou
             <p>{t('ski.panel.loadingBody')}</p>
           </div>
         )}
-        {status === 'error' && (
+        {isTouring && errorTouring && (
           <div className="list-empty">
             <span className="empty-icon">
               <SearchX size={20} strokeWidth={1.6} />
@@ -162,7 +272,7 @@ export function SkiPanel({ routeIndex, routeStatus, selectedRouteId, onSelectRou
             </button>
           </div>
         )}
-        {status === 'ready' && ranked.length === 0 && (
+        {isTouring && status === 'ready' && ranked.length === 0 && (
           <div className="list-empty">
             <span className="empty-icon">
               <MountainSnow size={20} strokeWidth={1.6} />
@@ -171,7 +281,7 @@ export function SkiPanel({ routeIndex, routeStatus, selectedRouteId, onSelectRou
             <p>{t('ski.panel.emptyBody')}</p>
           </div>
         )}
-        {status === 'ready' && ranked.length > 0 && (
+        {isTouring && status === 'ready' && ranked.length > 0 && (
           <>
             {shown.map(({ route, condition }, index) => {
               const meta = [route.region, route.grade].filter(Boolean).join(' · ');
@@ -214,6 +324,89 @@ export function SkiPanel({ routeIndex, routeStatus, selectedRouteId, onSelectRou
                 {t('list.end', {
                   count: fmtInt(ranked.length),
                   noun: ranked.length === 1 ? t('common.route') : t('common.routes'),
+                })}
+              </div>
+            )}
+          </>
+        )}
+
+        {!isTouring && loadingStations && (
+          <div className="list-empty">
+            <span className="empty-icon">
+              <SearchX size={20} strokeWidth={1.6} />
+            </span>
+            <strong>{t('ski.panel.stationsLoading')}</strong>
+            <p>{t('ski.panel.stationsLoadingBody')}</p>
+          </div>
+        )}
+        {!isTouring && errorStations && (
+          <div className="list-empty">
+            <span className="empty-icon">
+              <SearchX size={20} strokeWidth={1.6} />
+            </span>
+            <strong>{t('ski.panel.error')}</strong>
+            <p>{t('ski.panel.errorBody')}</p>
+            <button type="button" className="empty-action" onClick={() => setAttempt((value) => value + 1)}>
+              {t('ski.panel.retry')}
+            </button>
+          </div>
+        )}
+        {!isTouring && stationStatus === 'ready' && rankedStations.length === 0 && (
+          <div className="list-empty">
+            <span className="empty-icon">
+              <MountainSnow size={20} strokeWidth={1.6} />
+            </span>
+            <strong>{t('ski.panel.stationsEmpty')}</strong>
+            <p>{t('ski.panel.emptyBody')}</p>
+          </div>
+        )}
+        {!isTouring && stationStatus === 'ready' && rankedStations.length > 0 && (
+          <>
+            {shownStations.map(({ station, condition }, index) => {
+              const statusArea = station.statusKey ? skiStatus?.areas[station.statusKey] ?? null : null;
+              const counts = stationStatusCounts(statusArea);
+              const meta = [station.locality, station.region].filter(Boolean).join(' · ');
+              const note = statusArea
+                ? t('ski.station.rowStatus', {
+                    open: counts.groomed + counts.open,
+                    groomed: counts.groomed,
+                    closed: counts.closed,
+                  })
+                : t('ski.station.noStatusRow');
+              return (
+                <button
+                  type="button"
+                  key={station.id}
+                  role="listitem"
+                  className={`route-row ice-row station-row${station.id === selectedStationId ? ' is-selected' : ''}`}
+                  onClick={() => onSelectStation(station)}
+                  title={`${station.name} · ${t(`ice.level.${condition.level}`)} ${condition.score}/100`}
+                >
+                  <span className={`ice-rank${index < 3 ? ' is-top' : ''}`}>{index + 1}</span>
+                  <span className="route-row-main">
+                    <span className="route-row-name">{station.name}</span>
+                    <span className="route-row-meta">{meta}</span>
+                    <span className={`ice-row-note${statusArea ? ' has-status' : ''}`}>{note}</span>
+                  </span>
+                  <span className={`ice-score ice-level-${condition.level}`}>
+                    <strong>{condition.score}</strong>
+                    <small>{t(`ice.level.${condition.level}`)}</small>
+                  </span>
+                </button>
+              );
+            })}
+            {remainingStations > 0 ? (
+              <div className="list-more">
+                <button type="button" className="show-more" onClick={() => setVisibleCount((value) => value + PAGE_SIZE)}>
+                  <span>{t('list.showMore')}</span>
+                  <small>{t('list.remaining', { count: fmtInt(remainingStations) })}</small>
+                </button>
+              </div>
+            ) : (
+              <div className="list-end">
+                {t('list.end', {
+                  count: fmtInt(rankedStations.length),
+                  noun: rankedStations.length === 1 ? t('common.station') : t('common.stations'),
                 })}
               </div>
             )}

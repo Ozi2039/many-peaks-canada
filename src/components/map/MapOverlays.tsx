@@ -2,7 +2,7 @@ import { Dices, Route as RouteIcon, Satellite } from 'lucide-react';
 import type { RouteActivity } from '../../types';
 import type { Theme } from '../../lib/theme';
 import { levelLabel, useI18n } from '../../lib/i18n';
-import { elevationLegend, ROUTE_COLORS } from '../../map/mapStyle';
+import { elevationLegend, ROUTE_COLORS, SKI_STATUS_COLORS } from '../../map/mapStyle';
 import type { RouteGradeOption } from '../Sidebar';
 import { SelectMenu, type SelectMenuOption } from '../SelectMenu';
 import { MAP_ROUTE_ACTIVITIES } from './mapModel';
@@ -12,11 +12,13 @@ export function MapLegend({
   routesOn,
   routeActivity,
   mobileOpen = false,
+  stationActive = false,
 }: {
   theme: Theme;
   routesOn: boolean;
   routeActivity: RouteActivity | 'all';
   mobileOpen?: boolean;
+  stationActive?: boolean;
 }) {
   const { t } = useI18n();
   return (
@@ -34,21 +36,35 @@ export function MapLegend({
           </li>
         ))}
       </ul>
-      {routesOn && (
-        <div className="legend-routes">
-          <span className="legend-title">{t('map.routeLegend')}</span>
+      {stationActive ? (
+        <div className="legend-routes legend-station">
+          <span className="legend-title">{t('map.stationLegend')}</span>
           <ul>
-            {MAP_ROUTE_ACTIVITIES.map((activity) => (
-              <li
-                key={activity}
-                className={routeActivity !== 'all' && routeActivity !== activity ? 'is-muted' : undefined}
-              >
-                <span className="legend-dot" style={{ background: ROUTE_COLORS[activity] }} />
-                {t(`routes.option.${activity}`)}
+            {(['groomed', 'open', 'closed', 'unknown'] as const).map((status) => (
+              <li key={status}>
+                <span className="legend-dot" style={{ background: SKI_STATUS_COLORS[status] }} />
+                {t(`ski.status.${status}`)}
               </li>
             ))}
           </ul>
         </div>
+      ) : (
+        routesOn && (
+          <div className="legend-routes">
+            <span className="legend-title">{t('map.routeLegend')}</span>
+            <ul>
+              {MAP_ROUTE_ACTIVITIES.map((activity) => (
+                <li
+                  key={activity}
+                  className={routeActivity !== 'all' && routeActivity !== activity ? 'is-muted' : undefined}
+                >
+                  <span className="legend-dot" style={{ background: ROUTE_COLORS[activity] }} />
+                  {t(`routes.option.${activity}`)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )
       )}
     </div>
   );
@@ -70,7 +86,9 @@ export function MapCredit({ satellite }: { satellite: boolean }) {
         </>
       )}
       {t('map.relief')}{' '}
-      <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noreferrer">Mapzen</a>
+      <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noreferrer">Mapzen</a> ·{' '}
+      {t('map.skiRuns')}{' '}
+      <a href="https://openskidata.org/" target="_blank" rel="noreferrer">OpenSkiData</a>
     </div>
   );
 }

@@ -41,6 +41,9 @@ jobs:
           test "$(wc -c < dist/data/routes.json)" -gt 2000000
           test "$(wc -c < dist/data/peak-info.json)" -gt 100000
           test "$(wc -c < dist/data/route-images.json)" -gt 100000
+          test "$(wc -c < dist/data/ski-areas.json)" -gt 50000
+          test "$(wc -c < dist/data/ski-status.json)" -gt 1000
+          test "$(ls dist/data/ski-runs/*.json | wc -l)" -gt 200
           echo "built site files verified"
 
       - name: Configure Pages

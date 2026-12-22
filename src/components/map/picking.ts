@@ -90,6 +90,58 @@ export function pickTrailNear(map: MapLibreMap, x: number, y: number, radius: nu
   return bestId;
 }
 
+/* Pick a station run closest to a click or pointer position. */
+export function pickStationTrailNear(
+  map: MapLibreMap,
+  layers: string[],
+  x: number,
+  y: number,
+  radius: number,
+  nearest = true,
+): string | null {
+  const box: [[number, number], [number, number]] = [
+    [x - radius, y - radius],
+    [x + radius, y + radius],
+  ];
+  const hits = map.queryRenderedFeatures(box, { layers });
+  let bestId: string | null = null;
+  let bestDist = Infinity;
+  for (const hit of hits) {
+    const trailId = String(hit.properties?.trailId ?? '');
+    if (!trailId) continue;
+    if (!nearest) return trailId;
+    const geom = hit.geometry as { type?: string; coordinates?: unknown } | null;
+    if (!geom) continue;
+    if (geom.type === 'Point') {
+      const point = geom.coordinates as [number, number];
+      const projected = map.project([point[0], point[1]]);
+      const dist = Math.hypot(projected.x - x, projected.y - y);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestId = trailId;
+      }
+      continue;
+    }
+    const lines: Array<Array<[number, number]>> =
+      geom.type === 'LineString'
+        ? [geom.coordinates as Array<[number, number]>]
+        : geom.type === 'MultiLineString'
+          ? (geom.coordinates as Array<Array<[number, number]>>)
+          : [];
+    for (const line of lines) {
+      for (const point of line) {
+        const projected = map.project([point[0], point[1]]);
+        const dist = Math.hypot(projected.x - x, projected.y - y);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestId = trailId;
+        }
+      }
+    }
+  }
+  return bestId;
+}
+
 /* Pick the indexed route point closest to a click or pointer position. */
 export function pickRouteNear(map: MapLibreMap, x: number, y: number, radius: number): string | null {
   const box: [[number, number], [number, number]] = [

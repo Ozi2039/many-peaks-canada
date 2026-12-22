@@ -1,5 +1,10 @@
-import type { IndexedRoute } from './routesIndex';
 import type { IceLevel } from './ice';
+
+export interface SkiPoint {
+  id: string;
+  lat: number;
+  lon: number;
+}
 
 export type SkiLevel = IceLevel;
 export type SkiTrend = 'fresh' | 'stable' | 'melting';
@@ -179,8 +184,8 @@ async function fetchCellChunk(cells: GridCell[]): Promise<void> {
   }
 }
 
-/** Load or reuse snow forecast scores for a list of ski routes. */
-export async function loadSkiConditionIndex(routes: IndexedRoute[]): Promise<SkiConditionIndex> {
+/** Load or reuse snow forecast scores for a list of ski routes or stations. */
+export async function loadSkiConditionIndex(routes: SkiPoint[]): Promise<SkiConditionIndex> {
   const cells = new Map<string, GridCell>();
   for (const route of routes) {
     const cell = cellFor(route.lat, route.lon);

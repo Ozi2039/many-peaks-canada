@@ -23,6 +23,7 @@ import type { NearbyTrail, RouteActivity, Summit, TrailStatus } from '../types';
 import { buildTrailPath, fetchNearbyTrails, type TrailLookup } from '../lib/trails';
 import { buildFocusRouteCollection, type RouteDetail } from '../lib/routeDetail';
 import type { IndexedRoute } from '../lib/routesIndex';
+import type { SkiStation, SkiTrail } from '../lib/skiAreas';
 import type { Theme } from '../lib/theme';
 import { qualityLabel, useI18n } from '../lib/i18n';
 import type { RouteGradeOption } from './Sidebar';
@@ -40,7 +41,10 @@ import {
   SATELLITE_HD_LAYER_ID,
   SATELLITE_LAYER_ID,
   SELECTED_TRAIL_LAYER_IDS,
+  SKI_STATUS_COLORS,
   SKY_OFF,
+  STATION_FOCUS_LAYER_IDS,
+  STATION_RUN_LAYER_IDS,
   skyStyleFor,
   summitLabelFilter,
   type SummitLabelTier,
@@ -55,7 +59,7 @@ import {
   type RenderProfileId,
 } from '../map/renderMode';
 import { MapCredit, MapLegend, MapTopActions } from './map/MapOverlays';
-import { pickPeakNear, pickRouteNear, pickTrailNear } from './map/picking';
+import { pickPeakNear, pickRouteNear, pickStationTrailNear, pickTrailNear } from './map/picking';
 import {
   bearingDegrees,
   boundsOf,
@@ -131,6 +135,11 @@ interface MapViewProps {
   onTrailsChange: (trails: NearbyTrail[], status: TrailStatus) => void;
   walkTrailId: string | null;
   onWalkFinish: () => void;
+  /** Alpine station selected from the Ski tab, if any. */
+  selectedStation: SkiStation | null;
+  stationTrails: SkiTrail[];
+  selectedStationTrailId: string | null;
+  onSelectStationTrail: (trailId: string | null) => void;
 }
 
 // Vite's dev server wraps source files with HMR imports, which breaks module
@@ -172,6 +181,10 @@ function MapViewComponent({
   onTrailsChange,
   walkTrailId,
   onWalkFinish,
+  selectedStation,
+  stationTrails,
+  selectedStationTrailId,
+  onSelectStationTrail,
 }: MapViewProps) {
   const { t, lang } = useI18n();
   const langRef = useRef(lang);
@@ -215,6 +228,7 @@ function MapViewComponent({
   const focusLocalRef = useRef(false);
   const routeFocusRef = useRef<{ id: string; floorZoom: number } | null>(null);
   const trailFocusRef = useRef<{ id: string; floorZoom: number } | null>(null);
+  const stationFocusRef = useRef<{ id: string; floorZoom: number } | null>(null);
   const [viewport, setViewport] = useState<Viewport | null>(null);
 
   // Latest values available to map event handlers and async effects.
@@ -224,6 +238,8 @@ function MapViewComponent({
   selectedRef.current = selected;
   const selectedRouteRef = useRef(selectedRoute);
   selectedRouteRef.current = selectedRoute;
+  const selectedStationRef = useRef(selectedStation);
+  selectedStationRef.current = selectedStation;
   const selectedTrailIdRef = useRef(selectedTrailId);
   selectedTrailIdRef.current = selectedTrailId;
   /* A selected route or trail must not highlight its nearest summit. Keep the
@@ -266,6 +282,43 @@ function MapViewComponent({
   const routeById = useMemo(() => new Map(routesList.map((route) => [route.id, route])), [routesList]);
   const routeByIdRef = useRef(routeById);
   routeByIdRef.current = routeById;
+  const stationTrailById = useMemo(
+    () => new Map(stationTrails.map((trail) => [trail.id, trail])),
+    [stationTrails],
+  );
+  const stationTrailByIdRef = useRef(stationTrailById);
+  stationTrailByIdRef.current = stationTrailById;
+  const onSelectStationTrailRef = useRef(onSelectStationTrail);
+  onSelectStationTrailRef.current = onSelectStationTrail;
+  const stationCollection = useMemo(() => {
+    const features: Array<{
+      type: 'Feature';
+      properties: Record<string, unknown>;
+      geometry: { type: 'LineString'; coordinates: Array<[number, number]> };
+    }> = [];
+    for (const trail of stationTrails) {
+      for (const line of trail.lines) {
+        if (line.length < 2) continue;
+        features.push({
+          type: 'Feature',
+          properties: {
+            trailId: trail.id,
+            name: trail.name,
+            status: trail.status,
+            difficulty: trail.difficulty,
+          },
+          geometry: { type: 'LineString', coordinates: line },
+        });
+      }
+    }
+    return { type: 'FeatureCollection', features };
+  }, [stationTrails]);
+  const stationFocusCollection = useMemo(() => {
+    const features = selectedStationTrailId
+      ? stationCollection.features.filter((feature) => feature.properties.trailId === selectedStationTrailId)
+      : [];
+    return { type: 'FeatureCollection', features };
+  }, [stationCollection, selectedStationTrailId]);
   const onSelectIndexedRouteRef = useRef(onSelectIndexedRoute);
   onSelectIndexedRouteRef.current = onSelectIndexedRoute;
 
@@ -431,6 +484,17 @@ function MapViewComponent({
       // pixel radius. If no dot is near, pick a nearby trail line.
       map.on('click', (event: MapMouseEvent) => {
         const radius = isCoarsePointer() ? 24 : 14;
+        if (selectedStationRef.current) {
+          const stationTrailId = pickStationTrailNear(
+            map,
+            STATION_RUN_LAYER_IDS,
+            event.point.x,
+            event.point.y,
+            isCoarsePointer() ? 24 : 14,
+          );
+          onSelectStationTrailRef.current(stationTrailId);
+          return;
+        }
         const peak = pickPeakNear(map, peakByIdRef.current, event.point.x, event.point.y, radius);
         if (peak) {
           onSelectRef.current(peak);
@@ -470,6 +534,55 @@ function MapViewComponent({
         const point = hoverPoint;
         hoverPoint = null;
         if (!point || map.isMoving() || mapRef.current !== map) return;
+        if (selectedStationRef.current) {
+          const stationTrailId = pickStationTrailNear(
+            map,
+            STATION_RUN_LAYER_IDS,
+            point[0],
+            point[1],
+            isCoarsePointer() ? 18 : 10,
+            false,
+          );
+          const trail = stationTrailId ? stationTrailByIdRef.current.get(stationTrailId) : null;
+          if (trail) {
+            map.getCanvas().style.cursor = 'pointer';
+            const cw = map.getContainer().clientWidth;
+            const x = Math.min(Math.max(point[0] + 16, 12), Math.max(12, cw - 248));
+            const y = Math.max(point[1] - 10, 92);
+            hoverPosRef.current = { x, y };
+            const tip = tooltipRef.current;
+            if (tip) {
+              tip.style.left = `${x}px`;
+              tip.style.top = `${y}px`;
+              const hoverKey = `station:${trail.id}`;
+              if (hoverIdRef.current !== hoverKey) {
+                hoverIdRef.current = hoverKey;
+                if (tooltipDotRef.current) {
+                  tooltipDotRef.current.style.background = SKI_STATUS_COLORS[trail.status];
+                }
+                if (tooltipNameRef.current) {
+                  tooltipNameRef.current.textContent = trail.name || tRef.current('station.unnamedRun');
+                }
+                if (tooltipMetaRef.current) {
+                  tooltipMetaRef.current.textContent = [
+                    tRef.current(`ski.diff.${trail.difficulty}`),
+                    tRef.current(`ski.status.${trail.status}`),
+                  ].join(' · ');
+                }
+                tip.classList.remove('is-visible');
+                void tip.offsetWidth;
+              }
+              tip.classList.add('is-visible');
+            }
+            return;
+          }
+          map.getCanvas().style.cursor = '';
+          if (hoverIdRef.current !== null) {
+            hoverIdRef.current = null;
+            tooltipRef.current?.classList.remove('is-visible');
+          }
+          return;
+        }
         const peak = pickPeakNear(map, peakByIdRef.current, point[0], point[1], 14);
         if (!peak) {
           const hasTrails = !!trailDataRef.current?.trails.length;
@@ -675,6 +788,19 @@ function MapViewComponent({
     const source = mapRef.current?.getSource('all-routes') as GeoJSONSource | undefined;
     source?.setData(routeCollectionFor(mapRoutes) as any);
   }, [mapRoutes, loaded]);
+
+  /* Draw the selected station's mapped runs, coloured by trail status. */
+  useEffect(() => {
+    if (!loaded) return;
+    const source = mapRef.current?.getSource('station-runs') as GeoJSONSource | undefined;
+    source?.setData(stationCollection as any);
+  }, [stationCollection, loaded]);
+
+  useEffect(() => {
+    if (!loaded) return;
+    const source = mapRef.current?.getSource('station-run-focus') as GeoJSONSource | undefined;
+    source?.setData(stationFocusCollection as any);
+  }, [stationFocusCollection, loaded]);
 
   /* When a search or filter narrows the atlas, show every remaining summit at
      any zoom level. The unfiltered map keeps its clean zoom tiers. */
@@ -944,21 +1070,29 @@ function MapViewComponent({
     if (!loaded) return;
     const map = mapRef.current;
     if (!map) return;
-    const showNearbyTrails = !!selected && trailsOn && !skiTerrainFocus;
+    const stationActive = !!selectedStation;
+    const showNearbyTrails = !!selected && trailsOn && !skiTerrainFocus && !stationActive;
     for (const id of [...SELECTED_TRAIL_LAYER_IDS, ...FOCUS_TRAIL_LAYER_IDS]) {
       if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', showNearbyTrails ? 'visible' : 'none');
     }
     for (const id of FOCUS_ROUTE_LAYER_IDS) {
       if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', selectedRoute ? 'visible' : 'none');
     }
-    const showAllRoutes = routesOn && !skiTerrainFocus;
+    const showAllRoutes = routesOn && !skiTerrainFocus && !stationActive;
     for (const id of ALL_ROUTE_LAYER_IDS) {
       if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', showAllRoutes ? 'visible' : 'none');
     }
     for (const id of PEAK_MARKER_LAYER_IDS) {
-      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', skiTerrainFocus ? 'none' : 'visible');
+      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', skiTerrainFocus || stationActive ? 'none' : 'visible');
     }
-  }, [selected, selectedRoute, trailsOn, routesOn, skiTerrainFocus, loaded]);
+    for (const id of STATION_RUN_LAYER_IDS) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', stationActive ? 'visible' : 'none');
+    }
+    const focusTrail = stationActive && !!selectedStationTrailId;
+    for (const id of STATION_FOCUS_LAYER_IDS) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', focusTrail ? 'visible' : 'none');
+    }
+  }, [selected, selectedRoute, trailsOn, routesOn, skiTerrainFocus, loaded, selectedStation, selectedStationTrailId]);
 
   /* Show or hide non-summit trails on the map when the filter changes. */
   useEffect(() => {
@@ -1055,6 +1189,89 @@ function MapViewComponent({
     });
     return () => cancelAnimationFrame(raf);
   }, [selectedTrailId, trailsOn, loaded, trailDataVersion, detailOpen]);
+
+  /* Fit the whole station on the map and highlight a selected run. */
+  useEffect(() => {
+    if (!loaded || !selectedStation) return;
+    const map = mapRef.current;
+    if (!map) return;
+    clearHover();
+    const [w0, s0, e0, n0] = selectedStation.bbox;
+    if (!(w0 < e0 && s0 < n0)) return;
+    const small = isSmallScreen();
+    const padding = small
+      ? { top: 40, bottom: detailOpenRef.current ? mobileDetailBottomPad() : 26, left: 24, right: 24 }
+      : { top: 60, bottom: 60, left: detailOpenRef.current ? 410 : 48, right: 48 };
+    const pitch = is3DRef.current ? 48 : 0;
+    const bearing = is3DRef.current ? -12 : 0;
+    const raf = requestAnimationFrame(() => {
+      if (mapRef.current !== map) return;
+      map.stop();
+      map.fitBounds(
+        [
+          [w0, s0],
+          [e0, n0],
+        ],
+        { padding, maxZoom: 14.2, pitch, bearing, duration: 650, essential: true },
+      );
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [selectedStation, loaded, detailOpen, clearHover]);
+
+  useEffect(() => {
+    if (!loaded || !selectedStation) return;
+    const map = mapRef.current;
+    if (!map) return;
+    if (!selectedStationTrailId) {
+      stationFocusRef.current = null;
+      return;
+    }
+    const trail = stationTrailByIdRef.current.get(selectedStationTrailId);
+    if (!trail || trail.lines.length === 0) {
+      stationFocusRef.current = null;
+      return;
+    }
+    let w = 180;
+    let s = 90;
+    let e = -180;
+    let n = -90;
+    for (const line of trail.lines) {
+      for (const [lon, lat] of line) {
+        if (lon < w) w = lon;
+        if (lon > e) e = lon;
+        if (lat < s) s = lat;
+        if (lat > n) n = lat;
+      }
+    }
+    if (!(w < e && s < n)) return;
+    const small = isSmallScreen();
+    const padding = small
+      ? { top: 40, bottom: detailOpenRef.current ? mobileDetailBottomPad() : 26, left: 24, right: 24 }
+      : { top: 60, bottom: 60, left: detailOpenRef.current ? 410 : 48, right: 48 };
+    const pitch = is3DRef.current ? 48 : 0;
+    const bearing = is3DRef.current ? -12 : 0;
+    const bounds: [[number, number], [number, number]] = [
+      [w, s],
+      [e, n],
+    ];
+    if (!stationFocusRef.current || stationFocusRef.current.id !== selectedStationTrailId) {
+      stationFocusRef.current = { id: selectedStationTrailId, floorZoom: map.getZoom() };
+    }
+    const floorZoom = stationFocusRef.current.floorZoom;
+    const center: [number, number] = [(w + e) / 2, (s + n) / 2];
+    const raf = requestAnimationFrame(() => {
+      if (mapRef.current !== map) return;
+      map.stop();
+      const camera = map.cameraForBounds(bounds, { padding, absolutePadding: true, maxZoom: 15.2, bearing, pitch });
+      const fitZoom = camera?.zoom ?? floorZoom;
+      if (fitZoom > floorZoom + 0.05) {
+        map.fitBounds(bounds, { padding, maxZoom: 15.2, pitch, bearing, duration: 550, essential: true });
+      } else {
+        map.easeTo({ center, zoom: floorZoom, padding, pitch, bearing, duration: 550, essential: true });
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [selectedStationTrailId, selectedStation, loaded, detailOpen]);
 
   /* Show the indexed route from the Routes browser. The point marker is set at
      once so the route never disappears while its OSM line, ski bowl and
@@ -1638,6 +1855,7 @@ function MapViewComponent({
             routesOn={routesOn}
             routeActivity={routeActivity}
             mobileOpen={legendOpen}
+            stationActive={!!selectedStation}
           />
 
           <MapCredit satellite={satellite} />

@@ -84,6 +84,10 @@ function SidebarComponent({
   searchInputRef,
   listRef,
   onShowMore,
+  stations,
+  skiStatus,
+  selectedStationId,
+  onSelectStation,
 }: SidebarProps) {
   const { t } = useI18n();
   const sheetDrag = useSheetDrag(onCloseMobile);
@@ -184,6 +188,10 @@ function SidebarComponent({
           routeStatus={routeStatus}
           selectedRouteId={selectedRouteId}
           onSelectRoute={onSelectRoute}
+          stations={stations}
+          skiStatus={skiStatus}
+          selectedStationId={selectedStationId}
+          onSelectStation={onSelectStation}
         />
       )}
 

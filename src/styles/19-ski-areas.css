@@ -1,0 +1,470 @@
+/* --------------------------------------------------------------------------
+   Alpine ski stations: list switch, station card, status badges and legend
+   -------------------------------------------------------------------------- */
+
+.ski-view-switch {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+  margin: 10px 22px 0;
+  padding: 3px;
+  background: rgba(var(--ink-rgb), 0.06);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+.ski-view-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0;
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.ski-view-btn:hover {
+  color: var(--ink);
+}
+
+.ski-view-btn.is-active {
+  color: var(--ink);
+  background: var(--paper-bright);
+  box-shadow: 0 1px 4px rgba(25, 22, 17, 0.12);
+}
+
+[data-theme="dark"] .ski-view-btn.is-active {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.station-row .ice-row-note.has-status {
+  color: var(--ink-soft);
+}
+
+/* Station card */
+.station-card .station-place {
+  margin: 0 0 4px;
+}
+
+.station-card .station-stats {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.station-status {
+  margin-top: 12px;
+  padding-top: 11px;
+  border-top: 1px solid var(--line);
+}
+
+.station-status-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  margin-bottom: 7px;
+}
+
+.station-status-head h3 {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.station-status-head h3 svg {
+  color: var(--accent);
+}
+
+.station-updated {
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 8.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.station-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.station-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 25px;
+  padding: 0 8px;
+  color: var(--ink-soft);
+  font-family: var(--sans);
+  font-size: 9.5px;
+  font-weight: 500;
+  background: rgba(255, 255, 255, 0.36);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+[data-theme="dark"] .station-count {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.station-count i {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.station-count strong {
+  color: var(--ink);
+  font-size: 10px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.station-count--open i {
+  background: #2e9e5b;
+}
+
+.station-count--groomed i {
+  background: #2f7fe0;
+}
+
+.station-count--closed i {
+  background: #b65a4e;
+}
+
+.station-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 9px;
+}
+
+.station-links .mp-pill {
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 9.5px;
+}
+
+.station-status--empty .ice-detail-note {
+  margin: 0;
+}
+
+.station-trails {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.station-trails-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+
+.station-trails-head h3 {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.station-trails-head span {
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 8.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.station-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.station-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 25px;
+  padding: 0 8px;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 9px;
+  font-weight: 600;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.station-filter-btn:hover {
+  color: var(--ink);
+  border-color: rgba(var(--ink-rgb), 0.28);
+}
+
+.station-filter-btn.is-active {
+  color: var(--paper);
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+[data-theme="dark"] .station-filter-btn.is-active {
+  color: #121713;
+  background: #f1eee6;
+  border-color: #f1eee6;
+}
+
+.station-filter-btn small {
+  font-size: 8px;
+  font-weight: 500;
+  opacity: 0.75;
+}
+
+.station-trail-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.station-trail {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 7px;
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 10.5px;
+  font-weight: 500;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.station-trail.has-line {
+  cursor: pointer;
+}
+
+.station-trail.has-line:hover {
+  background: rgba(var(--ink-rgb), 0.05);
+}
+
+.station-trail.is-selected {
+  background: rgba(255, 138, 31, 0.12);
+  border-color: rgba(255, 138, 31, 0.42);
+}
+
+.station-trail:disabled {
+  cursor: default;
+  opacity: 0.72;
+}
+
+.station-trail-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.station-tag {
+  flex: 0 0 auto;
+  padding: 1px 5px;
+  color: #2f6b3a;
+  font-size: 7.5px;
+  font-weight: 600;
+  background: rgba(46, 158, 91, 0.1);
+  border: 1px solid rgba(46, 158, 91, 0.24);
+  border-radius: 999px;
+}
+
+[data-theme="dark"] .station-tag {
+  color: #9bd7ac;
+  background: rgba(46, 158, 91, 0.16);
+}
+
+.station-badge {
+  flex: 0 0 auto;
+  min-width: 56px;
+  padding: 2px 6px;
+  color: var(--badge-color, var(--muted));
+  font-family: var(--sans);
+  font-size: 8px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+  background: var(--badge-bg, rgba(var(--ink-rgb), 0.04));
+  border: 1px solid var(--badge-line, var(--line));
+  border-radius: 999px;
+}
+
+.station-badge--groomed {
+  --badge-color: #1b62b8;
+  --badge-bg: rgba(47, 127, 224, 0.12);
+  --badge-line: rgba(47, 127, 224, 0.3);
+}
+
+.station-badge--open {
+  --badge-color: #1f7442;
+  --badge-bg: rgba(46, 158, 91, 0.12);
+  --badge-line: rgba(46, 158, 91, 0.3);
+}
+
+.station-badge--closed {
+  --badge-color: #8f3b30;
+  --badge-bg: rgba(182, 90, 78, 0.12);
+  --badge-line: rgba(182, 90, 78, 0.3);
+}
+
+.station-badge--unknown {
+  --badge-color: var(--muted);
+  --badge-bg: rgba(var(--ink-rgb), 0.04);
+  --badge-line: var(--line);
+}
+
+[data-theme="dark"] .station-badge--groomed {
+  --badge-color: #9cc4f5;
+  --badge-bg: rgba(47, 127, 224, 0.18);
+  --badge-line: rgba(47, 127, 224, 0.38);
+}
+
+[data-theme="dark"] .station-badge--open {
+  --badge-color: #9bd7ac;
+  --badge-bg: rgba(46, 158, 91, 0.18);
+  --badge-line: rgba(46, 158, 91, 0.38);
+}
+
+[data-theme="dark"] .station-badge--closed {
+  --badge-color: #e3a79d;
+  --badge-bg: rgba(182, 90, 78, 0.18);
+  --badge-line: rgba(182, 90, 78, 0.38);
+}
+
+.ski-diff {
+  flex: 0 0 auto;
+  color: #1f2328;
+}
+
+[data-theme="dark"] .ski-diff {
+  color: #f1eee6;
+}
+
+.ski-diff--easy {
+  color: #2e9e5b;
+}
+
+.ski-diff--intermediate {
+  color: #2b6cb0;
+}
+
+.ski-diff--freeride {
+  color: #e07b1f;
+}
+
+.ski-diff--unknown {
+  color: #9ca3af;
+}
+
+.station-unmapped-note {
+  margin: 8px 0 0;
+}
+
+.station-disclaimer {
+  margin: 10px 0 0;
+  font-size: 9px;
+}
+
+@media (max-width: 820px) {
+  .ski-view-switch {
+    margin: 10px 16px 0;
+  }
+
+  .ski-view-btn {
+    height: 34px;
+    font-size: 11.5px;
+  }
+
+  .station-count {
+    min-height: 29px;
+    font-size: 10.5px;
+  }
+
+  .station-count strong {
+    font-size: 11.5px;
+  }
+
+  .station-links .mp-pill {
+    min-height: 32px;
+    padding: 0 12px;
+    font-size: 10.5px;
+  }
+
+  .station-filter-btn {
+    min-height: 30px;
+    padding: 0 10px;
+    font-size: 10.5px;
+  }
+
+  .station-trail {
+    min-height: 38px;
+    padding: 5px 6px;
+    font-size: 12px;
+  }
+
+  .station-badge {
+    min-width: 62px;
+    padding: 3px 7px;
+    font-size: 9px;
+  }
+
+  .station-tag {
+    font-size: 8.5px;
+  }
+
+  .station-trails-head h3 {
+    font-size: 10px;
+  }
+
+  .station-trails-head span {
+    font-size: 9.5px;
+  }
+
+  .station-updated {
+    font-size: 9.5px;
+  }
+
+  .station-status-head h3 {
+    font-size: 10px;
+  }
+
+  .station-card .station-stats {
+    font-size: 11px;
+  }
+}
