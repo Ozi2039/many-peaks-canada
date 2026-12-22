@@ -95,6 +95,7 @@ export function StationCard({
   const { t, lang } = useI18n();
   const sheetDrag = useSheetDrag(onClose);
   const [condition, setCondition] = useState<SkiCondition | null | undefined>(undefined);
+  const [conditionAttempt, setConditionAttempt] = useState(0);
   const [filter, setFilter] = useState<StatusFilter>('all');
 
   useEffect(() => {
@@ -110,10 +111,11 @@ export function StationCard({
     return () => {
       alive = false;
     };
-  }, [station.lat, station.lon]);
+  }, [station.lat, station.lon, conditionAttempt]);
 
   const listed = useMemo(() => trails.filter((trail) => trail.listed), [trails]);
   const mappedCount = useMemo(() => trails.filter((trail) => trail.lines.length > 0).length, [trails]);
+  const mappedLines = useMemo(() => trails.reduce((sum, trail) => sum + trail.lines.length, 0), [trails]);
   const sortedListed = useMemo(() => {
     return [...listed].sort(
       (a, b) =>
@@ -181,7 +183,7 @@ export function StationCard({
       <h2 className="detail-name">{station.name}</h2>
 
       <p className="station-stats">
-        {t('station.stats', { trails: trailTotal, runs: mappedCount })}
+        {t('station.stats', { trails: trailTotal, runs: mappedLines })}
       </p>
 
       {statusArea ? (
@@ -193,16 +195,16 @@ export function StationCard({
             </h3>
             <span className="station-updated">{t('station.updated', { time: formatUpdated(statusArea.updatedAt, lang) })}</span>
           </div>
-          <div className="station-counts">
-            <span className="station-count station-count--open">
-              <i aria-hidden="true" />
-              <span>{t('ski.status.open')}</span>
-              <strong>{counts.groomed + counts.open}</strong>
-            </span>
+          <div className="station-counts" title={t('station.countsNote')}>
             <span className="station-count station-count--groomed">
               <i aria-hidden="true" />
               <span>{t('ski.status.groomed')}</span>
               <strong>{counts.groomed}</strong>
+            </span>
+            <span className="station-count station-count--open">
+              <i aria-hidden="true" />
+              <span>{t('ski.status.open')}</span>
+              <strong>{counts.open}</strong>
             </span>
             <span className="station-count station-count--closed">
               <i aria-hidden="true" />
@@ -248,7 +250,18 @@ export function StationCard({
           {condition && <span className="ice-badge">{t(`ice.level.${condition.level}`)}</span>}
         </div>
         {condition === undefined && <p className="ice-detail-note">{t('ski.detail.loading')}</p>}
-        {condition === null && <p className="ice-detail-note">{t('ski.detail.unavailable')}</p>}
+        {condition === null && (
+          <p className="ice-detail-note">
+            {t('ski.detail.unavailable')}{' '}
+            <button
+              type="button"
+              className="ice-retry"
+              onClick={() => setConditionAttempt((value) => value + 1)}
+            >
+              {t('ski.detail.retry')}
+            </button>
+          </p>
+        )}
         {condition && (
           <>
             <div className="ice-meter-row">

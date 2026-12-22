@@ -27,15 +27,19 @@ export function MapLegend({
       className={`map-legend${mobileOpen ? ' is-mobile-open' : ''}`}
       aria-label={t('map.legendAria')}
     >
-      <span className="legend-title">{t('map.legend')}</span>
-      <ul>
-        {elevationLegend(theme).map((item, index) => (
-          <li key={item.label}>
-            <span className="legend-dot" style={{ background: item.color }} />
-            {t(['band.under1000', 'band.1000', 'band.2000', 'band.3000', 'band.4000', 'band.5000'][index] ?? item.label)}
-          </li>
-        ))}
-      </ul>
+      {!stationActive && (
+        <>
+          <span className="legend-title">{t('map.legend')}</span>
+          <ul>
+            {elevationLegend(theme).map((item, index) => (
+              <li key={item.label}>
+                <span className="legend-dot" style={{ background: item.color }} />
+                {t(['band.under1000', 'band.1000', 'band.2000', 'band.3000', 'band.4000', 'band.5000'][index] ?? item.label)}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {stationActive ? (
         <div className="legend-routes legend-station">
           <span className="legend-title">{t('map.stationLegend')}</span>

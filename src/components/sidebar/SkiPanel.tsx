@@ -368,8 +368,8 @@ export function SkiPanel({
               const meta = [station.locality, station.region].filter(Boolean).join(' · ');
               const note = statusArea
                 ? t('ski.station.rowStatus', {
-                    open: counts.groomed + counts.open,
                     groomed: counts.groomed,
+                    open: counts.open,
                     closed: counts.closed,
                   })
                 : t('ski.station.noStatusRow');
