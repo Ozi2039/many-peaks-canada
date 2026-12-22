@@ -1,4 +1,5 @@
 import type { TrailStatus } from '../types';
+import { haversineKm } from './format';
 
 export type SkiDifficulty = 'easy' | 'intermediate' | 'advanced' | 'expert' | 'freeride' | 'unknown';
 export type SkiTrailStatus = 'groomed' | 'open' | 'closed' | 'unknown';
@@ -95,6 +96,29 @@ export function loadSkiAreas(): Promise<SkiStation[]> {
       });
   }
   return areasPromise;
+}
+
+/**
+ * Find the alpine station for a summit. A summit inside a station's run area
+ * belongs to that station (for example Montagne des Ormes -> Le Relais).
+ * Otherwise use the nearest station within 2 km so a mountain top just outside
+ * the mapped runs still opens its station.
+ */
+export function findStationForPeak(
+  peak: { lat: number; lon: number },
+  stations: SkiStation[],
+): SkiStation | null {
+  let contained: { station: SkiStation; distance: number } | null = null;
+  let nearest: { station: SkiStation; distance: number } | null = null;
+  for (const station of stations) {
+    const distance = haversineKm(peak.lat, peak.lon, station.lat, station.lon);
+    const [west, south, east, north] = station.bbox;
+    if (peak.lon >= west && peak.lon <= east && peak.lat >= south && peak.lat <= north) {
+      if (!contained || distance < contained.distance) contained = { station, distance };
+    }
+    if (distance <= 2 && (!nearest || distance < nearest.distance)) nearest = { station, distance };
+  }
+  return (contained ?? nearest)?.station ?? null;
 }
 
 /** Load the latest official station trail status. It is small and always fresh. */

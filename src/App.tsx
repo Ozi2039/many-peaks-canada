@@ -32,6 +32,7 @@ import {
   loadSkiAreas,
   loadSkiRuns,
   loadSkiStatus,
+  findStationForPeak,
   mergeStationTrails,
   type SkiRunsFile,
   type SkiStation,
@@ -732,9 +733,16 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
         closeDetail();
         return;
       }
+      if (tab === 'ski' && stations) {
+        const station = findStationForPeak(peak, stations);
+        if (station) {
+          handleSelectStation(station);
+          return;
+        }
+      }
       choosePeak(peak);
     },
-    [choosePeak, closeDetail],
+    [tab, stations, choosePeak, closeDetail, handleSelectStation],
   );
 
   /* Keyboard shortcuts: "/" focuses search, Escape closes overlays. */
