@@ -350,8 +350,10 @@ export function stationStatusCounts(statusArea: SkiStatusArea | null): SkiStatus
   for (const trail of statusArea?.trails ?? []) {
     counts.total++;
     if (!trail.open) counts.closed++;
-    else if (trail.groomed === true) counts.groomed++;
-    else counts.open++;
+    else {
+      counts.open++;
+      if (trail.groomed === true) counts.groomed++;
+    }
   }
   return counts;
 }

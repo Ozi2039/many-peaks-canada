@@ -126,13 +126,17 @@ export function StationCard({
   }, [listed]);
   const counts = stationStatusCounts(statusArea);
   const listedUnknown = listed.filter((trail) => trail.status === 'unknown').length;
+  const isOpenTrail = (trail: SkiTrail) => trail.status === 'open' || trail.status === 'groomed';
   const filterCounts: Record<StatusFilter, number> = {
     all: listed.length,
     groomed: listed.filter((trail) => trail.status === 'groomed').length,
-    open: listed.filter((trail) => trail.status === 'open').length,
+    open: listed.filter(isOpenTrail).length,
     closed: listed.filter((trail) => trail.status === 'closed').length,
   };
-  const shownTrails = filter === 'all' ? sortedListed : sortedListed.filter((trail) => trail.status === filter);
+  const shownTrails =
+    filter === 'all'
+      ? sortedListed
+      : sortedListed.filter((trail) => (filter === 'open' ? isOpenTrail(trail) : trail.status === filter));
   const place = [station.locality, station.region].filter(Boolean).join(', ');
   const trailTotal = statusArea ? statusArea.trails.length : station.trailCount;
   const website = station.website;
@@ -140,8 +144,8 @@ export function StationCard({
   const showWebsite = !!website && website !== statusUrl;
   const filters: Array<{ value: StatusFilter; label: string }> = [
     { value: 'all', label: t('station.filter.all') },
-    { value: 'groomed', label: t('ski.status.groomed') },
     { value: 'open', label: t('ski.status.open') },
+    { value: 'groomed', label: t('ski.status.groomed') },
     { value: 'closed', label: t('ski.status.closed') },
   ];
   const showFilters = !!statusArea;
@@ -196,15 +200,15 @@ export function StationCard({
             <span className="station-updated">{t('station.updated', { time: formatUpdated(statusArea.updatedAt, lang) })}</span>
           </div>
           <div className="station-counts" title={t('station.countsNote')}>
-            <span className="station-count station-count--groomed">
-              <i aria-hidden="true" />
-              <span>{t('ski.status.groomed')}</span>
-              <strong>{counts.groomed}</strong>
-            </span>
             <span className="station-count station-count--open">
               <i aria-hidden="true" />
               <span>{t('ski.status.open')}</span>
               <strong>{counts.open}</strong>
+            </span>
+            <span className="station-count station-count--groomed">
+              <i aria-hidden="true" />
+              <span>{t('ski.status.groomed')}</span>
+              <strong>{counts.groomed}</strong>
             </span>
             <span className="station-count station-count--closed">
               <i aria-hidden="true" />
