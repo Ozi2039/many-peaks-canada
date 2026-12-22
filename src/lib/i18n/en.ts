@@ -360,7 +360,7 @@ export const EN: Record<string, string> = {
   'trail.back': 'Back to summit',
   'trail.mountainProject': 'View on Mountain Project',
   'trail.fqme': 'View on FQME',
-  'trail.escaladeQuebec': 'Escalade Québec topo',
+  'trail.escaladeQuebec': 'View on Escalade Québec',
   'trail.openStreetMap': 'View on OpenStreetMap',
   'trail.mountainProjectRating': 'Mountain Project star rating: {rating} out of 5',
   'trail.mountainProjectRatingTitle': 'Average star rating from Mountain Project',
