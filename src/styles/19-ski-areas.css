@@ -159,10 +159,6 @@
   background: #2e9e5b;
 }
 
-.station-count--groomed i {
-  background: #2f7fe0;
-}
-
 .station-count--closed i {
   background: #b65a4e;
 }
@@ -342,12 +338,6 @@
   border-radius: 999px;
 }
 
-.station-badge--groomed {
-  --badge-color: #1b62b8;
-  --badge-bg: rgba(47, 127, 224, 0.12);
-  --badge-line: rgba(47, 127, 224, 0.3);
-}
-
 .station-badge--open {
   --badge-color: #1f7442;
   --badge-bg: rgba(46, 158, 91, 0.12);
@@ -364,12 +354,6 @@
   --badge-color: var(--muted);
   --badge-bg: rgba(var(--ink-rgb), 0.04);
   --badge-line: var(--line);
-}
-
-[data-theme="dark"] .station-badge--groomed {
-  --badge-color: #9cc4f5;
-  --badge-bg: rgba(47, 127, 224, 0.18);
-  --badge-line: rgba(47, 127, 224, 0.38);
 }
 
 [data-theme="dark"] .station-badge--open {

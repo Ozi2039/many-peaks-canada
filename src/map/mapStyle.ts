@@ -85,7 +85,6 @@ export const ROUTE_COLORS: Record<string, string> = {
 };
 
 export const SKI_STATUS_COLORS = {
-  groomed: '#2f7fe0',
   open: '#2e9e5b',
   closed: '#b65a4e',
   unknown: '#9ca3af',
@@ -834,8 +833,6 @@ export function buildMapStyle(theme: Theme = 'light'): StyleSpecification {
         'line-color': [
           'match',
           ['get', 'status'],
-          'groomed',
-          SKI_STATUS_COLORS.groomed,
           'open',
           SKI_STATUS_COLORS.open,
           'closed',

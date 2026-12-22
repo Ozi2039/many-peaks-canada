@@ -2,7 +2,7 @@ import type { TrailStatus } from '../types';
 import { haversineKm } from './format';
 
 export type SkiDifficulty = 'easy' | 'intermediate' | 'advanced' | 'expert' | 'freeride' | 'unknown';
-export type SkiTrailStatus = 'groomed' | 'open' | 'closed' | 'unknown';
+export type SkiTrailStatus = 'open' | 'closed' | 'unknown';
 
 export interface SkiStation {
   id: string;
@@ -37,7 +37,6 @@ export interface SkiStatusTrail {
   name: string;
   difficulty?: SkiDifficulty | null;
   open: boolean;
-  groomed: boolean | null;
   glade?: boolean;
 }
 
@@ -302,11 +301,7 @@ export function mergeStationTrails(
     }
     if (geometryIndex != null) used.add(geometryIndex);
     const geometryEntry = geometryIndex != null ? geometry[geometryIndex] : null;
-    const status: SkiTrailStatus = official.open
-      ? official.groomed === true
-        ? 'groomed'
-        : 'open'
-      : 'closed';
+    const status: SkiTrailStatus = official.open ? 'open' : 'closed';
     trails.push({
       id: uniqueId(`t:${keys[0] ?? official.name}`),
       name: official.name,
@@ -339,21 +334,17 @@ export function mergeStationTrails(
 }
 
 export interface SkiStatusCounts {
-  groomed: number;
   open: number;
   closed: number;
   total: number;
 }
 
 export function stationStatusCounts(statusArea: SkiStatusArea | null): SkiStatusCounts {
-  const counts: SkiStatusCounts = { groomed: 0, open: 0, closed: 0, total: 0 };
+  const counts: SkiStatusCounts = { open: 0, closed: 0, total: 0 };
   for (const trail of statusArea?.trails ?? []) {
     counts.total++;
-    if (!trail.open) counts.closed++;
-    else {
-      counts.open++;
-      if (trail.groomed === true) counts.groomed++;
-    }
+    if (trail.open) counts.open++;
+    else counts.closed++;
   }
   return counts;
 }

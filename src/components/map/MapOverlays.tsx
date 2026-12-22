@@ -44,7 +44,7 @@ export function MapLegend({
         <div className="legend-routes legend-station">
           <span className="legend-title">{t('map.stationLegend')}</span>
           <ul>
-            {(['groomed', 'open', 'closed', 'unknown'] as const).map((status) => (
+            {(['open', 'closed', 'unknown'] as const).map((status) => (
               <li key={status}>
                 <span className="legend-dot" style={{ background: SKI_STATUS_COLORS[status] }} />
                 {t(`ski.status.${status}`)}

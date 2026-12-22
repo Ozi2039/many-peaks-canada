@@ -14,9 +14,9 @@ import { loadSkiConditionForPoint, type SkiCondition } from '../lib/ski';
 import { useI18n } from '../lib/i18n';
 import { useSheetDrag } from '../lib/useSheetDrag';
 
-type StatusFilter = 'all' | 'groomed' | 'open' | 'closed';
+type StatusFilter = 'all' | 'open' | 'closed';
 
-const STATUS_ORDER: Record<SkiTrailStatus, number> = { groomed: 0, open: 1, closed: 2, unknown: 3 };
+const STATUS_ORDER: Record<SkiTrailStatus, number> = { open: 0, closed: 1, unknown: 2 };
 const DIFFICULTY_ORDER: Record<SkiDifficulty, number> = {
   easy: 0,
   intermediate: 1,
@@ -126,17 +126,12 @@ export function StationCard({
   }, [listed]);
   const counts = stationStatusCounts(statusArea);
   const listedUnknown = listed.filter((trail) => trail.status === 'unknown').length;
-  const isOpenTrail = (trail: SkiTrail) => trail.status === 'open' || trail.status === 'groomed';
   const filterCounts: Record<StatusFilter, number> = {
     all: listed.length,
-    groomed: listed.filter((trail) => trail.status === 'groomed').length,
-    open: listed.filter(isOpenTrail).length,
+    open: listed.filter((trail) => trail.status === 'open').length,
     closed: listed.filter((trail) => trail.status === 'closed').length,
   };
-  const shownTrails =
-    filter === 'all'
-      ? sortedListed
-      : sortedListed.filter((trail) => (filter === 'open' ? isOpenTrail(trail) : trail.status === filter));
+  const shownTrails = filter === 'all' ? sortedListed : sortedListed.filter((trail) => trail.status === filter);
   const place = [station.locality, station.region].filter(Boolean).join(', ');
   const trailTotal = statusArea ? statusArea.trails.length : station.trailCount;
   const website = station.website;
@@ -145,7 +140,6 @@ export function StationCard({
   const filters: Array<{ value: StatusFilter; label: string }> = [
     { value: 'all', label: t('station.filter.all') },
     { value: 'open', label: t('ski.status.open') },
-    { value: 'groomed', label: t('ski.status.groomed') },
     { value: 'closed', label: t('ski.status.closed') },
   ];
   const showFilters = !!statusArea;
@@ -204,11 +198,6 @@ export function StationCard({
               <i aria-hidden="true" />
               <span>{t('ski.status.open')}</span>
               <strong>{counts.open}</strong>
-            </span>
-            <span className="station-count station-count--groomed">
-              <i aria-hidden="true" />
-              <span>{t('ski.status.groomed')}</span>
-              <strong>{counts.groomed}</strong>
             </span>
             <span className="station-count station-count--closed">
               <i aria-hidden="true" />
