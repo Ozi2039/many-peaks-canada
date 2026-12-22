@@ -135,6 +135,8 @@ interface MapViewProps {
   onTrailsChange: (trails: NearbyTrail[], status: TrailStatus) => void;
   walkTrailId: string | null;
   onWalkFinish: () => void;
+  navigationActive: boolean;
+  navigationPosition: { lat: number; lon: number } | null;
   /** Alpine station selected from the Ski tab, if any. */
   selectedStation: SkiStation | null;
   stationTrails: SkiTrail[];
@@ -181,6 +183,8 @@ function MapViewComponent({
   onTrailsChange,
   walkTrailId,
   onWalkFinish,
+  navigationActive,
+  navigationPosition,
   selectedStation,
   stationTrails,
   selectedStationTrailId,
@@ -1535,6 +1539,41 @@ function MapViewComponent({
       if (mapRef.current === map) map.setPadding(prevPadding);
     };
   }, [walkTrailId, trailsOn, selectedTrailId, selected, loaded, trailDataVersion, clearHover]);
+
+  /* Navigation mode shows the live GPS dot and follows it. It does not record
+     distance or time. */
+  useEffect(() => {
+    if (!loaded) return;
+    const map = mapRef.current;
+    if (!map) return;
+    const source = map.getSource('user-location') as GeoJSONSource | undefined;
+    if (!navigationActive || !navigationPosition) {
+      source?.setData(EMPTY_FC as any);
+      return;
+    }
+    clearHover();
+    setHintVisible(false);
+    if (orbitRef.current) onOrbitChangeRef.current(false);
+    const point: [number, number] = [navigationPosition.lon, navigationPosition.lat];
+    source?.setData({
+      type: 'FeatureCollection',
+      features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: point } }],
+    } as any);
+    const small = isSmallScreen();
+    const padding = small
+      ? { top: 40, bottom: detailOpenRef.current ? mobileDetailBottomPad() : 26, left: 26, right: 26 }
+      : { top: 40, bottom: 26, left: detailOpenRef.current ? 396 : 26, right: 26 };
+    map.stop();
+    map.easeTo({
+      center: point,
+      zoom: Math.max(map.getZoom(), small ? 13.5 : 14),
+      pitch: is3DRef.current ? 42 : 0,
+      bearing: 0,
+      padding,
+      duration: 550,
+      essential: true,
+    });
+  }, [navigationActive, navigationPosition, loaded, clearHover]);
 
   useEffect(() => {
     if (!loaded || !flyRequest) return;

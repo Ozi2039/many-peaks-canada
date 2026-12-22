@@ -312,6 +312,10 @@
   background: rgba(255, 255, 255, 0.1);
 }
 
+[data-theme="dark"] .detail-nav-error {
+  color: #e3a79d;
+}
+
 [data-theme="dark"] .trails-tool,
 [data-theme="dark"] .route-filter-btn {
   background: rgba(255, 255, 255, 0.05);

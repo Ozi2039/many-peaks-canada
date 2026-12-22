@@ -155,6 +155,33 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   const [routeNearMeStatus, setRouteNearMeStatus] = useState<'idle' | 'loading'>('idle');
   const [routeNearMeError, setRouteNearMeError] = useState<string | null>(null);
   const [userLocation, setUserLocation] = useState<{ lat: number; lon: number } | null>(null);
+  const [navigating, setNavigating] = useState(false);
+  const [navigationPosition, setNavigationPosition] = useState<{ lat: number; lon: number } | null>(null);
+  const [navigationError, setNavigationError] = useState<string | null>(null);
+  const navigationWatchRef = useRef<number | null>(null);
+  const navigationTokenRef = useRef(0);
+
+  const stopNavigation = useCallback(() => {
+    navigationTokenRef.current++;
+    if (navigationWatchRef.current !== null) {
+      if ('geolocation' in navigator) navigator.geolocation.clearWatch(navigationWatchRef.current);
+      navigationWatchRef.current = null;
+    }
+    setNavigating(false);
+    setNavigationPosition(null);
+    setNavigationError(null);
+  }, []);
+
+  useEffect(
+    () => () => {
+      navigationTokenRef.current++;
+      if (navigationWatchRef.current !== null && 'geolocation' in navigator) {
+        navigator.geolocation.clearWatch(navigationWatchRef.current);
+        navigationWatchRef.current = null;
+      }
+    },
+    [],
+  );
 
   const {
     routeIndex,
@@ -479,18 +506,23 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   useEffect(() => {
     setSelectedTrailId(null);
     setWalkTrailId(null);
+    stopNavigation();
     setTrails([]);
     setTrailStatus(selectedId ? 'loading' : 'idle');
     setTrailsOn(true);
-  }, [selectedId]);
+  }, [selectedId, stopNavigation]);
 
   useEffect(() => {
     setWalkTrailId(null);
-  }, [selectedTrailId]);
+    stopNavigation();
+  }, [selectedTrailId, stopNavigation]);
 
   useEffect(() => {
-    if (!trailsOn) setWalkTrailId(null);
-  }, [trailsOn]);
+    if (!trailsOn) {
+      setWalkTrailId(null);
+      stopNavigation();
+    }
+  }, [trailsOn, stopNavigation]);
 
   const handleTrailsChange = useCallback((next: NearbyTrail[], status: TrailStatus) => {
     setTrails(next);
@@ -511,11 +543,60 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     }
   }, [summitTrailsOnly, selectedTrailId, trails]);
 
-  const handleWalkToggle = useCallback((trailId: string) => {
-    setWalkTrailId((current) => (current === trailId ? null : trailId));
-  }, []);
+  const handleWalkToggle = useCallback(
+    (trailId: string) => {
+      if (walkTrailId === trailId) {
+        setWalkTrailId(null);
+        return;
+      }
+      stopNavigation();
+      setWalkTrailId(trailId);
+    },
+    [walkTrailId, stopNavigation],
+  );
 
   const handleWalkFinish = useCallback(() => setWalkTrailId(null), []);
+
+  const handleNavigateToggle = useCallback(() => {
+    if (navigating) {
+      stopNavigation();
+      return;
+    }
+    if (!('geolocation' in navigator)) {
+      setNavigationError(t('near.error.unavailable'));
+      return;
+    }
+    if (navigationWatchRef.current !== null) {
+      navigator.geolocation.clearWatch(navigationWatchRef.current);
+      navigationWatchRef.current = null;
+    }
+    setWalkTrailId(null);
+    setNavigationError(null);
+    setNavigating(true);
+    const token = ++navigationTokenRef.current;
+    const watchId = navigator.geolocation.watchPosition(
+      (position) => {
+        if (navigationTokenRef.current !== token) return;
+        const next = { lat: position.coords.latitude, lon: position.coords.longitude };
+        setUserLocation(next);
+        setNavigationPosition(next);
+      },
+      (error) => {
+        if (navigationTokenRef.current !== token) return;
+        navigationTokenRef.current++;
+        if (navigationWatchRef.current !== null) {
+          navigator.geolocation.clearWatch(navigationWatchRef.current);
+          navigationWatchRef.current = null;
+        }
+        setNavigating(false);
+        setNavigationPosition(null);
+        setNavigationError(error.code === 1 ? t('near.error.denied') : t('near.error.failed'));
+      },
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 2000 },
+    );
+    if (navigationTokenRef.current === token) navigationWatchRef.current = watchId;
+    else navigator.geolocation.clearWatch(watchId);
+  }, [navigating, stopNavigation, t]);
 
   /* Reset pagination and scroll position when the result set changes. */
   useEffect(() => {
@@ -540,18 +621,20 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     setSelectedId(null);
     setSelectedTrailId(null);
     setWalkTrailId(null);
+    stopNavigation();
     setSelectedIndexedRoute(null);
     setSelectedStationId(null);
     setSelectedStationTrailId(null);
     setOrbit(false);
     setPanelHidden(false);
-  }, []);
+  }, [stopNavigation]);
 
   const choosePeak = useCallback((peak: Summit, zoom?: number) => {
     const nonce = ++flyNonceRef.current;
     setSelectedId(peak.id);
     setSelectedTrailId(null);
     setWalkTrailId(null);
+    stopNavigation();
     setSelectedIndexedRoute(null);
     setSelectedStationId(null);
     setSelectedStationTrailId(null);
@@ -559,22 +642,24 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     setPanelHidden(false);
     setFlyRequest({ peak, nonce, zoom });
     setBrowseOpen(false);
-  }, []);
+  }, [stopNavigation]);
 
   const handleSelectTrail = useCallback((trailId: string) => {
     setSelectedTrailId(trailId);
     setWalkTrailId(null);
+    stopNavigation();
     setSelectedIndexedRoute(null);
     setSelectedStationId(null);
     setSelectedStationTrailId(null);
     setOrbit(false);
     setPanelHidden(false);
-  }, []);
+  }, [stopNavigation]);
 
   const handleSelectStation = useCallback((station: SkiStation) => {
     setSelectedId(null);
     setSelectedTrailId(null);
     setWalkTrailId(null);
+    stopNavigation();
     setSelectedIndexedRoute(null);
     setSelectedStationTrailId(null);
     setSelectedStationId(station.id);
@@ -582,7 +667,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     setPanelHidden(false);
     setFlyRequest(null);
     setBrowseOpen(false);
-  }, []);
+  }, [stopNavigation]);
 
   const handleSelectStationTrail = useCallback((trailId: string | null) => {
     setSelectedStationTrailId(trailId);
@@ -594,6 +679,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
       setSelectedId(peak?.id ?? null);
       setSelectedTrailId(null);
       setWalkTrailId(null);
+      stopNavigation();
       setSelectedIndexedRoute(route);
       setSelectedStationId(null);
       setSelectedStationTrailId(null);
@@ -602,7 +688,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
       setFlyRequest(null);
       setBrowseOpen(false);
     },
-    [PEAK_BY_ID],
+    [PEAK_BY_ID, stopNavigation],
   );
 
   const handleHidePanel = useCallback(() => setPanelHidden(true), []);
@@ -611,9 +697,10 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     if (!selected) return;
     setSelectedTrailId(null);
     setWalkTrailId(null);
+    stopNavigation();
     setSelectedIndexedRoute(null);
     choosePeak(selected);
-  }, [selected, choosePeak]);
+  }, [selected, choosePeak, stopNavigation]);
 
   /* Keep the selected row in view, loading more pages if needed. */
   useEffect(() => {
@@ -899,6 +986,8 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
           onTrailsChange={handleTrailsChange}
           walkTrailId={walkTrailId}
           onWalkFinish={handleWalkFinish}
+          navigationActive={navigating}
+          navigationPosition={navigationPosition}
           selectedStation={selectedStation}
           stationTrails={stationData?.trails ?? []}
           selectedStationTrailId={selectedStationTrailId}
@@ -953,8 +1042,11 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
             peak={selected}
             routeDetail={selectedRouteDetail}
             walking={false}
+            navigating={navigating}
+            navigationError={navigationError}
             saved={selected ? savedTrailKeys.has(trailSaveKey(selected.id, selectedIndexedTrail.id)) : false}
             onToggleSaved={selected ? () => handleToggleTrailSaved(selectedIndexedTrail, selected) : undefined}
+            onNavigateToggle={handleNavigateToggle}
             onWalkToggle={() => {}}
             onBack={selected ? handleBackToSummit : undefined}
             onClose={closeDetail}
@@ -968,8 +1060,11 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
             trail={selectedTrail}
             peak={selected}
             walking={walkTrailId === selectedTrail.id}
+            navigating={navigating}
+            navigationError={navigationError}
             saved={savedTrailKeys.has(trailSaveKey(selected.id, selectedTrail.id))}
             onToggleSaved={() => handleToggleTrailSaved(selectedTrail, selected)}
+            onNavigateToggle={handleNavigateToggle}
             onWalkToggle={() => handleWalkToggle(selectedTrail.id)}
             onBack={handleBackToSummit}
             onClose={closeDetail}

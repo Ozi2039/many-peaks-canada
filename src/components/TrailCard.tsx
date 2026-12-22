@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Bookmark, ChevronDown, ExternalLink, Info, MapPin, MountainSnow, Play, Snowflake, Square, X } from 'lucide-react';
+import { ArrowLeft, Bookmark, ChevronDown, ExternalLink, Info, LocateFixed, MapPin, MountainSnow, Play, Snowflake, Square, X } from 'lucide-react';
 import type { NearbyTrail, Summit } from '../types';
 import { fmtCoord, fmtInt, fmtTrailDistance } from '../lib/format';
 import { loadRoutePhoto, type PeakPhoto } from '../lib/photo';
@@ -28,8 +28,11 @@ interface TrailCardProps {
   peak: Summit | null;
   routeDetail?: RouteDetail | null;
   walking: boolean;
+  navigating: boolean;
+  navigationError?: string | null;
   saved?: boolean;
   onToggleSaved?: () => void;
+  onNavigateToggle: () => void;
   onWalkToggle: () => void;
   onBack?: () => void;
   onClose: () => void;
@@ -70,7 +73,7 @@ function gradeSourceLabel(source: string, lang: 'en' | 'fr'): string {
   return labels[source] ?? source;
 }
 
-export function TrailCard({ trail, peak, routeDetail, walking, saved = false, onToggleSaved, onWalkToggle, onBack, onClose, onHide }: TrailCardProps) {
+export function TrailCard({ trail, peak, routeDetail, walking, navigating, navigationError, saved = false, onToggleSaved, onNavigateToggle, onWalkToggle, onBack, onClose, onHide }: TrailCardProps) {
   const { t, lang } = useI18n();
   const sheetDrag = useSheetDrag(onClose);
   const [photo, setPhoto] = useState<PeakPhoto | null>(null);
@@ -694,27 +697,40 @@ export function TrailCard({ trail, peak, routeDetail, walking, saved = false, on
         </section>
       )}
 
-      {(trail.hasGeometry || onBack) && (
-        <div className="detail-actions">
-          {trail.hasGeometry && (
-            <button
-              type="button"
-              className={`detail-btn primary${walking ? ' is-active' : ''}`}
-              onClick={onWalkToggle}
-              aria-pressed={walking}
-              title={walking ? t('trail.walkTitleOn') : t('trail.walkTitleOff')}
-            >
-              {walking ? <Square size={14} /> : <Play size={15} />}
-              <span>{walking ? t('trail.stopWalk') : t('trail.walk')}</span>
-            </button>
-          )}
-          {onBack && (
-            <button type="button" className="detail-btn ghost" onClick={onBack}>
-              <ArrowLeft size={15} />
-              <span>{t('trail.back')}</span>
-            </button>
-          )}
-        </div>
+      <div className="detail-actions">
+        <button
+          type="button"
+          className={`detail-btn primary detail-btn-wide${navigating ? ' is-active' : ''}`}
+          onClick={onNavigateToggle}
+          aria-pressed={navigating}
+          title={navigating ? t('trail.navigateTitleOn') : t('trail.navigateTitleOff')}
+        >
+          {navigating ? <Square size={14} /> : <LocateFixed size={15} />}
+          <span>{navigating ? t('trail.stopNavigate') : t('trail.navigate')}</span>
+        </button>
+        {trail.hasGeometry && (
+          <button
+            type="button"
+            className={`detail-btn primary${walking ? ' is-active' : ''}`}
+            onClick={onWalkToggle}
+            aria-pressed={walking}
+            title={walking ? t('trail.walkTitleOn') : t('trail.walkTitleOff')}
+          >
+            {walking ? <Square size={14} /> : <Play size={15} />}
+            <span>{walking ? t('trail.stopWalk') : t('trail.walk')}</span>
+          </button>
+        )}
+        {onBack && (
+          <button type="button" className="detail-btn ghost" onClick={onBack}>
+            <ArrowLeft size={15} />
+            <span>{t('trail.back')}</span>
+          </button>
+        )}
+      </div>
+      {navigationError && (
+        <p className="detail-nav-error" role="alert">
+          {navigationError}
+        </p>
       )}
 
       {osmUrl && (

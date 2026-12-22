@@ -701,6 +701,13 @@ export function buildMapStyle(theme: Theme = 'light'): StyleSpecification {
     buffer: 32,
     maxzoom: 14,
   };
+  style.sources['user-location'] = {
+    type: 'geojson',
+    data: EMPTY_FC,
+    tolerance: 0.25,
+    buffer: 32,
+    maxzoom: 14,
+  };
 
   const hide = new Set([
     'highway-name-path',
@@ -1184,6 +1191,38 @@ export function buildMapStyle(theme: Theme = 'light'): StyleSpecification {
   const trailIndex = style.layers.findIndex((l) => l.id === 'water_name_point_label');
   if (trailIndex >= 0) style.layers.splice(trailIndex, 0, ...trailLayers);
   else style.layers.push(...trailLayers);
+
+  // Live GPS dot for navigation mode. The source is empty when navigation is off.
+  const userLocationLayers: Array<Record<string, any>> = [
+    {
+      id: 'user-location-halo',
+      type: 'circle',
+      source: 'user-location',
+      paint: {
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 11, 14, 15, 18, 19],
+        'circle-color': '#fffdf8',
+        'circle-opacity': 0.95,
+        'circle-pitch-alignment': 'viewport',
+        'circle-pitch-scale': 'viewport',
+      },
+    },
+    {
+      id: 'user-location-dot',
+      type: 'circle',
+      source: 'user-location',
+      paint: {
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 7, 14, 9.2, 18, 11.2],
+        'circle-color': '#2f7fe0',
+        'circle-opacity': 1,
+        'circle-stroke-color': '#ffffff',
+        'circle-stroke-width': 2,
+        'circle-stroke-opacity': 1,
+        'circle-pitch-alignment': 'viewport',
+        'circle-pitch-scale': 'viewport',
+      },
+    },
+  ];
+  style.layers.push(...userLocationLayers);
 
   // Hillshade sits below roads and labels so the cartography stays crisp.
   const hillshade: Record<string, any> = {

@@ -439,6 +439,18 @@
   border-color: rgba(var(--ink-rgb), 0.3);
 }
 
+.detail-btn-wide {
+  flex: 1 1 100%;
+}
+
+.detail-nav-error {
+  margin: 8px 0 0;
+  color: #8f3b30;
+  font-family: var(--sans);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
 .route-about,
 .peak-about {
   margin-top: 12px;
