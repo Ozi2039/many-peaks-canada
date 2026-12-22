@@ -23,6 +23,26 @@ function gradeLabel(grade: string): string {
   return first.charAt(0).toUpperCase() + first.slice(1);
 }
 
+function signRank(grade: string): number {
+  if (grade.endsWith('-')) return -1;
+  if (grade.endsWith('+')) return 1;
+  return 0;
+}
+
+function rockRank(grade: string): [number, number, number, number] {
+  const yds = /^5\.(\d+)([a-d])?/i.exec(grade);
+  if (yds) return [0, Number(yds[1]), yds[2] ? yds[2].toLowerCase().charCodeAt(0) - 96 : 0, signRank(grade)];
+  const v = /^V(\d+)/i.exec(grade);
+  if (v) return [1, Number(v[1]), 0, signRank(grade)];
+  return [2, 0, 0, 0];
+}
+
+function climbingRank(grade: string, prefix: string): [number, number, number] {
+  const match = new RegExp(`^${prefix}(\\d+)([+-])?$`, 'i').exec(grade);
+  if (!match) return [99, 0, 0];
+  return [Number(match[1]), signRank(match[2] ?? grade), 0];
+}
+
 function gradeSort(activity: string, a: string, b: string): number {
   if (a === b) return 0;
   if (a === '__none__') return 1;
@@ -34,11 +54,29 @@ function gradeSort(activity: string, a: string, b: string): number {
     return MTB_GRADE_ORDER.indexOf(a) - MTB_GRADE_ORDER.indexOf(b) || a.localeCompare(b);
   }
   if (activity === 'rock') {
-    const num = (grade: string) => {
-      const match = /^5\.(\d+)/.exec(grade);
-      return match ? Number(match[1]) : 99;
+    const ra = rockRank(a);
+    const rb = rockRank(b);
+    for (let i = 0; i < ra.length; i++) if (ra[i] !== rb[i]) return ra[i] - rb[i];
+    return a.localeCompare(b, undefined, { numeric: true });
+  }
+  if (activity === 'ice') {
+    const prefix = (grade: string) => {
+      const match = /^(WI|AI)/i.exec(grade);
+      return match ? match[1].toUpperCase() : 'WI';
     };
-    return num(a) - num(b) || a.localeCompare(b, undefined, { numeric: true });
+    const pa = prefix(a) === 'WI' ? 0 : 1;
+    const pb = prefix(b) === 'WI' ? 0 : 1;
+    if (pa !== pb) return pa - pb;
+    const ra = climbingRank(a, '(?:WI|AI)');
+    const rb = climbingRank(b, '(?:WI|AI)');
+    for (let i = 0; i < ra.length; i++) if (ra[i] !== rb[i]) return ra[i] - rb[i];
+    return a.localeCompare(b, undefined, { numeric: true });
+  }
+  if (activity === 'mixed') {
+    const ra = climbingRank(a, 'M');
+    const rb = climbingRank(b, 'M');
+    for (let i = 0; i < ra.length; i++) if (ra[i] !== rb[i]) return ra[i] - rb[i];
+    return a.localeCompare(b, undefined, { numeric: true });
   }
   return a.localeCompare(b, undefined, { numeric: true });
 }
@@ -51,6 +89,7 @@ export function buildRouteSearchIndex(routes: IndexedRoute[]): string[] {
         route.name,
         route.kind,
         route.grade ?? '',
+        route.gradeDetails ?? '',
         route.peakName ?? '',
         route.region ?? '',
         route.activity,

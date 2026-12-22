@@ -4,7 +4,7 @@ import type { TrailStatus } from '../../types';
 import type { IndexedRoute } from '../../lib/routesIndex';
 import { fmtInt } from '../../lib/format';
 import { loadIceConditionIndex, type IceCondition } from '../../lib/ice';
-import { useI18n } from '../../lib/i18n';
+import { climbingGradeLabel, useI18n } from '../../lib/i18n';
 import { SelectMenu, type SelectMenuOption } from '../SelectMenu';
 
 const PAGE_SIZE = 40;
@@ -22,7 +22,7 @@ interface IceRow {
 }
 
 export function IcePanel({ routeIndex, routeStatus, selectedRouteId, onSelectRoute }: IcePanelProps) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [attempt, setAttempt] = useState(0);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [conditions, setConditions] = useState<Map<string, IceCondition>>(new Map());
@@ -176,7 +176,7 @@ export function IcePanel({ routeIndex, routeStatus, selectedRouteId, onSelectRou
             {shown.map(({ route, condition }, index) => {
               const meta = [
                 route.region,
-                route.grade,
+                route.grade ? climbingGradeLabel(route.grade, route.activity, lang) : null,
                 route.activity === 'mixed' ? t('ice.panel.mixed') : null,
               ]
                 .filter(Boolean)

@@ -1,5 +1,5 @@
 import type { NearbyTrail } from '../types';
-import { accessValueLabel, kindLabel, styleLabel, surfaceLabel } from './i18n';
+import { accessValueLabel, climbingGradeLabel, kindLabel, styleLabel, surfaceLabel } from './i18n';
 
 export interface RouteTagFields {
   description: string | null;
@@ -89,7 +89,7 @@ export function describeRoute(trail: NearbyTrail, peakName: string, region: stri
     const activity = trail.activity === 'hike' ? 'Sentier' : kindLabel(trail.kind, 'fr');
     const sentences: string[] = [];
     const first: string[] = [`${activity} près de ${place}.`];
-    if (trail.grade) first.push(`Cotation ${trail.grade}.`);
+    if (trail.grade) first.push(`Cotation ${climbingGradeLabel(trail.grade, trail.activity, 'fr')}.`);
     if (trail.style) first.push(`${styleLabel(trail.style, 'fr')}.`);
     if (lengthText) first.push(`${lengthText} de long.`);
     if (trail.pitches) first.push(`${trail.pitches} longueur${trail.pitches === 1 ? '' : 's'}.`);
@@ -111,7 +111,7 @@ export function describeRoute(trail: NearbyTrail, peakName: string, region: stri
   const activity = trail.activity === 'hike' ? 'Trail' : trail.kind;
   const sentences: string[] = [];
   const first: string[] = [`${activity} near ${place}.`];
-  if (trail.grade) first.push(`Grade ${trail.grade}.`);
+  if (trail.grade) first.push(`Grade ${climbingGradeLabel(trail.grade, trail.activity, 'en')}.`);
   if (trail.style) first.push(`${trail.style}.`);
   if (lengthText) first.push(`${lengthText} long.`);
   if (trail.pitches) first.push(`${trail.pitches} ${trail.pitches === 1 ? 'pitch' : 'pitches'}.`);

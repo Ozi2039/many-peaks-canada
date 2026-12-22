@@ -49,6 +49,8 @@ export interface NearbyTrail {
   source: RouteSource;
   /** Grade or difficulty label from the source, e.g. 5.10a, WI4, or Alpine hike. */
   grade: string | null;
+  /** Original source grade details, such as commitment, protection, or mixed component. */
+  gradeDetails?: string | null;
   /** External page for the route. */
   url: string | null;
   /** Province or region for standalone route cards. */

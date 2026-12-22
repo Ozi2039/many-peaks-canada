@@ -32,7 +32,7 @@ import {
 import { peakColors } from '../map/mapStyle';
 import type { Theme } from '../lib/theme';
 import { buildRouteStyleOptions, routeHasStyle, routeStyleLead } from '../lib/routeStyles';
-import { kindLabel, levelLabel, styleLabel, useI18n } from '../lib/i18n';
+import { climbingGradeLabel, kindLabel, levelLabel, styleLabel, useI18n } from '../lib/i18n';
 import { useSheetDrag } from '../lib/useSheetDrag';
 
 export interface NearbySummit {
@@ -66,7 +66,7 @@ function routeRowMeta(
     const parts = [kindLabel(trail.kind, lang)];
     const styleLead = routeStyleLead(trail.style);
     if (styleLead) parts.push(styleLabel(styleLead, lang));
-    if (trail.grade) parts.push(trail.grade);
+    if (trail.grade) parts.push(climbingGradeLabel(trail.grade, trail.activity, lang));
     parts.push(`${fmtTrailDistance(trail.distanceKm)} ${t('detail.away')}`);
     if (trail.lengthKm > 0) parts.push(fmtTrailDistance(trail.lengthKm));
     return parts.join(' · ');
@@ -201,13 +201,11 @@ export function DetailCard({
   const styleOptions = buildRouteStyleOptions(activityTrails);
   const styleScopedTrails =
     styleFilter === 'all' ? activityTrails : activityTrails.filter((trail) => routeHasStyle(trail.style, styleFilter));
-  const gradeOptions = [
-    ...new Set(
-      styleScopedTrails
-        .map((trail) => trail.grade)
-        .filter((grade): grade is string => !!grade),
-    ),
-  ].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const gradeActivities = new Map<string, string>();
+  for (const trail of styleScopedTrails) {
+    if (trail.grade && !gradeActivities.has(trail.grade)) gradeActivities.set(trail.grade, trail.activity);
+  }
+  const gradeOptions = [...gradeActivities.keys()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   const hasUngraded = styleScopedTrails.some((trail) => !trail.grade);
   const gradeScopedTrails =
     gradeFilter === 'all'
@@ -466,7 +464,7 @@ export function DetailCard({
                     <option value="all">{t('detail.allGrades')}</option>
                     {gradeOptions.map((grade) => (
                       <option key={grade} value={grade}>
-                        {grade}
+                        {climbingGradeLabel(grade, gradeActivities.get(grade) ?? 'rock', lang)}
                       </option>
                     ))}
                     {hasUngraded && <option value="__none__">{t('detail.noGrade')}</option>}

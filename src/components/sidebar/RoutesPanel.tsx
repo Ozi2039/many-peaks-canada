@@ -5,7 +5,7 @@ import type { IndexedRoute } from '../../lib/routesIndex';
 import type { RouteStyleFilterOption } from '../../lib/routeStyles';
 import { fmtInt, haversineKm } from '../../lib/format';
 import { ROUTE_COLORS } from '../../map/mapStyle';
-import { levelLabel, useI18n } from '../../lib/i18n';
+import { climbingGradeLabel, levelLabel, useI18n } from '../../lib/i18n';
 import type { RouteGradeOption } from './types';
 import { routeMeta } from './sidebarMeta';
 import { SelectMenu, type SelectMenuGroup, type SelectMenuOption } from '../SelectMenu';
@@ -112,6 +112,11 @@ export function RoutesPanel({
     { value: 'all', label: t('filter.allRegions') },
     ...routeRegions.map((name) => ({ value: name, label: name })),
   ];
+  const gradeOptionLabel = (label: string, group?: string) => {
+    if (label === 'No grade listed') return t('grade.noGrade');
+    if (group === 'Ski') return levelLabel(label, lang);
+    return climbingGradeLabel(label, (group ?? '').toLowerCase(), lang);
+  };
   const gradeMenuGroups: SelectMenuGroup[] = [
     { options: [{ value: 'all', label: t('routes.grade.all') }] },
     ...(routeActivity === 'all'
@@ -119,13 +124,13 @@ export function RoutesPanel({
           label: t(GRADE_GROUP_KEYS[group.label] ?? group.label),
           options: group.options.map((option) => ({
             value: option.value,
-            label: `${option.label === 'No grade listed' ? t('grade.noGrade') : option.group === 'Ski' ? levelLabel(option.label, lang) : option.label} (${option.count})`,
+            label: `${gradeOptionLabel(option.label, option.group)} (${option.count})`,
           })),
         }))
       : gradeGroups.map((group) => ({
           options: group.options.map((option) => ({
             value: option.value,
-            label: `${option.label === 'No grade listed' ? t('grade.noGrade') : option.label} (${option.count})`,
+            label: `${gradeOptionLabel(option.label, option.group)} (${option.count})`,
           })),
         }))),
   ];

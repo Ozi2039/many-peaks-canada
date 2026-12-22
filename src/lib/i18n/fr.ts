@@ -339,6 +339,7 @@ export const FR: Record<string, string> = {
   'trail.closestPoint': 'Point le plus proche',
   'trail.about': 'À propos de cet itinéraire',
   'trail.gradeSource': 'Source de la cotation :',
+  'trail.gradeDetails': 'Détails de la cotation : {grade}.',
   'trail.skiTerrain': 'Terrain de ski',
   'trail.skiArea': 'Secteur de ski mis en évidence',
   'trail.bowl': 'Cuvette mise en évidence',

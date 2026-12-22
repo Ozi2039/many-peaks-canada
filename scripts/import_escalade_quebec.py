@@ -18,6 +18,8 @@ import sys
 import unicodedata
 from collections import Counter, defaultdict
 
+from normalize_climbing_grades import normalize_climbing_grade
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 TEXT_DIR = '/tmp/eqtext'
 PDF_DIR = '/tmp/eqpdfs'
@@ -888,8 +890,8 @@ def render_thumbnail(doc_file, slug):
 
 def build_route_record(r, slug, image_ok):
     h = hashlib.sha1(f"{r['doc']}|{r['page']}|{r['mode']}|{r['norm']}".encode()).hexdigest()[:10]
-    activity = r['mode']
-    kind = 'Ice route' if activity == 'ice' else 'Rock route'
+    activity, grade, grade_details = normalize_climbing_grade(r['mode'], r.get('grade'))
+    kind = {'ice': 'Ice route', 'mixed': 'Mixed route', 'rock': 'Rock route'}[activity]
     title = r.get('doc_title') or r['doc'].replace('.pdf', '')
     section = re.sub(r'\s+', ' ', str(r.get('section') or '')).strip()
     desc = f'Escalade Québec — {title}'
@@ -902,7 +904,7 @@ def build_route_record(r, slug, image_ok):
         'name': r['name'],
         'activity': activity,
         'kind': kind,
-        'grade': r['grade'] or None,
+        'grade': grade,
         'lat': r['lat'],
         'lon': r['lon'],
         'peakId': r.get('peakId'),
@@ -915,9 +917,11 @@ def build_route_record(r, slug, image_ok):
         'imageUrl': f'{IMAGE_URL_PREFIX}/{slug}.jpg' if image_ok else None,
         'imageCredit': 'Escalade Québec',
         'imageSourceUrl': r['url'],
-        'gradeSource': 'Escalade Québec' if r.get('grade') else None,
-        'gradeSourceUrl': r['url'] if r.get('grade') else None,
+        'gradeSource': 'Escalade Québec' if grade else None,
+        'gradeSourceUrl': r['url'] if grade else None,
     }
+    if grade_details:
+        rec['gradeDetails'] = grade_details
     if r.get('length_m'):
         rec['lengthKm'] = round(float(r['length_m']) / 1000.0, 3)
     if not rec['imageUrl']:

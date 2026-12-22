@@ -1,7 +1,7 @@
 import { Route as RouteIcon, Satellite } from 'lucide-react';
 import type { RouteActivity } from '../../types';
 import type { Theme } from '../../lib/theme';
-import { levelLabel, useI18n } from '../../lib/i18n';
+import { climbingGradeLabel, levelLabel, useI18n } from '../../lib/i18n';
 import { elevationLegend, ROUTE_COLORS, SKI_STATUS_COLORS } from '../../map/mapStyle';
 import type { RouteGradeOption } from '../Sidebar';
 import { SelectMenu, type SelectMenuOption } from '../SelectMenu';
@@ -133,7 +133,7 @@ export function MapTopActions({
           ? t('grade.noGrade')
           : option.group === 'Ski'
             ? levelLabel(option.label, lang)
-            : option.label,
+            : climbingGradeLabel(option.label, option.group.toLowerCase(), lang),
     })),
   ];
   return (

@@ -155,6 +155,12 @@ export function levelLabel(level: string, lang: Language): string {
   return lang === 'fr' ? (LEVEL_FR[level] ?? level) : level;
 }
 
+/** Show climbing grades in the active language. French ice grades use G for Glace. */
+export function climbingGradeLabel(grade: string, activity: string, lang: Language): string {
+  if (lang !== 'fr' || activity !== 'ice') return grade;
+  return grade.replace(/^WI(?=\d)/, 'G');
+}
+
 export function difficultyLabel(value: string, lang: Language): string {
   return lang === 'fr' ? (DIFFICULTY_FR[value] ?? value) : value;
 }

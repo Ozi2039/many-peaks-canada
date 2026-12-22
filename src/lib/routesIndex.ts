@@ -7,6 +7,7 @@ export interface IndexedRoute {
   activity: RouteActivity;
   kind: string;
   grade: string | null;
+  gradeDetails?: string | null;
   lat: number;
   lon: number;
   source?: 'osm' | 'mountainproject' | 'fqme' | 'escaladequebec';
@@ -47,7 +48,7 @@ let routeIndexPromise: Promise<IndexedRoute[]> | null = null;
 /** Load the searchable route index built from OpenStreetMap. */
 export function loadRouteIndex(): Promise<IndexedRoute[]> {
   if (!routeIndexPromise) {
-    routeIndexPromise = fetch(`${import.meta.env.BASE_URL}data/routes.json?v=19`)
+    routeIndexPromise = fetch(`${import.meta.env.BASE_URL}data/routes.json?v=20`)
       .then((response) => {
         if (!response.ok) throw new Error(`Route data failed to load (${response.status}).`);
         return response.json() as Promise<PackedRoutes>;
@@ -80,6 +81,7 @@ export function indexedRouteToTrail(route: IndexedRoute): NearbyTrail {
     activity: route.activity,
     source,
     grade: route.activity === 'mountaineering' && !isMountainProject ? null : route.grade,
+    gradeDetails: route.gradeDetails ?? null,
     url: isMountainProject
       ? route.mountainProjectUrl ?? null
       : route.osmType && route.osmId != null

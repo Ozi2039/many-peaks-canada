@@ -25,7 +25,7 @@ import { buildFocusRouteCollection, type RouteDetail } from '../lib/routeDetail'
 import type { IndexedRoute } from '../lib/routesIndex';
 import type { SkiStation, SkiTrail } from '../lib/skiAreas';
 import type { Theme } from '../lib/theme';
-import { qualityLabel, useI18n } from '../lib/i18n';
+import { climbingGradeLabel, qualityLabel, useI18n } from '../lib/i18n';
 import type { RouteGradeOption } from './Sidebar';
 import {
   ALL_ROUTE_LAYER_IDS,
@@ -626,7 +626,7 @@ function MapViewComponent({
               if (tooltipMetaRef.current) {
                 const parts = [
                   tRef.current(`routes.option.${route.activity}`),
-                  route.grade,
+                  route.grade ? climbingGradeLabel(route.grade, route.activity, langRef.current) : null,
                   route.region,
                 ].filter(Boolean);
                 tooltipMetaRef.current.textContent = parts.join(' · ');

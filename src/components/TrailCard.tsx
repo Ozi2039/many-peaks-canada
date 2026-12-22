@@ -14,6 +14,7 @@ import { useSheetDrag } from '../lib/useSheetDrag';
 import {
   accessValueLabel,
   activityLabel,
+  climbingGradeLabel,
   difficultyLabel,
   kindLabel,
   levelLabel,
@@ -229,11 +230,14 @@ export function TrailCard({ trail, peak, routeDetail, walking, navigating, navig
     trail.horse ? `${t('trail.horse')}: ${accessValueLabel(trail.horse, lang)}` : null,
   ].filter(Boolean);
   const access = accessParts.join(' · ');
-  const about =
+  const baseAbout =
     trail.description?.trim() ||
     (peak
       ? describeRoute(trail, peak.name, peak.region ?? peak.country, lang)
       : describeRoute(trail, regionLabel ?? t('trail.placeCountry'), null, lang));
+  const about = trail.gradeDetails
+    ? `${baseAbout} ${t('trail.gradeDetails', { grade: trail.gradeDetails })}`
+    : baseAbout;
   const official = trail.official === null ? '—' : trail.official ? t('common.yes') : t('common.no');
   const waysLabel = t(trail.count === 1 ? 'trail.waysOne' : 'trail.waysMany', { count: trail.count });
   const nearestLabel = trail.unnamed ? t('trail.nearestPoint') : t('trail.fromSummit');
@@ -250,7 +254,7 @@ export function TrailCard({ trail, peak, routeDetail, walking, navigating, navig
     : trail.activity === 'hike'
       ? t('trail.trailLength')
       : t('trail.routeLength');
-  const gradeText = trail.grade ? (isSki ? levelLabel(trail.grade, lang) : trail.grade) : null;
+  const gradeText = trail.grade ? (isSki ? levelLabel(trail.grade, lang) : climbingGradeLabel(trail.grade, trail.activity, lang)) : null;
   const statGrade = gradeText ?? (isSki && hasLength ? levelText : '—');
   const gradeIsWord = /[A-Za-zÀ-ÿ]/.test(statGrade);
   const lengthValue = hasLength ? fmtTrailDistance(trail.lengthKm) : '—';
