@@ -36,7 +36,9 @@ const API_URL = 'https://api.open-meteo.com/v1/forecast';
 const DAILY_FIELDS = 'temperature_2m_max,temperature_2m_min,rain_sum,snowfall_sum';
 const GRID_STEP = 0.05;
 const BATCH_SIZE = 60;
+const RETRY_BATCH_SIZE = 20;
 const FETCH_TIMEOUT_MS = 12000;
+const FETCH_RETRY_DELAYS_MS = [500, 1500];
 
 interface OpenMeteoDaily {
   time?: string[];
@@ -171,7 +173,11 @@ async function fetchCellChunk(cells: GridCell[]): Promise<void> {
       timezone: 'auto',
     });
     const response = await fetch(`${API_URL}?${params.toString()}`, { signal: controller.signal });
-    if (!response.ok) throw new Error(`Weather forecast failed (${response.status}).`);
+    if (!response.ok) {
+      const error = new Error(`Weather forecast failed (${response.status}).`) as Error & { status?: number };
+      error.status = response.status;
+      throw error;
+    }
     const json = (await response.json()) as OpenMeteoResponse | OpenMeteoResponse[];
     const list = Array.isArray(json) ? json : [json];
     if (list.length !== cells.length) throw new Error('Weather forecast response size mismatch.');
@@ -182,6 +188,37 @@ async function fetchCellChunk(cells: GridCell[]): Promise<void> {
   } finally {
     window.clearTimeout(timer);
   }
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+function isRetryableWeatherError(error: unknown): boolean {
+  if (!(error instanceof Error)) return true;
+  const status = (error as Error & { status?: number }).status;
+  // Retry timeouts, network failures, rate limits and server errors. A bad
+  // request (other 4xx) will not succeed on a second try.
+  if (typeof status === 'number' && status >= 400 && status < 500 && status !== 429) return false;
+  return true;
+}
+
+/** Fetch one forecast batch and retry transient failures with a small pause. */
+async function fetchCellChunkWithRetry(cells: GridCell[]): Promise<void> {
+  if (!cells.length) return;
+  let lastError: unknown = new Error('Weather forecast failed.');
+  for (let attempt = 0; attempt <= FETCH_RETRY_DELAYS_MS.length; attempt++) {
+    try {
+      await fetchCellChunk(cells);
+      return;
+    } catch (error) {
+      lastError = error;
+      if (!isRetryableWeatherError(error) || attempt >= FETCH_RETRY_DELAYS_MS.length) throw error;
+      const delay = FETCH_RETRY_DELAYS_MS[attempt] ?? FETCH_RETRY_DELAYS_MS[FETCH_RETRY_DELAYS_MS.length - 1];
+      await sleep(delay + Math.round(Math.random() * 200));
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('Weather forecast failed.');
 }
 
 /** Load or reuse snow forecast scores for a list of ski routes or stations. */
@@ -196,7 +233,20 @@ export async function loadSkiConditionIndex(routes: SkiPoint[]): Promise<SkiCond
   for (let index = 0; index < pending.length; index += BATCH_SIZE) {
     chunks.push(pending.slice(index, index + BATCH_SIZE));
   }
-  const results = await Promise.allSettled(chunks.map(fetchCellChunk));
+  const results = await Promise.allSettled(chunks.map((chunk) => fetchCellChunkWithRetry(chunk)));
+  const anyFulfilled = results.some((result) => result.status === 'fulfilled');
+  if (anyFulfilled) {
+    /* One failed batch must not drop stations from the list. Retry the still
+       missing grid cells in smaller groups after the other batches finish. */
+    const stillMissing = [...cells.values()].filter((cell) => !cellCache.has(cell.key));
+    if (stillMissing.length) {
+      const retryChunks: GridCell[][] = [];
+      for (let index = 0; index < stillMissing.length; index += RETRY_BATCH_SIZE) {
+        retryChunks.push(stillMissing.slice(index, index + RETRY_BATCH_SIZE));
+      }
+      await Promise.allSettled(retryChunks.map((chunk) => fetchCellChunkWithRetry(chunk)));
+    }
+  }
   const conditions = new Map<string, SkiCondition>();
   let missing = 0;
   for (const route of routes) {
@@ -217,7 +267,7 @@ export async function loadSkiConditionForPoint(lat: number, lon: number): Promis
   const cached = cellCache.get(cell.key);
   if (cached) return cached;
   try {
-    await fetchCellChunk([cell]);
+    await fetchCellChunkWithRetry([cell]);
   } catch {
     return null;
   }

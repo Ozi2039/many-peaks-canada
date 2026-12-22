@@ -6,6 +6,11 @@
  *   - Le Relais      skirelais.com trails and snow conditions page
  *   - Stoneham       ski-stoneham.com RCR conditions feed
  *   - Mont-Sainte-Anne mont-sainte-anne.com RCR conditions feed
+ *   - Les Sommets    sommets.com trail conditions page (5 stations)
+ *   - Mont Orford    montorford.com conditions page
+ *   - Mont Sutton    montsutton.com conditions page
+ *   - Mont Grand-Fonds montgrandfonds.com live conditions page
+ *   - Ski Saint-Bruno skisaintbruno.ca conditions page
  *
  * Output: public/data/ski-status.json
  * The file is only rewritten when trail status changes, so a scheduled run
@@ -20,6 +25,8 @@ const OUT_PATH = path.join(ROOT, 'public', 'data', 'ski-status.json');
 const TIMEOUT_MS = 25000;
 const USER_AGENT =
   'Mozilla/5.0 (compatible; ManyPeaksCanada/1.0; +https://ozi2039.github.io/many-peaks-canada/)';
+
+const SOMMETS_URL = 'https://www.sommets.com/fr/quoi-faire/ski-et-planche/conditions-des-pistes/';
 
 const STATIONS = [
   {
@@ -41,6 +48,60 @@ const STATIONS = [
     url: 'https://mont-sainte-anne.com/refresh/refresh.php?lang=fr',
     sourceUrl: 'https://mont-sainte-anne.com/conditions-de-neige-ski-alpin/',
     parse: (html) => parseRcr(html, 'trails-day-element-msa'),
+  },
+  {
+    key: 'sommet-saint-sauveur-qc',
+    label: 'Sommet Saint-Sauveur',
+    url: SOMMETS_URL,
+    parse: (html) => parseSommets(html, 'Sommet Saint-Sauveur'),
+  },
+  {
+    key: 'ski-morin-heights-qc',
+    label: 'Ski Morin Heights',
+    url: SOMMETS_URL,
+    parse: (html) => parseSommets(html, 'Sommet Morin Heights'),
+  },
+  {
+    key: 'sommet-olympia-qc',
+    label: 'Sommet Olympia',
+    url: SOMMETS_URL,
+    parse: (html) => parseSommets(html, 'Sommet Olympia'),
+  },
+  {
+    key: 'ski-mont-gabriel-qc',
+    label: 'Ski Mont Gabriel',
+    url: SOMMETS_URL,
+    parse: (html) => parseSommets(html, 'Sommet Gabriel'),
+  },
+  {
+    key: 'sommet-edelweiss-qc',
+    label: 'Sommet Edelweiss',
+    url: SOMMETS_URL,
+    parse: (html) => parseSommets(html, 'Sommet Edelweiss'),
+  },
+  {
+    key: 'mont-orford-qc',
+    label: 'Mont Orford',
+    url: 'https://montorford.com/fr-ca/hiver/conditions-ski/',
+    parse: parseOrford,
+  },
+  {
+    key: 'mont-sutton-qc',
+    label: 'Mont Sutton',
+    url: 'https://montsutton.com/conditions/',
+    parse: parseSutton,
+  },
+  {
+    key: 'mont-grand-fonds-qc',
+    label: 'Mont Grand-Fonds',
+    url: 'https://montgrandfonds.com/fr/live',
+    parse: parseGrandfonds,
+  },
+  {
+    key: 'ski-saint-bruno-qc',
+    label: 'Ski Saint-Bruno',
+    url: 'https://skisaintbruno.ca/conditions-de-glisse/',
+    parse: parseSaintBruno,
   },
 ];
 
@@ -188,6 +249,187 @@ function parseRcr(html, elementId) {
   return trails;
 }
 
+const DIFFICULTY_RANK = { easy: 0, intermediate: 1, advanced: 2, expert: 3 };
+
+function difficultyFromText(text) {
+  const value = String(text ?? '').toLowerCase();
+  if (!value) return null;
+  if (value.includes('extr')) return 'expert';
+  if (value.includes('très difficile') || value.includes('tres difficile') || value.includes('very difficult')) {
+    return 'advanced';
+  }
+  if (value.includes('difficile') || value.includes('difficult')) return 'intermediate';
+  if (value.includes('facile') || value.includes('easy')) return 'easy';
+  return null;
+}
+
+/** Parse Les Sommets trail HTML data (five stations share one page). */
+function parseSommets(html, wantedName) {
+  const tags = html.match(/<[^>]*data-component="sommets-app-conditions-winter-list"[^>]*>/g) ?? [];
+  for (const tag of tags) {
+    const attrs = {};
+    for (const match of tag.matchAll(/([a-z-]+)="([^"]*)"/g)) attrs[match[1]] = decodeEntities(match[2]);
+    let summary;
+    let items;
+    try {
+      summary = JSON.parse(attrs['data-summary'] ?? '{}');
+      items = JSON.parse(attrs['data-trail-items'] ?? '[]');
+    } catch {
+      continue;
+    }
+    if (summary?.Name !== wantedName || !Array.isArray(items)) continue;
+    const trails = [];
+    for (const item of items) {
+      const name = String(item.Name ?? '').trim();
+      const type = String(item.Type ?? '').trim();
+      if (!name || !type) continue;
+      const difficulty = difficultyFromText(item.Difficulty);
+      const open = !!item.IsDayOpen;
+      trails.push({
+        name,
+        ...(difficulty ? { difficulty } : {}),
+        open,
+        groomed: open ? /dam[eé]e/i.test(type) : false,
+        ...(/sous-bois/i.test(type) ? { glade: true } : {}),
+      });
+    }
+    if (trails.length) return trails;
+  }
+  return [];
+}
+
+/** Parse Mont-Orford trail cards; lift rows include hours and have no infos list. */
+function parseOrford(html) {
+  const starts = [...html.matchAll(/<li class="item track">/g)].map((match) => match.index);
+  const trails = [];
+  for (let i = 0; i < starts.length; i++) {
+    const chunk = html.slice(starts[i], starts[i + 1] ?? html.length);
+    if (chunk.includes('class="hours"') || !chunk.includes('class="infos list"')) continue;
+    const nameRaw = chunk.match(/<span class="name">([\s\S]*?)<\/span>/)?.[1];
+    const name = cleanText(nameRaw);
+    if (!name) continue;
+    const statusRaw = chunk.match(/class="icon status"[^>]*data-tippy="([^"]*)"/)?.[1] ?? '';
+    const statusText = decodeEntities(statusRaw).toLowerCase();
+    const open = statusText.includes('ouvert');
+    const levelRaw = chunk.match(/class="item level"[^>]*data-tippy="([^"]*)"/)?.[1] ?? '';
+    const difficulty = difficultyFromText(decodeEntities(levelRaw));
+    const typeBlock = chunk.match(/<li class="item type">([\s\S]*?)<\/li>/)?.[1] ?? '';
+    const typeRaw = typeBlock.match(/data-tippy="([^"]*)"/)?.[1] ?? '';
+    const typeText = decodeEntities(typeRaw).toLowerCase();
+    trails.push({
+      name,
+      ...(difficulty ? { difficulty } : {}),
+      open,
+      groomed: open ? /^ouvert\s+dam/.test(statusText) : false,
+      ...(/sous-bois|glade/.test(typeText) ? { glade: true } : {}),
+    });
+  }
+  return trails;
+}
+
+/** Parse Mont Sutton trail table; chalets and snowshoe paths use the same rows. */
+function parseSutton(html) {
+  const starts = [...html.matchAll(/<div class="flexible_liste_des_pistes_list_row js-pistes-row"/g)].map(
+    (match) => match.index,
+  );
+  const seen = new Set();
+  const trails = [];
+  for (let i = 0; i < starts.length; i++) {
+    const chunk = html.slice(starts[i], starts[i + 1] ?? html.length);
+    const openTag = chunk.slice(0, chunk.indexOf('>') + 1);
+    const nameRaw = openTag.match(/data-name="([^"]*)"/)?.[1] ?? '';
+    const name = cleanText(nameRaw);
+    if (!name || seen.has(name)) continue;
+    if (/^Chalet Alt\./i.test(name) || /\bSentier\b/i.test(name)) continue;
+    seen.add(name);
+    const levelRaw = openTag.match(/data-level="([^"]*)"/)?.[1] ?? '';
+    const statusMatch = chunk.match(/-status\s+-(open|closed)"/);
+    const statusText = cleanText(chunk.match(/-status[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? '');
+    const open = statusMatch ? statusMatch[1] === 'open' : /open|ouvert/i.test(statusText);
+    const surface = cleanText(chunk.match(/-surface[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? '');
+    const typeHtml = chunk.match(/-type[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? '';
+    let difficulty = null;
+    for (const token of levelRaw.toLowerCase().split(/\s+/)) {
+      const mapped =
+        token === 'facile'
+          ? 'easy'
+          : token === 'moyenne'
+            ? 'intermediate'
+            : token === 'difficile'
+              ? 'advanced'
+              : token.startsWith('extreme') || token === 'expert'
+                ? 'expert'
+                : null;
+      if (mapped && (!difficulty || DIFFICULTY_RANK[mapped] > DIFFICULTY_RANK[difficulty])) difficulty = mapped;
+    }
+    trails.push({
+      name,
+      ...(difficulty ? { difficulty } : {}),
+      open,
+      groomed: open ? /groomed|dam[eé]/i.test(surface) : false,
+      ...(/sousbois|glade/i.test(typeHtml) || /sous-bois/i.test(name) ? { glade: true } : {}),
+    });
+  }
+  return trails;
+}
+
+/** Parse Mont Grand-Fonds alpine trail list (other lists are lifts, trails and refuges). */
+function parseGrandfonds(html) {
+  const start = html.indexOf('mgf_informationInfo_item-skiPiste');
+  const sub = start >= 0 ? html.slice(start, start + 30000) : html;
+  const list = sub.match(/<ul class="mgf_liveInfo_list">([\s\S]*?)<\/ul>/)?.[1] ?? '';
+  const trails = [];
+  for (const match of list.matchAll(/<li class="mgf_liveInfo_item">([\s\S]*?)<\/li>/g)) {
+    const body = match[1];
+    const rawName = cleanText(body.match(/mgf_liveInfo_name">([\s\S]*?)<\/span>/)?.[1] ?? '');
+    const name = rawName.replace(/^\d+[A-Za-z]?\s+/, '').trim();
+    if (!name) continue;
+    const open = /mgf_opening-open/.test(body);
+    trails.push({
+      name,
+      open,
+      groomed: open ? /mgfIcon-dameuse/.test(body) : false,
+    });
+  }
+  return trails;
+}
+
+/** Parse Ski Saint-Bruno slope rows (north and south sectors). */
+function parseSaintBruno(html) {
+  const trails = [];
+  for (const match of html.matchAll(/<li class="track-element slope([^"]*)">([\s\S]*?)<\/li>/g)) {
+    const [, extraClass, body] = match;
+    if (/listing-header/.test(extraClass)) continue;
+    const name = cleanText(body.match(/track-element-col name">([\s\S]*?)<\/div>/)?.[1] ?? '');
+    if (!name) continue;
+    const level = cleanText(body.match(/level-label">([\s\S]*?)<\/p>/)?.[1] ?? '');
+    const statusText = cleanText(body.match(/track-element-col status">([\s\S]*?)<\/div>/)?.[1] ?? '');
+    const difficulty = difficultyFromText(level);
+    trails.push({
+      name,
+      ...(difficulty ? { difficulty } : {}),
+      open: /\bopen\b/.test(extraClass) || /ouvert/i.test(statusText),
+      groomed: null,
+      ...(/sous-bois/i.test(name) ? { glade: true } : {}),
+    });
+  }
+  return trails;
+}
+
+const pageCache = new Map();
+
+async function fetchPage(url) {
+  let promise = pageCache.get(url);
+  if (!promise) {
+    promise = fetchText(url).catch((error) => {
+      pageCache.delete(url);
+      throw error;
+    });
+    pageCache.set(url, promise);
+  }
+  return promise;
+}
+
 async function fetchText(url) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
@@ -241,7 +483,7 @@ async function main() {
 
   for (const station of STATIONS) {
     try {
-      const html = await fetchText(station.url);
+      const html = await fetchPage(station.url);
       let trails = station.parse(html);
       if (!trails || !trails.length) throw new Error('No trails parsed');
       trails = trails.map((trail) => ({

@@ -53,6 +53,51 @@ const STATUS_STATIONS = [
     website: 'https://mont-sainte-anne.com/',
     statusUrl: 'https://mont-sainte-anne.com/conditions-de-neige-ski-alpin/',
   },
+  {
+    key: 'sommet-saint-sauveur-qc',
+    names: ['sommet saint-sauveur'],
+    statusUrl: 'https://www.sommets.com/fr/quoi-faire/ski-et-planche/conditions-des-pistes/',
+  },
+  {
+    key: 'ski-morin-heights-qc',
+    names: ['ski morin heights', 'sommet morin heights'],
+    statusUrl: 'https://www.sommets.com/fr/quoi-faire/ski-et-planche/conditions-des-pistes/',
+  },
+  {
+    key: 'sommet-olympia-qc',
+    names: ['sommet olympia'],
+    statusUrl: 'https://www.sommets.com/fr/quoi-faire/ski-et-planche/conditions-des-pistes/',
+  },
+  {
+    key: 'ski-mont-gabriel-qc',
+    names: ['ski mont gabriel', 'sommet gabriel'],
+    statusUrl: 'https://www.sommets.com/fr/quoi-faire/ski-et-planche/conditions-des-pistes/',
+  },
+  {
+    key: 'sommet-edelweiss-qc',
+    names: ['sommet edelweiss'],
+    statusUrl: 'https://www.sommets.com/fr/quoi-faire/ski-et-planche/conditions-des-pistes/',
+  },
+  {
+    key: 'mont-orford-qc',
+    names: ['mont orford', 'mont-orford'],
+    statusUrl: 'https://montorford.com/fr-ca/hiver/conditions-ski/',
+  },
+  {
+    key: 'mont-sutton-qc',
+    names: ['mont sutton'],
+    statusUrl: 'https://montsutton.com/conditions/',
+  },
+  {
+    key: 'mont-grand-fonds-qc',
+    names: ['mont grand fonds', 'mont grand-fonds'],
+    statusUrl: 'https://montgrandfonds.com/fr/live',
+  },
+  {
+    key: 'ski-saint-bruno-qc',
+    names: ['ski saint bruno', 'ski saint-bruno'],
+    statusUrl: 'https://skisaintbruno.ca/conditions-de-glisse/',
+  },
 ];
 
 const PROVINCE_NAMES = {
