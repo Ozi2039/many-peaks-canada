@@ -39,6 +39,17 @@ V_RE = re.compile(r'\bV[-\s]*(?:(easy)|([Bb])|(\d{1,2})([+-])?)(?![A-Za-z0-9])',
 FR_RANGE_RE = re.compile(r'\b(\d[abc])([+-])?\s*/\s*(\d[abc])([+-])?\b', re.I)
 FR_RE = re.compile(r'\b(\d[abc])([+-])?\b', re.I)
 AID_RE = re.compile(r'\b([AC])\s*(\d{1,2})([+-])?\b', re.I)
+ALPINE_GRADE_RE = re.compile(r'^(?:F|PD|AD|D|TD|ED)\s*[+-]?(?:\s*\d)?$', re.I)
+SNOW_GRADE_RE = re.compile(r'^(?:easy|mod\.?|moderate|steep)\s+snow(?:\s+[A-Z0-9]+)?$', re.I)
+FR_TO_YDS = {
+    '6a': '5.10a', '6a+': '5.10b', '6b': '5.10c', '6b+': '5.10d',
+    '6c': '5.11a', '6c+': '5.11b', '7a': '5.11c', '7a+': '5.11d',
+    '7b': '5.12a', '7b+': '5.12b', '7c': '5.12c', '7c+': '5.12d',
+    '8a': '5.13b', '8a+': '5.13c', '8b': '5.13d', '8b+': '5.14a',
+    '8c': '5.14b', '8c+': '5.14c', '9a': '5.14d', '9a+': '5.15a',
+    '9b': '5.15b', '9b+': '5.15c', '9c': '5.15d',
+}
+FR_ORDER = list(FR_TO_YDS)
 M_RANGE_RE = re.compile(r'\bM\s*(\d{1,2})([+-])?\s*(?:[-–—/]|à|\ba\b|to)\s*(?:M\s*)?(\d{1,2})([+-])?', re.I)
 M_RE = re.compile(r'\bM\s*(\d{1,2})([+-])?', re.I)
 PREFIX_RANGE_RE = re.compile(
@@ -118,13 +129,17 @@ def _normalize_rock(raw):
 
     match = FR_RANGE_RE.search(text)
     if match:
-        first = (match.group(1), _plus(match.group(2)))
-        second = (match.group(3), _plus(match.group(4)))
-        return second[0] + second[1] if second >= first else first[0] + first[1]
+        first = match.group(1).lower() + _plus(match.group(2))
+        second = match.group(3).lower() + _plus(match.group(4))
+        first_idx = FR_ORDER.index(first) if first in FR_ORDER else -1
+        second_idx = FR_ORDER.index(second) if second in FR_ORDER else -1
+        top = second if second_idx >= first_idx else first
+        return FR_TO_YDS.get(top, top)
 
     match = FR_RE.search(text)
     if match:
-        return match.group(1).lower() + _plus(match.group(2))
+        key = match.group(1).lower() + _plus(match.group(2))
+        return FR_TO_YDS.get(key, key)
 
     match = AID_RE.search(text)
     if match:
@@ -228,9 +243,18 @@ def normalize_climbing_grade(activity, raw_grade):
         return activity, (raw or None), None
 
     if activity == 'rock':
+        if ALPINE_GRADE_RE.match(raw) or SNOW_GRADE_RE.match(raw):
+            return 'mountaineering', raw, None
+        if AID_RE.fullmatch(raw):
+            # Aid grades are not YDS or boulder grades. Keep them in the description.
+            return 'rock', None, raw
         canonical = _normalize_rock(raw)
-        details = raw if canonical and _has_extra_detail(raw, canonical) else None
-        return activity, canonical, details
+        if canonical is None:
+            return 'rock', None, raw
+        details = raw if _has_extra_detail(raw, canonical) else None
+        if not details and FR_RE.search(raw) and canonical != raw:
+            details = raw
+        return 'rock', canonical, details
 
     if activity == 'mixed':
         canonical = _normalize_mixed(raw)
@@ -286,14 +310,22 @@ def normalize_routes(routes):
             activity_changes[(activity, new_activity)] += 1
             route['activity'] = new_activity
             kind = route.get('kind') or ''
-            if kind in ('Rock route', 'Ice route', 'Mixed route', ''):
-                route['kind'] = {'rock': 'Rock route', 'ice': 'Ice route', 'mixed': 'Mixed route'}[new_activity]
+            if kind in ('Rock route', 'Ice route', 'Mixed route', 'Mountaineering route', ''):
+                route['kind'] = {
+                    'rock': 'Rock route',
+                    'ice': 'Ice route',
+                    'mixed': 'Mixed route',
+                    'mountaineering': 'Mountaineering route',
+                }[new_activity]
             changed['activity'] += 1
         if new_grade != raw:
             grade_changes[(activity, raw, new_grade)] += 1
             route['grade'] = new_grade
             changed['grade'] += 1
         if details:
+            existing_details = route.get('gradeDetails')
+            if existing_details and details == raw and raw.lower() in existing_details.lower():
+                details = existing_details
             if route.get('gradeDetails') != details:
                 route['gradeDetails'] = details
                 details_added += 1

@@ -34,6 +34,7 @@ function rockRank(grade: string): [number, number, number, number] {
   if (yds) return [0, Number(yds[1]), yds[2] ? yds[2].toLowerCase().charCodeAt(0) - 96 : 0, signRank(grade)];
   const v = /^V(\d+)/i.exec(grade);
   if (v) return [1, Number(v[1]), 0, signRank(grade)];
+  if (/^VB$/i.test(grade)) return [1, -1, 0, 0];
   return [2, 0, 0, 0];
 }
 
