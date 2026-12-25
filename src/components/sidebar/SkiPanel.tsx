@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Info, MountainSnow, SearchX } from 'lucide-react';
+import { useEffect, useMemo, useState, type RefObject } from 'react';
+import { Info, MountainSnow, Search, SearchX, X } from 'lucide-react';
 import type { TrailStatus } from '../../types';
 import type { IndexedRoute } from '../../lib/routesIndex';
-import { fmtInt } from '../../lib/format';
+import { fmtInt, foldText } from '../../lib/format';
 import { loadSkiConditionIndex, type SkiCondition } from '../../lib/ski';
 import { useI18n } from '../../lib/i18n';
 import { SelectMenu, type SelectMenuOption } from '../SelectMenu';
@@ -23,6 +23,7 @@ interface SkiPanelProps {
   skiStatus: SkiStatusFile | null;
   selectedStationId: string | null;
   onSelectStation: (station: SkiStation) => void;
+  searchInputRef: RefObject<HTMLInputElement | null>;
 }
 
 interface SkiRow {
@@ -44,9 +45,11 @@ export function SkiPanel({
   skiStatus,
   selectedStationId,
   onSelectStation,
+  searchInputRef,
 }: SkiPanelProps) {
   const { t } = useI18n();
   const [attempt, setAttempt] = useState(0);
+  const [query, setQuery] = useState('');
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [conditions, setConditions] = useState<Map<string, SkiCondition>>(new Map());
   const [missing, setMissing] = useState(0);
@@ -55,6 +58,8 @@ export function SkiPanel({
   const [view, setView] = useState<'touring' | 'stations'>(() => (selectedStationId ? 'stations' : 'touring'));
   const [stationStatus, setStationStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [stationConditions, setStationConditions] = useState<Map<string, SkiCondition>>(new Map());
+
+  const tokens = useMemo(() => foldText(query).split(/\s+/).filter(Boolean), [query]);
 
   useEffect(() => {
     if (selectedStationId) setView('stations');
@@ -128,7 +133,7 @@ export function SkiPanel({
 
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
-  }, [region, view]);
+  }, [region, view, query]);
 
   const ranked = useMemo<SkiRow[]>(() => {
     const rows: SkiRow[] = [];
@@ -136,6 +141,10 @@ export function SkiPanel({
       const condition = conditions.get(route.id);
       if (!condition) continue;
       if (region !== 'all' && (route.region ?? '') !== region) continue;
+      if (tokens.length) {
+        const hay = foldText([route.name, route.region ?? '', route.grade ?? '', route.kind, route.peakName ?? ''].join(' '));
+        if (!tokens.every((token) => hay.includes(token))) continue;
+      }
       rows.push({ route, condition });
     }
     rows.sort(
@@ -146,7 +155,7 @@ export function SkiPanel({
         a.route.id.localeCompare(b.route.id),
     );
     return rows;
-  }, [conditions, skiRoutes, region]);
+  }, [conditions, skiRoutes, region, tokens]);
 
   const rankedStations = useMemo<StationRow[]>(() => {
     const rows: StationRow[] = [];
@@ -154,6 +163,10 @@ export function SkiPanel({
       const condition = stationConditions.get(station.id);
       if (!condition) continue;
       if (region !== 'all' && (station.region ?? '') !== region) continue;
+      if (tokens.length) {
+        const hay = foldText([station.name, station.locality ?? '', station.region ?? ''].join(' '));
+        if (!tokens.every((token) => hay.includes(token))) continue;
+      }
       rows.push({ station, condition });
     }
     rows.sort(
@@ -163,7 +176,7 @@ export function SkiPanel({
         a.station.name.localeCompare(b.station.name),
     );
     return rows;
-  }, [stationConditions, stations, region]);
+  }, [stationConditions, stations, region, tokens]);
 
   const shown = ranked.slice(0, visibleCount);
   const remaining = ranked.length - shown.length;
@@ -216,6 +229,30 @@ export function SkiPanel({
           {t('ski.view.stations')}
         </button>
       </div>
+
+      <form className="search-box" role="search" onSubmit={(event) => event.preventDefault()}>
+        <Search size={16} className="search-icon" aria-hidden="true" />
+        <input
+          ref={searchInputRef}
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder={t('search.ski.placeholder')}
+          aria-label={t('search.ski.aria')}
+          autoComplete="off"
+          spellCheck={false}
+          enterKeyHint="search"
+        />
+        {query ? (
+          <button type="button" className="search-clear" onClick={() => setQuery('')} aria-label={t('search.clearSki')}>
+            <X size={13} />
+          </button>
+        ) : (
+          <kbd className="search-kbd" title={t('search.kbd')}>
+            /
+          </kbd>
+        )}
+      </form>
 
       {regions.length > 1 && (
         <div className="filters filters-routes ice-filters">

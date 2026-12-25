@@ -192,6 +192,7 @@ function SidebarComponent({
           skiStatus={skiStatus}
           selectedStationId={selectedStationId}
           onSelectStation={onSelectStation}
+          searchInputRef={searchInputRef}
         />
       )}
 
