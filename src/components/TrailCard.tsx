@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Bookmark, Check, ChevronDown, ExternalLink, Info, LocateFixed, MapPin, MountainSnow, Play, Share2, Snowflake, Square, X } from 'lucide-react';
+import { ArrowLeft, Bookmark, Check, ChevronDown, ExternalLink, Info, Link2, LocateFixed, MapPin, MountainSnow, Play, Snowflake, Square, X } from 'lucide-react';
 import type { NearbyTrail, Summit } from '../types';
 import { fmtCoord, fmtInt, fmtTrailDistance } from '../lib/format';
 import { loadRoutePhoto, type PeakPhoto } from '../lib/photo';
@@ -79,8 +79,8 @@ export function TrailCard({ trail, peak, routeDetail, walking, navigating, navig
   const sheetDrag = useSheetDrag(onClose);
   const [photo, setPhoto] = useState<PeakPhoto | null>(null);
   const [photoFailed, setPhotoFailed] = useState(false);
-  const [shared, setShared] = useState(false);
-  const shareTimer = useRef<number | null>(null);
+  const [copied, setCopied] = useState(false);
+  const copyTimer = useRef<number | null>(null);
   const [gain, setGain] = useState<number | null | undefined>(undefined);
   const iceRoute = trail.activity === 'ice' || trail.activity === 'mixed';
   const iceCoords = iceRoute ? (trail.point ?? trail.nearest) : null;
@@ -99,23 +99,12 @@ export function TrailCard({ trail, peak, routeDetail, walking, navigating, navig
 
   useEffect(() => {
     return () => {
-      if (shareTimer.current != null) window.clearTimeout(shareTimer.current);
+      if (copyTimer.current != null) window.clearTimeout(copyTimer.current);
     };
   }, []);
 
-  const handleShare = async () => {
+  const handleCopyLink = async () => {
     const url = window.location.href;
-    if (typeof navigator.share === 'function') {
-      try {
-        await navigator.share({
-          title: `${trail.name} — Many Peaks Canada`,
-          url,
-        });
-        return;
-      } catch (error) {
-        if (error instanceof DOMException && error.name === 'AbortError') return;
-      }
-    }
     try {
       await navigator.clipboard.writeText(url);
     } catch {
@@ -128,9 +117,9 @@ export function TrailCard({ trail, peak, routeDetail, walking, navigating, navig
       document.execCommand('copy');
       field.remove();
     }
-    setShared(true);
-    if (shareTimer.current != null) window.clearTimeout(shareTimer.current);
-    shareTimer.current = window.setTimeout(() => setShared(false), 1800);
+    setCopied(true);
+    if (copyTimer.current != null) window.clearTimeout(copyTimer.current);
+    copyTimer.current = window.setTimeout(() => setCopied(false), 1800);
   };
 
   useEffect(() => {
@@ -346,12 +335,12 @@ export function TrailCard({ trail, peak, routeDetail, walking, navigating, navig
           )}
           <button
             type="button"
-            className={`icon-action${shared ? ' is-copied' : ''}`}
-            onClick={() => void handleShare()}
-            aria-label={shared ? t('detail.copied') : t('trail.shareAria', { name: trail.name })}
-            title={shared ? t('detail.copied') : t('trail.shareTitle')}
+            className={`icon-action${copied ? ' is-copied' : ''}`}
+            onClick={() => void handleCopyLink()}
+            aria-label={copied ? t('detail.copied') : t('trail.copyAria', { name: trail.name })}
+            title={copied ? t('detail.copied') : t('trail.copyTitle')}
           >
-            {shared ? <Check size={15} /> : <Share2 size={15} />}
+            {copied ? <Check size={15} /> : <Link2 size={15} />}
           </button>
           <button
             type="button"
