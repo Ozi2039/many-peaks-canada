@@ -33,6 +33,10 @@ function SidebarComponent({
   routeRoadAccess,
   onRouteRoadAccessChange,
   routeRoadCount,
+  routeSavedOnly,
+  onRouteSavedOnlyChange,
+  routeSavedCount,
+  savedRouteIds,
   routeNearMe,
   routeNearMeStatus,
   routeNearMeError,
@@ -161,6 +165,10 @@ function SidebarComponent({
           routeRoadAccess={routeRoadAccess}
           onRouteRoadAccessChange={onRouteRoadAccessChange}
           routeRoadCount={routeRoadCount}
+          routeSavedOnly={routeSavedOnly}
+          onRouteSavedOnlyChange={onRouteSavedOnlyChange}
+          routeSavedCount={routeSavedCount}
+          savedRouteIds={savedRouteIds}
           routeNearMe={routeNearMe}
           routeNearMeStatus={routeNearMeStatus}
           routeNearMeError={routeNearMeError}

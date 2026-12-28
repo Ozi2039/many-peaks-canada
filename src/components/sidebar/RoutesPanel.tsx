@@ -1,5 +1,5 @@
 import type { RefObject } from 'react';
-import { Car, ChevronDown, ChevronRight, LocateFixed, Search, SearchX, X } from 'lucide-react';
+import { Bookmark, Car, ChevronDown, ChevronRight, LocateFixed, Search, SearchX, X } from 'lucide-react';
 import type { RouteActivity, TrailStatus } from '../../types';
 import type { IndexedRoute } from '../../lib/routesIndex';
 import type { RouteStyleFilterOption } from '../../lib/routeStyles';
@@ -46,6 +46,10 @@ interface RoutesPanelProps {
   routeRoadAccess: boolean;
   onRouteRoadAccessChange: (value: boolean) => void;
   routeRoadCount: number;
+  routeSavedOnly: boolean;
+  onRouteSavedOnlyChange: (value: boolean) => void;
+  routeSavedCount: number;
+  savedRouteIds: Set<string>;
   routeNearMe: boolean;
   routeNearMeStatus: 'idle' | 'loading';
   routeNearMeError: string | null;
@@ -78,6 +82,10 @@ export function RoutesPanel({
   routeRoadAccess,
   onRouteRoadAccessChange,
   routeRoadCount,
+  routeSavedOnly,
+  onRouteSavedOnlyChange,
+  routeSavedCount,
+  savedRouteIds,
   routeNearMe,
   routeNearMeStatus,
   routeNearMeError,
@@ -101,7 +109,8 @@ export function RoutesPanel({
     routeStyle !== 'all' ||
     routeRegion !== 'all' ||
     routeGrade !== 'all' ||
-    routeRoadAccess;
+    routeRoadAccess ||
+    routeSavedOnly;
   const gradeGroups: Array<{ label: string; options: RouteGradeOption[] }> = [];
   for (const option of routeGradeOptions) {
     const last = gradeGroups[gradeGroups.length - 1];
@@ -256,6 +265,17 @@ export function RoutesPanel({
         </button>
         <button
           type="button"
+          className={`quick-btn${routeSavedOnly ? ' is-active' : ''}`}
+          onClick={() => onRouteSavedOnlyChange(!routeSavedOnly)}
+          aria-pressed={routeSavedOnly}
+          title={routeSavedOnly ? t('routes.saved.title.on') : t('routes.saved.title.off')}
+        >
+          <Bookmark size={13} fill={routeSavedOnly ? 'currentColor' : 'none'} />
+          <span>{t('saved.label')}</span>
+          {routeSavedCount > 0 && <span className="quick-count">{fmtInt(routeSavedCount)}</span>}
+        </button>
+        <button
+          type="button"
           className={`quick-btn${routeRoadAccess ? ' is-active' : ''}`}
           onClick={() => onRouteRoadAccessChange(!routeRoadAccess)}
           aria-pressed={routeRoadAccess}
@@ -307,8 +327,8 @@ export function RoutesPanel({
             <span className="empty-icon">
               <SearchX size={20} strokeWidth={1.6} />
             </span>
-            <strong>{t('routes.empty')}</strong>
-            <p>{t('routes.emptyBody')}</p>
+            <strong>{routeSavedOnly && routeSavedCount === 0 ? t('routes.emptySaved') : t('routes.empty')}</strong>
+            <p>{routeSavedOnly && routeSavedCount === 0 ? t('routes.emptySavedBody') : t('routes.emptyBody')}</p>
             <button
               type="button"
               className="empty-action"
@@ -319,6 +339,7 @@ export function RoutesPanel({
                 onRouteStyleChange('all');
                 onRouteGradeChange('all');
                 onRouteRoadAccessChange(false);
+                onRouteSavedOnlyChange(false);
                 if (routeNearMe) onRouteNearMeToggle();
               }}
             >
@@ -347,6 +368,9 @@ export function RoutesPanel({
                     <span className="route-row-name">{route.name}</span>
                     <span className="route-row-meta">{meta}</span>
                   </span>
+                  {savedRouteIds.has(route.id) && (
+                    <Bookmark size={11} className="peak-saved" fill="currentColor" aria-label={t('saved.label')} />
+                  )}
                   <ChevronRight size={14} className="route-row-chevron" aria-hidden="true" />
                 </button>
               );

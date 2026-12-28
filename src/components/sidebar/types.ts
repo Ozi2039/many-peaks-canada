@@ -37,6 +37,10 @@ export interface SidebarProps {
   routeRoadAccess: boolean;
   onRouteRoadAccessChange: (value: boolean) => void;
   routeRoadCount: number;
+  routeSavedOnly: boolean;
+  onRouteSavedOnlyChange: (value: boolean) => void;
+  routeSavedCount: number;
+  savedRouteIds: Set<string>;
   routeNearMe: boolean;
   routeNearMeStatus: 'idle' | 'loading';
   routeNearMeError: string | null;

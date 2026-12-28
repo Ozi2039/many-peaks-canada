@@ -147,6 +147,8 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   const [trailStatus, setTrailStatus] = useState<TrailStatus>('idle');
   const [savedIds, setSavedIds] = useState<string[]>(readSavedIds);
   const [savedTrails, setSavedTrails] = useState<Record<string, SavedTrailEntry>>(readSavedTrails);
+  const [pendingRouteId, setPendingRouteId] = useState<string | null>(initial.routeId);
+  const [pendingTrailId, setPendingTrailId] = useState<string | null>(initial.trailId);
   const [savedOnly, setSavedOnly] = useState(false);
   const [nearMe, setNearMe] = useState(false);
   const [nearMeStatus, setNearMeStatus] = useState<'idle' | 'loading'>('idle');
@@ -183,6 +185,11 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     [],
   );
 
+  const savedRouteIds = useMemo(
+    () => new Set(Object.values(savedTrails).map((entry) => entry.trail.id)),
+    [savedTrails],
+  );
+
   const {
     routeIndex,
     routeStatus,
@@ -202,9 +209,12 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     routeRoadAccess,
     setRouteRoadAccess,
     routeRoadCount,
+    routeSavedOnly,
+    setRouteSavedOnly,
+    routeSavedCount,
     routeCounts,
     filteredRoutes,
-  } = useRouteBrowser({ initial, userLocation, routeNearMe });
+  } = useRouteBrowser({ initial, userLocation, routeNearMe, savedRouteIds });
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -388,7 +398,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   useEffect(() => {
     setRouteVisibleCount(PAGE_SIZE);
     if (tab === 'routes') listRef.current?.scrollTo({ top: 0 });
-  }, [routeQuery, routeActivity, routeStyle, routeRegion, routeGrade, routeRoadAccess, routeNearMe, tab]);
+  }, [routeQuery, routeActivity, routeStyle, routeRegion, routeGrade, routeRoadAccess, routeSavedOnly, routeNearMe, tab]);
 
   /* Keep the address bar in step so any view can be shared as a link. */
   useEffect(() => {
@@ -405,11 +415,13 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
       routeStyle,
       routeGrade,
       routeRoadAccess,
+      routeId: selectedIndexedRoute?.id ?? pendingRouteId,
+      trailId: selectedTrailId ?? pendingTrailId,
       stationId: selectedStationId,
     });
     const next = `${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`;
     window.history.replaceState(null, '', next);
-  }, [selectedId, query, region, band, sort, tab, routeQuery, routeActivity, routeRegion, routeStyle, routeGrade, routeRoadAccess, selectedStationId]);
+  }, [selectedId, query, region, band, sort, tab, routeQuery, routeActivity, routeRegion, routeStyle, routeGrade, routeRoadAccess, selectedIndexedRoute, selectedTrailId, pendingRouteId, pendingTrailId, selectedStationId]);
 
   const handleToggleSaved = useCallback((id: string) => {
     setSavedIds((current) => {
@@ -419,8 +431,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     });
   }, []);
 
-  const handleToggleTrailSaved = useCallback((trail: NearbyTrail, peak: Summit) => {
-    const key = trailSaveKey(peak.id, trail.id);
+  const toggleSavedTrail = useCallback((key: string, trail: NearbyTrail, peakId: string, peakName: string) => {
     setSavedTrails((current) => {
       const next = { ...current };
       if (next[key]) delete next[key];
@@ -428,12 +439,27 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
         // Keep saved trails small: route line geometry is only needed while a route is open.
         const savedTrail = { ...trail };
         delete savedTrail.lines;
-        next[key] = { trail: savedTrail, peakId: peak.id, peakName: peak.name };
+        next[key] = { trail: savedTrail, peakId, peakName };
       }
       saveSavedTrails(next);
       return next;
     });
   }, []);
+
+  const handleToggleTrailSaved = useCallback(
+    (trail: NearbyTrail, peak: Summit) => {
+      toggleSavedTrail(trailSaveKey(peak.id, trail.id), trail, peak.id, peak.name);
+    },
+    [toggleSavedTrail],
+  );
+
+  const handleToggleRouteSaved = useCallback(
+    (route: IndexedRoute, trail: NearbyTrail) => {
+      const peakId = route.peakId ?? '';
+      toggleSavedTrail(trailSaveKey(peakId, route.id), trail, peakId, route.peakName ?? '');
+    },
+    [toggleSavedTrail],
+  );
 
   const handleNearMeToggle = useCallback(() => {
     if (nearMe) {
@@ -625,12 +651,16 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     setSelectedIndexedRoute(null);
     setSelectedStationId(null);
     setSelectedStationTrailId(null);
+    setPendingRouteId(null);
+    setPendingTrailId(null);
     setOrbit(false);
     setPanelHidden(false);
   }, [stopNavigation]);
 
   const choosePeak = useCallback((peak: Summit, zoom?: number) => {
     const nonce = ++flyNonceRef.current;
+    setPendingRouteId(null);
+    setPendingTrailId(null);
     setSelectedId(peak.id);
     setSelectedTrailId(null);
     setWalkTrailId(null);
@@ -651,11 +681,15 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     setSelectedIndexedRoute(null);
     setSelectedStationId(null);
     setSelectedStationTrailId(null);
+    setPendingRouteId(null);
+    setPendingTrailId(null);
     setOrbit(false);
     setPanelHidden(false);
   }, [stopNavigation]);
 
   const handleSelectStation = useCallback((station: SkiStation) => {
+    setPendingRouteId(null);
+    setPendingTrailId(null);
     setSelectedId(null);
     setSelectedTrailId(null);
     setWalkTrailId(null);
@@ -676,6 +710,8 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
   const handleSelectIndexedRoute = useCallback(
     (route: IndexedRoute) => {
       const peak = route.peakId ? (PEAK_BY_ID.get(route.peakId) ?? null) : null;
+      setPendingRouteId(null);
+      setPendingTrailId(null);
       setSelectedId(peak?.id ?? null);
       setSelectedTrailId(null);
       setWalkTrailId(null);
@@ -690,6 +726,25 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
     },
     [PEAK_BY_ID, stopNavigation],
   );
+
+  /* Open a shared route link once the route index is ready. */
+  useEffect(() => {
+    if (!pendingRouteId || !routeIndex) return;
+    const route = routeIndex.find((item) => item.id === pendingRouteId);
+    setPendingRouteId(null);
+    if (route) handleSelectIndexedRoute(route);
+  }, [pendingRouteId, routeIndex, handleSelectIndexedRoute]);
+
+  /* Open a shared summit trail link once its nearby list is ready. */
+  useEffect(() => {
+    if (!pendingTrailId) return;
+    if (trails.some((trail) => trail.id === pendingTrailId)) {
+      setPendingTrailId(null);
+      handleSelectTrail(pendingTrailId);
+      return;
+    }
+    if (trailStatus === 'error') setPendingTrailId(null);
+  }, [pendingTrailId, trails, trailStatus, handleSelectTrail]);
 
   const handleHidePanel = useCallback(() => setPanelHidden(true), []);
 
@@ -881,6 +936,10 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
         routeRoadAccess={routeRoadAccess}
         onRouteRoadAccessChange={setRouteRoadAccess}
         routeRoadCount={routeRoadCount}
+        routeSavedOnly={routeSavedOnly}
+        onRouteSavedOnlyChange={setRouteSavedOnly}
+        routeSavedCount={routeSavedCount}
+        savedRouteIds={savedRouteIds}
         routeNearMe={routeNearMe}
         routeNearMeStatus={routeNearMeStatus}
         routeNearMeError={routeNearMeError}
@@ -1021,7 +1080,7 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
           />
         )}
 
-        {!panelHidden && selectedIndexedTrail && (
+        {!panelHidden && selectedIndexedTrail && selectedIndexedRoute && (
           <TrailCard
             key={selectedIndexedTrail.id}
             trail={selectedIndexedTrail}
@@ -1030,8 +1089,8 @@ function AtlasView({ atlas, theme, onToggleTheme }: { atlas: Atlas; theme: Theme
             walking={false}
             navigating={navigating}
             navigationError={navigationError}
-            saved={selected ? savedTrailKeys.has(trailSaveKey(selected.id, selectedIndexedTrail.id)) : false}
-            onToggleSaved={selected ? () => handleToggleTrailSaved(selectedIndexedTrail, selected) : undefined}
+            saved={savedTrailKeys.has(trailSaveKey(selectedIndexedRoute.peakId ?? '', selectedIndexedRoute.id))}
+            onToggleSaved={() => handleToggleRouteSaved(selectedIndexedRoute, selectedIndexedTrail)}
             onNavigateToggle={handleNavigateToggle}
             onWalkToggle={() => {}}
             onBack={selected ? handleBackToSummit : undefined}

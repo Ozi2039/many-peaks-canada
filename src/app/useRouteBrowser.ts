@@ -16,6 +16,7 @@ interface RouteBrowserOptions {
   initial: InitialViewState;
   userLocation: { lat: number; lon: number } | null;
   routeNearMe: boolean;
+  savedRouteIds: Set<string>;
 }
 
 export interface RouteBrowser {
@@ -37,18 +38,22 @@ export interface RouteBrowser {
   routeRoadAccess: boolean;
   setRouteRoadAccess: (value: boolean) => void;
   routeRoadCount: number;
+  routeSavedOnly: boolean;
+  setRouteSavedOnly: (value: boolean) => void;
+  routeSavedCount: number;
   routeCounts: RouteCounts;
   filteredRoutes: IndexedRoute[];
 }
 
 /** State and derived lists for the Routes tab and the map route filters. */
-export function useRouteBrowser({ initial, userLocation, routeNearMe }: RouteBrowserOptions): RouteBrowser {
+export function useRouteBrowser({ initial, userLocation, routeNearMe, savedRouteIds }: RouteBrowserOptions): RouteBrowser {
   const [routeQuery, setRouteQuery] = useState(initial.routeQ);
   const [routeActivity, setRouteActivity] = useState<RouteActivity | 'all'>(initial.routeActivityValue);
   const [routeRegion, setRouteRegion] = useState(initial.routeRegionValue);
   const [routeStyle, setRouteStyle] = useState(initial.routeStyleValue);
   const [routeGrade, setRouteGrade] = useState(initial.routeGradeValue);
   const [routeRoadAccess, setRouteRoadAccess] = useState(initial.routeRoadAccessValue);
+  const [routeSavedOnly, setRouteSavedOnly] = useState(false);
   const [routeIndex, setRouteIndex] = useState<IndexedRoute[] | null>(null);
   const [routeStatus, setRouteStatus] = useState<TrailStatus>('idle');
 
@@ -79,10 +84,16 @@ export function useRouteBrowser({ initial, userLocation, routeNearMe }: RouteBro
     [routeBase],
   );
 
-  const routeScoped = useMemo(
-    () => (routeRoadAccess ? routeBase.filter((route) => route.roadAccessKm != null) : routeBase),
-    [routeBase, routeRoadAccess],
+  const routeSavedCount = useMemo(
+    () => routeBase.reduce((count, route) => count + (savedRouteIds.has(route.id) ? 1 : 0), 0),
+    [routeBase, savedRouteIds],
   );
+
+  const routeScoped = useMemo(() => {
+    let list = routeRoadAccess ? routeBase.filter((route) => route.roadAccessKm != null) : routeBase;
+    if (routeSavedOnly) list = list.filter((route) => savedRouteIds.has(route.id));
+    return list;
+  }, [routeBase, routeRoadAccess, routeSavedOnly, savedRouteIds]);
 
   const routeCounts = useMemo(() => countRoutesByActivity(routeScoped), [routeScoped]);
 
@@ -168,6 +179,9 @@ export function useRouteBrowser({ initial, userLocation, routeNearMe }: RouteBro
     routeRoadAccess,
     setRouteRoadAccess,
     routeRoadCount,
+    routeSavedOnly,
+    setRouteSavedOnly,
+    routeSavedCount,
     routeCounts,
     filteredRoutes,
   };

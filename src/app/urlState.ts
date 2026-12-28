@@ -16,6 +16,8 @@ export interface InitialViewState {
   routeGradeValue: string;
   routeRoadAccessValue: boolean;
   stationId: string | null;
+  routeId: string | null;
+  trailId: string | null;
 }
 
 /** Read the shareable view from the address bar. */
@@ -68,6 +70,8 @@ export function readInitialViewState(
   const routeStyleValue = params.get('rstyle') ?? 'all';
   const routeGradeValue = params.get('rgrade') ?? 'all';
   const routeRoadAccessValue = params.get('rroad') === '1';
+  const routeId = params.get('route') || null;
+  const trailId = params.get('trail') || null;
   return {
     peak,
     q,
@@ -82,6 +86,8 @@ export function readInitialViewState(
     routeGradeValue,
     routeRoadAccessValue,
     stationId,
+    routeId,
+    trailId,
   };
 }
 
@@ -99,6 +105,8 @@ export interface ViewState {
   routeGrade: string;
   routeRoadAccess: boolean;
   stationId: string | null;
+  routeId: string | null;
+  trailId: string | null;
 }
 
 /** Build the query string for the current view so it can be shared. */
@@ -111,6 +119,8 @@ export function buildViewSearch(state: ViewState): string {
   if (state.sort !== 'high' && state.sort !== 'near') params.set('sort', state.sort);
   if (state.routeActivity !== 'all') params.set('ract', state.routeActivity);
   if (state.routeGrade !== 'all') params.set('rgrade', state.routeGrade);
+  if (state.routeId) params.set('route', state.routeId);
+  if (state.trailId) params.set('trail', state.trailId);
   if (state.tab === 'routes') {
     params.set('tab', 'routes');
     if (state.routeQuery.trim()) params.set('rq', state.routeQuery.trim());
